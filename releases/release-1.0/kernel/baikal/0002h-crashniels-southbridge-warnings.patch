@@ -1,0 +1,25 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/Makefile b/drivers/gpu/drm/amd/amdgpu/Makefile
+index fbf09618b..045b7cc0d 100644
+--- a/drivers/gpu/drm/amd/amdgpu/Makefile
++++ b/drivers/gpu/drm/amd/amdgpu/Makefile
+@@ -298,6 +298,7 @@ amdgpu-$(CONFIG_VGA_SWITCHEROO) += amdgpu_atpx_handler.o
+ amdgpu-$(CONFIG_ACPI) += amdgpu_acpi.o
+ amdgpu-$(CONFIG_HMM_MIRROR) += amdgpu_hmm.o
+ amdgpu-$(CONFIG_X86_PS4) += ps4_bridge.o
++CFLAGS_ps4_bridge.o += -Wno-missing-prototypes
+ 
+ include $(FULL_AMD_PATH)/pm/Makefile
+ 
+diff --git a/drivers/ps4/Makefile b/drivers/ps4/Makefile
+index a2dc5af72..b21df15e8 100644
+--- a/drivers/ps4/Makefile
++++ b/drivers/ps4/Makefile
+@@ -13,4 +13,6 @@ obj-y += ps4-bpcie.o \
+ 	ps4-bpcie-uart.o \
+ 	ps4-bpcie-icc.o \
+ 	ps4-apcie-pwrbutton.o \
+-	icc/i2c.o
+\ No newline at end of file
++	icc/i2c.o
++# Android TV / Baikal: crashniels WIP helpers (bpcie_init_usb, icc_reboot, …)
++ccflags-y += -Wno-unused-function -Wno-unused-variable -Wno-unused-label

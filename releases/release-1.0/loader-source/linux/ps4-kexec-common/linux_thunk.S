@@ -10,6 +10,10 @@
 
 .intel_syntax noprefix
 
+#if defined(__linux__) && defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif
+
 .equ setup_sects, 0x1f1
 .equ shdr_syssize, 0x1f4
 .equ pref_address, 0x258

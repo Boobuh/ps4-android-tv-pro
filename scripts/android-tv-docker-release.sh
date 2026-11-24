@@ -6,6 +6,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/lib/docker-env.sh"
 # shellcheck source=lib/docker-ubuntu-build-image.sh
 source "$ROOT/scripts/lib/docker-ubuntu-build-image.sh"
+# shellcheck source=lib/atv-docker-volumes.sh
+source "$ROOT/scripts/lib/atv-docker-volumes.sh"
+atv_docker_extra_build_mounts "$ROOT"
 docker_ubuntu_build_image_ensure "$ROOT"
 LOG="${1:-$ROOT/tmp/android-tv-release-build.log}"
 SDK="${ROOT}/vendor/OpenOrbis/PS4Toolchain"
@@ -17,23 +20,33 @@ REL="${ROOT}/releases/release-1.0"
 [[ -f "$ASSETS/bzImage-baikal" ]] || { echo "Missing $ASSETS/bzImage-baikal"; exit 1; }
 
 mkdir -p "$(dirname "$LOG")"
+ATV_RELEASE_INCREMENTAL="${ATV_RELEASE_INCREMENTAL:-1}"
 exec docker run --rm --platform linux/amd64 --user root \
-  -v "$ROOT:/work" -w /work \
+  -v "$ROOT:/work" "${ATV_DOCKER_EXTRA_MOUNTS[@]}" -w /work \
   -e OO_PS4_TOOLCHAIN=/work/vendor/OpenOrbis/PS4Toolchain \
   -e DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
   -e ATV_KEXEC_RELAX_CONFIRMED=1 \
+  -e ATV_DOCKER_PREBAKED=1 \
+  -e "ATV_RELEASE_INCREMENTAL=${ATV_RELEASE_INCREMENTAL}" \
   "$ATV_DOCKER_UBUNTU_IMAGE" bash -lc "
 set -e
 source /work/scripts/lib/docker-incontainer-bootstrap.sh
-docker_apt_install git python3 python3-pil cpio xz-utils \
-  clang-18 lld-18 gcc make binutils ca-certificates libssl3 openssl libicu74
-update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
-update-alternatives --install /usr/bin/ld.lld ld.lld /usr/bin/ld.lld-18 100
+if ! docker_build_deps_ready; then
+  docker_apt_install git python3 python3-pip python3-pil cpio xz-utils \
+    clang-18 lld-18 gcc make binutils ca-certificates libssl3 openssl libicu74
+  update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
+  update-alternatives --install /usr/bin/ld.lld ld.lld /usr/bin/ld.lld-18 100
+fi
 ln -sf clang-18 /usr/local/bin/clang-18 2>/dev/null || true
 ln -sf ld.lld-18 /usr/local/bin/ld.lld-18 2>/dev/null || true
 source /work/scripts/lib/atv-repack-prereqs.sh
 atv_repack_ensure_cc_symlink
 bash /work/scripts/android-tv-install-libssl11-docker.sh
+if ! ldconfig -p 2>/dev/null | grep -q 'libssl.so.1.1'; then
+  echo \"ERROR: libssl.so.1.1 required for PkgTool.Core (Ubuntu 24.04)\" >&2
+  echo \"  Rebuild image: bash scripts/macos-docker-ubuntu-build-image.sh\" >&2
+  exit 1
+fi
 
 if [[ ! -d /work/build/android-tv-prepared/payload ]]; then
   bash scripts/android-tv-prepare-build.sh
@@ -43,7 +56,12 @@ fi
 
 bash /work/scripts/android-tv-repack-initramfs.sh
 
-rm -rf /work/build/android-tv-package /work/build/android-tv-dist
+if [[ \"\${ATV_RELEASE_INCREMENTAL:-}\" == 1 ]] && [[ -d /work/build/android-tv-package ]]; then
+  echo \"ATV release: incremental (keeping android-tv-package)\"
+  rm -rf /work/build/android-tv-dist
+else
+  rm -rf /work/build/android-tv-package /work/build/android-tv-dist
+fi
 python3 /work/releases/release-1.0/build-release.py \
   --sdk /work/vendor/OpenOrbis/PS4Toolchain \
   --template /work/build/android-tv-prepared/template \

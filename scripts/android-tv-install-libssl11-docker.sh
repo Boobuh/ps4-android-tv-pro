@@ -11,15 +11,20 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 URL="${ATV_LIBSSL11_DEB:-http://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb}"
 
-if ! command -v wget >/dev/null 2>&1; then
+if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
   # shellcheck source=lib/docker-incontainer-bootstrap.sh
-  source /work/scripts/lib/docker-incontainer-bootstrap.sh
-  docker_apt_install wget ca-certificates
+  source "$(dirname "${BASH_SOURCE[0]}")/lib/docker-incontainer-bootstrap.sh"
+  export ATV_DOCKER_ALLOW_APT=1
+  docker_apt_install wget ca-certificates curl
 fi
 
 tmpdir="${TMPDIR:-/tmp}"
 deb="${tmpdir}/libssl1.1_${ATV_LIBSSL11_ARCH:-amd64}.deb"
-wget -q "$URL" -O "$deb"
+if command -v curl >/dev/null 2>&1; then
+  curl -fsSL "$URL" -o "$deb"
+else
+  wget -q "$URL" -O "$deb"
+fi
 dpkg -i "$deb" || apt-get install -f -y -qq
 rm -f "$deb"
 ldconfig

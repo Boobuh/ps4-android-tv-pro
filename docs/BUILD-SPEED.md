@@ -1,0 +1,65 @@
+# Faster Android TV builds (~10× on iteration loops)
+
+Full **kernel + release** from a cold Mac (Docker amd64) is still **one long run**. These changes make **repeat** work much faster.
+
+## One-time setup
+
+```bash
+cd /Users/Shared/dev/ps4-android-tv-pro
+bash scripts/macos-docker-ubuntu-build-image.sh   # builds android-tv-build:24.04-v3 (no per-run apt)
+```
+
+Give Docker **more CPUs/RAM** in Docker Desktop (Settings → Resources). On an M5, try:
+
+```bash
+export ATV_MAKE_JOBS=12   # or physical core count
+```
+
+## What was slow (and what we fixed)
+
+| Bottleneck | Fix |
+|------------|-----|
+| `git reset --hard && git clean -fdx` every kernel build → full recompile | **`ATV_KERNEL_FAST=1`** (default): patch stamp; keep patched tree + out-of-tree `build-out/` |
+| `apt-get install` every Docker `--rm` run | **Prebaked image** `24.04-v3` + skip apt when tools present |
+| 20× `make clean` for kexec firmware blobs | **`build-kexec.py` cache** (`kexec-build.json` + per-fw `.source_stamp`) |
+| Wipe `android-tv-package` every release | **`ATV_RELEASE_INCREMENTAL=1`** (default): keep package dir, refresh assets |
+
+## Commands (fast paths)
+
+```bash
+# Edit kernel patches → incremental compile (typical: minutes, not ~30–60 min)
+bash scripts/android-tv-build-live.sh kernel
+
+# Only initramfs / CMDLINE / runtime scripts changed (no kexec, no kernel)
+bash scripts/android-tv-repack-initramfs-docker.sh
+ATV_RELEASE_INCREMENTAL=1 bash scripts/android-tv-build-live.sh release
+
+# New bzImage only → refresh boot payload CRCs (no full build-release)
+bash scripts/android-tv-payload-only-rebuild.sh
+bash scripts/android-tv-docker-pkg-only.sh
+
+# Full pipeline when you must
+ATV_KERNEL_FAST=0 ATV_KEXEC_FORCE=1 ATV_RELEASE_INCREMENTAL=0 \
+  bash scripts/android-tv-build-live.sh all
+```
+
+## Environment reference
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `ATV_KERNEL_FAST` | `1` | Skip tree reset/repatch when `.patch-stamp` matches |
+| `ATV_KERNEL_RECLONE` | off | Nuke `deps/crashniels-linux` and re-clone |
+| `ATV_MAKE_JOBS` | `nproc` | `make -j` for kernel |
+| `CCACHE_DIR` | `build/android-tv-kernel/ccache` | Kernel object cache |
+| `ATV_RELEASE_INCREMENTAL` | `1` | Keep `build/android-tv-package` between releases |
+| `ATV_KEXEC_FORCE` | off | Rebuild all kexec firmware blobs |
+| `ATV_KEXEC_FORCE_FW` | off | Rebuild kexec even when per-fw stamp matches |
+
+## Realistic speedup
+
+- **Patch-only kernel tweak:** often **5–15×** (incremental `make` + no reset).
+- **Initramfs / docs / EDID only:** **~10×** vs full `all` (repack + incremental release + kexec cache).
+- **First build / Dockerfile / branch bump:** still one slow run.
+
+Force cold behavior when debugging strange linker or kexec issues:  
+`ATV_KERNEL_FAST=0 ATV_KEXEC_FORCE=1 ATV_RELEASE_INCREMENTAL=0`.

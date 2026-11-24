@@ -2,26 +2,30 @@
 """Build the previously successful GoldHEN runner for the bundled boot files."""
 from pathlib import Path
 import argparse,hashlib,json,os,subprocess,struct,sys
+from atv_lib.payload import resolve_kexec_expected, sha256_file
 p=argparse.ArgumentParser()
 for n in ['build','probe-build','probe-linker']:p.add_argument('--'+n,type=Path,required=True)
 a=p.parse_args();b=a.build.resolve();probe=a.probe_build.resolve();root=Path(__file__).resolve().parent
 def run(args):subprocess.run([str(x) for x in args],check=True)
-def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def sha(p):return sha256_file(p)
 # The handoff loader pinned in build-kexec.py (piece staging, pending its
 # console boot test; 86ab8e60 was the console-confirmed 1.1 loader).
-expected='2be911d9cc089e348afc2bc13bef070a2bcbb8ed79073771eed503d32b7745ee'
+expected='3e32b44412d674baa9d3e6ff41ecc7da4c6bb72a53b42f7640fac36b4dc08c14'
 actual=sha(b/'kexec/kexec.bin')
-if actual!=expected:
-    if os.environ.get('ATV_KEXEC_RELAX_CONFIRMED')=='1':
-        print(f'WARNING: kexec.bin SHA256 {actual} != release pin {expected}',file=sys.stderr)
-        expected=actual
-    else:
-        assert actual==expected,'Do not substitute the failed native handoff loader'
+relax=os.environ.get('ATV_KEXEC_RELAX_CONFIRMED')=='1'
+pin=expected
+try:
+    expected=resolve_kexec_expected(actual, pin, relax=relax)
+except AssertionError as err:
+    raise AssertionError('Do not substitute the failed native handoff loader') from err
+if relax and actual!=pin:
+    print(f'WARNING: kexec.bin SHA256 {actual} != release pin {pin}',file=sys.stderr)
 flags=['-Os','-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-asynchronous-unwind-tables','-mno-red-zone','-mno-sse','-mno-sse2','-mno-mmx','-msoft-float','-masm=intel','-march=btver2','-fPIE','-Wall','-Wextra']
 run(['gcc',*flags,'-I',probe,'-I',b,'-I',root/'loader-source/linux/ps4-kexec-common','-c',root/'source/boot-payload.c','-o',b/'boot-payload.o'])
 assert 'R_X86_64_64' not in subprocess.check_output(['readelf','-r',b/'boot-payload.o'],text=True)
 objects=[probe/(x+'.o') for x in ['kernel','module','file','syscall']]+[b/'boot-payload.o']+[probe/(x+'.o') for x in ['start','memory']]
-run(['ld','-T',a.probe_linker,'--gc-sections','--build-id=none','-o',b/'boot-payload.elf',*objects])
+run(['ld','-T',a.probe_linker,'--gc-sections','--build-id=none','-z','noexecstack','--no-warn-rwx-segments',
+     '-o',b/'boot-payload.elf',*objects])
 run(['objcopy','-O','binary',b/'boot-payload.elf',b/'boot-payload.bin'])
 assert 'There are no relocations' in subprocess.check_output(['readelf','-r',b/'boot-payload.elf'],text=True)
 blob=(b/'boot-payload.bin').read_bytes();assert 0<len(blob)<1024*1024

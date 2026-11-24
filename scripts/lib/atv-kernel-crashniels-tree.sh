@@ -4,11 +4,37 @@ ATV_KERNEL_REMOTE="${ATV_KERNEL_REMOTE:-https://github.com/crashniels/linux.git}
 
 atv_kernel_tree_paths() {
 	local root="${1:?repo root}"
+	ATV_REPO_ROOT="${root}"
 	ARTIFACT_ROOT="${root}/build/android-tv-kernel"
 	DEPS="${ARTIFACT_ROOT}/deps/crashniels-linux"
+	PATCH_STAMP="${ARTIFACT_ROOT}/.patch-stamp"
 	# Out-of-tree build objects (incremental make between runs)
 	BUILD_ROOT="${ARTIFACT_ROOT}/build-out"
 	OUT="${BUILD_ROOT}/arch/x86/boot/bzImage"
+	REPO_REL="${root}/releases/release-1.0"
+}
+
+# Fingerprint patch set + pinned kernel branch HEAD (skips reset/repatch when unchanged).
+atv_kernel_patch_fingerprint() {
+	local rel="${1:-$REPO_REL}"
+	local deps="${2:-$DEPS}"
+	{
+		echo "policy=crashniels-slices-v6"
+		git -C "$deps" rev-parse HEAD 2>/dev/null || echo "no-head"
+		find "$rel/kernel" -type f \( -name '*.patch' -o -name 'config' -o -name '*.fragment' -o -name '*.c' -o -name '*.h' \) -print0 2>/dev/null \
+			| sort -z | xargs -0 shasum -a 256 2>/dev/null
+	} | shasum -a 256 | awk '{print $1}'
+}
+
+atv_kernel_stamp_matches() {
+	[[ -f "${PATCH_STAMP}" ]] || return 1
+	[[ "$(cat "$PATCH_STAMP")" == "$(atv_kernel_patch_fingerprint)" ]]
+}
+
+atv_kernel_write_patch_stamp() {
+	mkdir -p "$ARTIFACT_ROOT"
+	atv_kernel_patch_fingerprint >"$PATCH_STAMP"
+	echo "ATV kernel: wrote patch stamp $(cat "$PATCH_STAMP")"
 }
 
 atv_kernel_tree_bpcie_corrupt() {
@@ -44,6 +70,11 @@ atv_kernel_tree_ensure() {
 		fi
 	fi
 
+	if [[ "${ATV_KERNEL_FAST:-1}" == 1 ]] && atv_kernel_stamp_matches; then
+		echo "ATV kernel: fast path — reused patched tree (stamp $(cat "$PATCH_STAMP"))"
+		return 0
+	fi
+
 	if [[ "${ATV_KERNEL_FETCH:-0}" == 1 ]]; then
 		echo "ATV kernel: fetch origin $ATV_KERNEL_BRANCH (ATV_KERNEL_FETCH=1)"
 		git -C "$deps" fetch --depth 1 origin "$ATV_KERNEL_BRANCH"
@@ -53,6 +84,7 @@ atv_kernel_tree_ensure() {
 		git -C "$deps" checkout --detach HEAD 2>/dev/null || true
 	fi
 
+	echo "ATV kernel: refresh tree (patches or upstream changed; set ATV_KERNEL_FAST=0 to always reset)"
 	git -C "$deps" reset --hard HEAD
 	git -C "$deps" clean -fdx
 	if ! git -C "$deps" diff --quiet HEAD; then

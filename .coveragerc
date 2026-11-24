@@ -1,0 +1,12 @@
+[run]
+source = atv_lib
+branch = False
+parallel = False
+# Avoid walking repo-root build/ symlinks and multi-GB artifacts during trace analysis.
+relative_files = True
+
+[report]
+include = atv_lib/*
+fail_under = 100
+show_missing = True
+skip_covered = False

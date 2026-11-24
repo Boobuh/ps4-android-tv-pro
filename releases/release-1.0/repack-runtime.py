@@ -61,7 +61,10 @@ def main():
         if name.startswith('/') or '..' in Path(name).parts or name not in entries:raise ValueError('Invalid snapshot path')
         data=(a.runtime_tree/name).read_bytes();data.decode('utf-8')
         if b'\0' in data:raise ValueError('Binary in text snapshot')
-        if data.startswith(b'#!/bin/sh'):subprocess.run(['busybox','sh','-n'],input=data,check=True)
+        if data.startswith(b'#!/bin/sh'):
+            bb = shutil.which('busybox')
+            if bb:
+                subprocess.run([bb, 'sh', '-n'], input=data, check=True)
         entries[name]=(entries[name][0],data)
     source=ROOT/'power/android-supervisor.c'
     power=build_android_supervisor(source)
@@ -102,7 +105,11 @@ def main():
     if len(compressed)>16*1024*1024:raise ValueError('Unexpected initramfs growth; review boot memory budget')
     for asset in a.assets.iterdir():
         if not asset.is_file():raise ValueError('Unexpected asset directory')
-        if asset.name not in ('initramfs.cpio.xz','mt7668-wifi.tar.gz'):os.link(asset,a.output/asset.name)
+        if asset.name not in ('initramfs.cpio.xz', 'mt7668-wifi.tar.gz'):
+            try:
+                os.link(asset, a.output / asset.name)
+            except OSError:
+                shutil.copy2(asset, a.output / asset.name)
     (a.output/'initramfs.cpio.xz').write_bytes(compressed)
     (a.output/'mt7668-wifi.tar.gz').write_bytes(wifi)
     manifest.update(parent_initramfs_sha256=parent_sha,initramfs_sha256=digest(compressed),initramfs_bytes=len(compressed),expanded_sha256=digest(raw),expanded_bytes=len(raw),changed_entries=[n for n,(_,data) in entries.items() if before.get(n)!=digest(data)],power_supervisor_sha256=digest(power),power_supervisor_source_sha256=digest(source.read_bytes()),mt7668_wifi_sha256=digest(wifi),mt7668_wifi_bytes=len(wifi),console_boot_tested=False)

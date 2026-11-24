@@ -76,6 +76,12 @@ early_hdd_logs() {
   sleep 8
  done
 ) </dev/null >/dev/null 2>&1 &
+attempt=0
+while [ "$attempt" -lt 15 ]; do
+ attempt=$((attempt + 1))
+ early_hdd_logs && break
+ sleep 2
+done
 if [ -x /usr/sbin/androidtv-ps4-start ]; then
     echo '[Android TV] Linux payload running; Android will start automatically.'
     (/usr/sbin/androidtv-ps4-start 2>&1 | tee /run/androidtv-ps4/setup.log) &

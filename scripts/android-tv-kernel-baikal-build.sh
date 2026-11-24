@@ -27,6 +27,12 @@ if $IN_DOCKER; then
   echo "ATV kernel: Docker uses host-backed $DEPS (no /var/tmp reclone)"
 fi
 
+PATCH_SKIP=false
+if [[ "${ATV_KERNEL_FAST:-1}" == 1 ]] && atv_kernel_stamp_matches; then
+  PATCH_SKIP=true
+  echo "ATV kernel: skipping patch apply (stamp match)"
+fi
+
 echo "ATV_STAGE: kernel/patches"
 echo "Kernel patch policy: $KERNEL_PATCH_APPLY_ID (monolithic 0002/0001 never on crashniels baikal)"
 
@@ -36,6 +42,7 @@ patch_already_in_tree() {
 }
 
 apply_patch() {
+  $PATCH_SKIP && return 0
   local p="$1"
   local optional="${2:-}"
   [[ -f "$p" ]] || return 0
@@ -62,6 +69,7 @@ apply_patch() {
 }
 
 apply_patch_slice_dir() {
+  $PATCH_SKIP && return 0
   local dir="$1"
   local label="$2"
   local p applied=0 skipped=0
@@ -100,10 +108,12 @@ crashniels_baikal_branch() {
   [[ -f "$DEPS/drivers/ps4/ps4-bpcie-icc.c" ]] || return 1
   grep -q 'BAIKAL_NUM_FUNCS' "$DEPS/drivers/ps4/ps4-bpcie.c" 2>/dev/null
 }
-if crashniels_baikal_branch; then
-  echo "0001-baikal-southbridge-support.patch: skip (crashniels ps4-linux-6.15.y-baikal already has southbridge)"
-else
-  apply_patch "$REL/kernel/baikal/0001-baikal-southbridge-support.patch" optional
+if ! $PATCH_SKIP; then
+  if crashniels_baikal_branch; then
+    echo "0001-baikal-southbridge-support.patch: skip (crashniels ps4-linux-6.15.y-baikal already has southbridge)"
+  else
+    apply_patch "$REL/kernel/baikal/0001-baikal-southbridge-support.patch" optional
+  fi
 fi
 
 acpi_osl_ps4_irq() {
@@ -114,8 +124,22 @@ baikal_v60_present() {
   grep -q 'ps4_acpi_sci_irq_alloc' "$DEPS/arch/x86/platform/ps4/ps4.c" 2>/dev/null && acpi_osl_ps4_irq
 }
 
+baikal_icc_reboot_fixed() {
+  grep -q 'bpcie_status() == 1' "$DEPS/drivers/ps4/ps4-apcie-icc.c" 2>/dev/null
+}
+
 apply_crashniels_warning_fixes() {
   apply_patch "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch"
+  apply_patch "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"
+}
+
+apply_crashniels_warning_fixes_fast() {
+  # Patch stamp hit: still apply warning slices if missing (e.g. after adding 0002h).
+  local h
+  for h in "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch" \
+    "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"; do
+    patch_already_in_tree "$h" || apply_patch "$h"
+  done
 }
 
 apply_v60_slices() {
@@ -123,6 +147,7 @@ apply_v60_slices() {
   # Never apply 0002-linux-ps4-v60-baikal-display.patch wholesale (duplicates ps4-bpcie + wrong context on crashniels).
   apply_crashniels_warning_fixes
   apply_patch "$REL/kernel/baikal/0002a-ps4-acpi-sci.patch"
+  apply_patch "$REL/kernel/baikal/0002j-icc-reboot-fallback.patch"
   slices_b="$REL/kernel/baikal/slices/0002b"
   slices_c="$REL/kernel/baikal/slices/0002c"
   if [[ ! -d "$slices_b" ]] || [[ -z "$(ls -A "$slices_b" 2>/dev/null)" ]]; then
@@ -177,7 +202,15 @@ ensure_ps4_bridge_probe_stub() {
   echo "0002d: appended ps4_bridge_probe_lane_status stub to ps4_bridge.c"
 }
 
-if baikal_v60_present; then
+if $PATCH_SKIP; then
+  apply_crashniels_warning_fixes_fast
+  baikal_icc_reboot_fixed || apply_patch "$REL/kernel/baikal/0002j-icc-reboot-fallback.patch"
+  baikal_v60_present || {
+    echo "ERROR: stamp match but Baikal v60 markers missing — ATV_KERNEL_FAST=0 once"
+    exit 1
+  }
+  echo "Baikal v60: present (fast path)"
+elif baikal_v60_present; then
   echo "Baikal v60: ACPI SCI + display slices present"
 else
   apply_v60_slices
@@ -196,8 +229,11 @@ if [[ -f "$DEPS/drivers/ps4/ps4-bpcie.c" ]]; then
 fi
 
 # Baikal Ethernet module sources from android-tv-ps4
-cp "$REL/kernel/baikal/psx_mts_net.c" "$REL/kernel/baikal/mts_net_core.h" "$DEPS/drivers/net/ethernet/" 2>/dev/null || \
-  cp "$REL/kernel/baikal/psx_mts_net.c" "$REL/kernel/baikal/mts_net_core.h" "$DEPS/drivers/net/ethernet/marvell/" 2>/dev/null || true
+if ! $PATCH_SKIP; then
+  cp "$REL/kernel/baikal/psx_mts_net.c" "$REL/kernel/baikal/mts_net_core.h" "$DEPS/drivers/net/ethernet/" 2>/dev/null || \
+    cp "$REL/kernel/baikal/psx_mts_net.c" "$REL/kernel/baikal/mts_net_core.h" "$DEPS/drivers/net/ethernet/marvell/" 2>/dev/null || true
+  atv_kernel_write_patch_stamp
+fi
 
 if [[ -n "${ATV_KERNEL_PATCHES_ONLY:-}" ]]; then
   echo "ATV_KERNEL_PATCHES_ONLY=1 — stopping before olddefconfig/make"
@@ -206,14 +242,33 @@ fi
 
 mkdir -p "$BUILD_ROOT"
 cp "$REL/kernel/config" "$BUILD_ROOT/.config"
-cat "$REL/kernel/baikal-cmdline.fragment" >>"$BUILD_ROOT/.config"
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  if grep -q "^${key}=" "$BUILD_ROOT/.config" 2>/dev/null; then
+    if [[ "$key" == CONFIG_CMDLINE ]]; then
+      sed -i.bak "s|^CONFIG_CMDLINE=.*|${line}|" "$BUILD_ROOT/.config"
+    fi
+    continue
+  fi
+  echo "$line" >>"$BUILD_ROOT/.config"
+done <"$REL/kernel/baikal-cmdline.fragment"
+rm -f "$BUILD_ROOT/.config.bak"
 make -C "$DEPS" O="$BUILD_ROOT" olddefconfig
 if ! grep -q '^CONFIG_CMDLINE="pci=nocrs' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_CMDLINE missing after olddefconfig"
   exit 1
 fi
 echo "ATV_STAGE: kernel/compile"
-make -C "$DEPS" O="$BUILD_ROOT" -j"$(nproc)" bzImage
+MAKE_JOBS="${ATV_MAKE_JOBS:-$(nproc)}"
+if command -v ccache >/dev/null 2>&1; then
+  export CCACHE_DIR="${CCACHE_DIR:-$ARTIFACT_ROOT/ccache}"
+  mkdir -p "$CCACHE_DIR"
+  export CC="ccache gcc"
+  ccache -M "${ATV_CCACHE_SIZE:-8G}" >/dev/null 2>&1 || true
+  echo "ATV kernel: ccache $CCACHE_DIR (hits speed incremental compiles)"
+fi
+make -C "$DEPS" O="$BUILD_ROOT" -j"$MAKE_JOBS" bzImage
 
 mkdir -p "$ARTIFACT_ROOT"
 BZ_OUT="${ARTIFACT_ROOT}/bzImage-baikal"

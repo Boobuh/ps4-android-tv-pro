@@ -44,7 +44,20 @@ docker_apt_update() {
 }
 
 docker_apt_install() {
+	if [[ "${ATV_DOCKER_ALLOW_APT:-}" != 1 ]] \
+		&& { [[ "${ATV_DOCKER_PREBAKED:-}" == 1 ]] || [[ -n "${ATV_DOCKER_SKIP_APT:-}" ]]; }; then
+		return 0
+	fi
 	docker_apt_ensure
 	docker_apt_update
 	apt-get install -y -qq "$@" 2>&1 | _docker_apt_sink
+}
+
+# True when ubuntu-24.04-build/Dockerfile packages are present (skip slow apt in --rm containers).
+docker_build_deps_ready() {
+	command -v make >/dev/null 2>&1 \
+		&& command -v clang-18 >/dev/null 2>&1 \
+		&& command -v ld.lld-18 >/dev/null 2>&1 \
+		&& command -v git >/dev/null 2>&1 \
+		&& command -v ccache >/dev/null 2>&1
 }

@@ -3,9 +3,11 @@
 #
 # Usage:
 #   bash scripts/android-tv-build-live.sh              # kernel → assets → PKG
-#   bash scripts/android-tv-build-live.sh kernel         # bzImage-baikal only
-#   bash scripts/android-tv-build-live.sh release        # PKG only (needs assets)
+#   bash scripts/android-tv-build-live.sh kernel         # bzImage-baikal only (fast after 1st run)
+#   bash scripts/android-tv-build-live.sh release        # PKG only (incremental + kexec cache)
+#   bash scripts/android-tv-build-live.sh payload        # boot-payload after kernel-only
 #   bash scripts/android-tv-build-live.sh upload         # FTP after PKG
+# Fast paths: docs/BUILD-SPEED.md
 #   ATV_LIVE_POLL_SEC=3 bash scripts/android-tv-build-live.sh
 #
 # Logs: tmp/android-tv-kernel-build.log, tmp/android-tv-release-build.log
@@ -74,6 +76,11 @@ run_release() {
 	ls -la "$PKG"
 }
 
+run_payload() {
+	atv_live_banner "Stage: payload only (boot-payload.bin + CRCs)" "$ROOT/tmp/android-tv-payload.log"
+	bash "$ROOT/scripts/android-tv-payload-only-rebuild.sh" 2>&1 | tee "$ROOT/tmp/android-tv-payload.log"
+}
+
 run_upload() {
 	[[ -f "$PKG" ]] || { echo "Missing $PKG — run release first" >&2; exit 1; }
 	atv_live_banner "Stage: upload (FTP to PS4)" "$ROOT/tmp/android-tv-upload.log"
@@ -93,6 +100,7 @@ for stage in "${STAGES[@]}"; do
 		run_release
 		;;
 	upload) run_upload ;;
+	payload) run_payload ;;
 	all)
 		run_kernel
 		sync_assets

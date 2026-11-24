@@ -2,9 +2,9 @@
 
 **Console:** Baikal southbridge (`0x30201`), FW **11.00**, **Gladius** GPU (Pro).  
 **PKG:** Android TV **1.1-b132** (`ATVX13001`).  
-**Symptom:** Stage 7 handoff OK, then black HDMI, white LED, no `progress.log` / `kernel.log` — Linux dies before initramfs logs.
+**Symptom:** Stage 7 handoff OK, then black HDMI, **white power LED** (frozen), no `progress.log` / `kernel.log` — Linux dies before initramfs logs. **Recovery:** [`PS4-WHITE-LIGHT-RECOVERY.md`](PS4-WHITE-LIGHT-RECOVERY.md) (7s power button). **Prevention:** `panic=20`, patch `0002j` (`icc_reboot` on Baikal), sync early HDD logs in `runtime/init`.
 
-**This repo’s fix track:** Baikal **`CONFIG_CMDLINE`** aligned with **psxitarch** (`pci=nocrs intremap=off iommu=off`, `video=HDMI-A-1:1920x1080@60D`, `drm.edid_firmware=edid/1920x1080.bin`, `fbcon=nodefer`, early console), **crashniels `0002e` full `ps4_bridge` v60** (not the probe stub), other **v60 display** slices + ACPI SCI, **EDID** in initramfs (`runtime-additions.json`), full rebuild with live progress: `./scripts/android-tv-build-live.sh` (or `./scripts/android-tv-full-baikal-release.sh`).
+**This repo’s fix track:** Baikal **`CONFIG_CMDLINE`** aligned with **psxitarch** (`pci=nocrs intremap=off iommu=off`, `video=HDMI-A-1:1920x1080@60D`, `drm.edid_firmware=edid/1920x1080.bin`, `fbcon=nodefer`, early console), **crashniels `0002e` full `ps4_bridge` v60** (not the probe stub), other **v60 display** slices + ACPI SCI, **EDID** in initramfs (`runtime-additions.json`), full rebuild with live progress: `./scripts/android-tv-build-live.sh` (or `./scripts/android-tv-full-baikal-release.sh`). **Faster iteration:** [`docs/BUILD-SPEED.md`](BUILD-SPEED.md).
 
 **Kernel cache (no reclone every build):** `build/android-tv-kernel/deps/crashniels-linux` on disk; object dir `build/android-tv-kernel/build-out` for incremental `make`. Optional `ATV_KERNEL_FETCH=1` to pull branch tip; `ATV_KERNEL_RECLONE=1` only if the tree is corrupt.
 
