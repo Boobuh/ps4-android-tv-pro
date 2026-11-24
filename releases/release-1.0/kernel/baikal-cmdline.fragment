@@ -1,0 +1,5 @@
+# Required for Baikal (Slim/Pro) — prepended before bootargs.txt at kexec.
+# See kernel/baikal/README.md and UPSTREAM.json baikal_patches.
+CONFIG_CMDLINE_BOOL=y
+CONFIG_CMDLINE="pci=nocrs intremap=off iommu=off panic=0 console=tty0 consoleblank=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin fbcon=nodefer loglevel=7 ignore_loglevel earlyprintk drm.debug=0x1f"
+CONFIG_CMDLINE_FROM_BOOTLOADER=y

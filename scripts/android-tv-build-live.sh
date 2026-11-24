@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Run Android TV Baikal builds with live stdout + polled progress on stderr.
+#
+# Usage:
+#   bash scripts/android-tv-build-live.sh              # kernel → assets → PKG
+#   bash scripts/android-tv-build-live.sh kernel         # bzImage-baikal only
+#   bash scripts/android-tv-build-live.sh release        # PKG only (needs assets)
+#   bash scripts/android-tv-build-live.sh upload         # FTP after PKG
+#   ATV_LIVE_POLL_SEC=3 bash scripts/android-tv-build-live.sh
+#
+# Logs: tmp/android-tv-kernel-build.log, tmp/android-tv-release-build.log
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib/docker-env.sh
+source "$ROOT/scripts/lib/docker-env.sh"
+# shellcheck source=lib/atv-build-live.sh
+source "$ROOT/scripts/lib/atv-build-live.sh"
+_atv_live_ensure_path "$ROOT"
+
+ASSETS="$ROOT/build/android-tv-assets"
+KERNEL_ART="$ROOT/build/android-tv-kernel/bzImage-baikal"
+KERNEL_LOG="${ATV_KERNEL_LOG:-$ROOT/tmp/android-tv-kernel-build.log}"
+RELEASE_LOG="${ATV_RELEASE_LOG:-$ROOT/tmp/android-tv-release-build.log}"
+PKG="$ROOT/build/android-tv-dist/Android-TV-for-PS4.pkg"
+
+STAGES=()
+if [[ $# -eq 0 ]]; then
+	STAGES=(kernel release)
+else
+	STAGES=("$@")
+fi
+
+run_kernel() {
+	atv_live_banner "Stage: kernel (bzImage-baikal, crashniels v60)" "$KERNEL_LOG"
+	mkdir -p "$(dirname "$KERNEL_LOG")"
+	atv_live_poll_start "kernel" "$KERNEL_LOG" kernel "$KERNEL_ART"
+	set +e
+	bash "$ROOT/scripts/android-tv-kernel-docker-run.sh" "$KERNEL_LOG"
+	rc=$?
+	set -e
+	atv_live_poll_stop
+	if [[ "$rc" -ne 0 ]] || [[ ! -f "$KERNEL_ART" ]]; then
+		atv_live_done fail "Kernel build failed (exit $rc) — see $KERNEL_LOG"
+		return "$rc"
+	fi
+	atv_live_done ok "Kernel: $KERNEL_ART ($(wc -c <"$KERNEL_ART") bytes)"
+	sha256sum "$KERNEL_ART" 2>/dev/null || shasum -a 256 "$KERNEL_ART"
+	python3 -c "import zlib; d=open('$KERNEL_ART','rb').read(); print(f'CRC32 0x{zlib.crc32(d):08x}')"
+}
+
+sync_assets() {
+	[[ -f "$KERNEL_ART" ]] || { echo "Missing $KERNEL_ART — run kernel stage first" >&2; exit 1; }
+	mkdir -p "$ASSETS"
+	cp -f "$KERNEL_ART" "$ASSETS/bzImage-baikal"
+	echo "Synced → $ASSETS/bzImage-baikal ($(wc -c <"$ASSETS/bzImage-baikal") bytes)"
+}
+
+run_release() {
+	[[ -f "$ASSETS/bzImage-baikal" ]] || sync_assets
+	atv_live_banner "Stage: release (initramfs repack + linux.elf + PKG)" "$RELEASE_LOG"
+	mkdir -p "$(dirname "$RELEASE_LOG")"
+	atv_live_poll_start "release" "$RELEASE_LOG" release "$PKG"
+	set +e
+	bash "$ROOT/scripts/android-tv-docker-release.sh" "$RELEASE_LOG"
+	rc=$?
+	set -e
+	atv_live_poll_stop
+	if [[ "$rc" -ne 0 ]] || [[ ! -f "$PKG" ]]; then
+		atv_live_done fail "Release failed (exit $rc) — see $RELEASE_LOG"
+		return "$rc"
+	fi
+	atv_live_done ok "PKG: $PKG ($(wc -c <"$PKG") bytes)"
+	ls -la "$PKG"
+}
+
+run_upload() {
+	[[ -f "$PKG" ]] || { echo "Missing $PKG — run release first" >&2; exit 1; }
+	atv_live_banner "Stage: upload (FTP to PS4)" "$ROOT/tmp/android-tv-upload.log"
+	bash "$ROOT/scripts/android-tv-upload-pkg.sh" 2>&1 | tee "$ROOT/tmp/android-tv-upload.log"
+}
+
+for stage in "${STAGES[@]}"; do
+	case "$stage" in
+	kernel) run_kernel ;;
+	release)
+		if [[ ! " ${STAGES[*]} " == *" kernel "* ]]; then
+			sync_assets 2>/dev/null || true
+		fi
+		if [[ " ${STAGES[*]} " == *" kernel "* ]]; then
+			sync_assets
+		fi
+		run_release
+		;;
+	upload) run_upload ;;
+	all)
+		run_kernel
+		sync_assets
+		run_release
+		;;
+	*)
+		echo "Unknown stage: $stage (kernel | release | upload | all)" >&2
+		exit 2
+		;;
+	esac
+done
+
+echo ""
+echo "Done. Tail logs: tail -f $KERNEL_LOG $RELEASE_LOG"

@@ -1,0 +1,11 @@
+build/
+vendor/OpenOrbis/
+vendor/llvm*/
+tmp/
+.DS_Store
+**/*.pkg
+**/.swiftpm/
+.idea/
+.vscode/
+.env
+.env.*

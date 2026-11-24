@@ -1,0 +1,33 @@
+# ps4-android-tv-pro (Boobuh)
+
+Baikal **PS4 Pro** Android TV fork: upstream [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4) plus crashniels **6.15** kernel (v60 display / `ps4_bridge`), HDD logging, EDID, and PKG build tooling.
+
+**Linux on PS4** lives in a separate repo: [Boobuh/ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro).
+
+## Quick start
+
+```bash
+# OpenOrbis SDK (required for PKG)
+git clone https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain vendor/OpenOrbis
+
+# Build assets (fetch or copy bzImage / initramfs into build/android-tv-assets/)
+bash scripts/android-tv-build-live.sh all
+
+# Upload
+PS4_HOST=10.0.1.23 bash scripts/android-tv-upload-pkg.sh
+```
+
+See `docs/PS4-ANDROID-TV-BAIKAL-PRO-FIX.md` for Baikal Pro / Gladius bring-up.
+
+## Layout
+
+| Path | Purpose |
+|------|---------|
+| `releases/release-1.0/` | Runtime, kernel patches, build-release.py |
+| `scripts/` | Docker kernel + PKG pipeline |
+| `build/android-tv-assets/` | bzImage-baikal, initramfs, PKG inputs |
+| `tools/ps4-android-tv-console.swift` | FTP log pull from Mac |
+
+## Upstream
+
+Fork base commit carried from `odiecay/android-tv-ps4` (`main`). Android TV application code and release layout remain upstream; Baikal-specific deltas are under `releases/release-1.0/kernel/baikal/` and repo `scripts/`.

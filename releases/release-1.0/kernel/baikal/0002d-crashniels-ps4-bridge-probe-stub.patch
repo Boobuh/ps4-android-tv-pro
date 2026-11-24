@@ -1,0 +1,15 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c b/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c
+--- a/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c
++++ b/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c
+@@ -784,7 +784,15 @@ int ps4_bridge_register(struct drm_connector *connector,
+ 		return -EINVAL;
+ 	}
+ 
+ 	return 0;
+ }
++
++/* v60 atombios slices call this; full ps4_bridge v60 hunk often N/A on crashniels */
++void ps4_bridge_probe_lane_status(const char *tag)
++{
++	(void)tag;
++}

@@ -1,0 +1,52 @@
+diff --git a/arch/x86/include/asm/apic.h b/arch/x86/include/asm/apic.h
+index 176c1c69d..9c9e97636 100644
+--- a/arch/x86/include/asm/apic.h
++++ b/arch/x86/include/asm/apic.h
+@@ -337,6 +337,8 @@ struct apic_override {
+ 	int	(*wakeup_secondary_cpu_64)(u32 apicid, unsigned long start_eip);
+ };
+ 
++struct msi_msg;
++
+ void x86_vector_msi_compose_msg(struct irq_data *data,
+ 				       struct msi_msg *msg);
+ 
+@@ -550,7 +552,6 @@ void apic_smt_update(void);
+ static inline void apic_smt_update(void) { }
+ #endif
+ 
+-struct msi_msg;
+ struct irq_cfg;
+ 
+ extern void __irq_msi_compose_msg(struct irq_cfg *cfg, struct msi_msg *msg,
+diff --git a/arch/x86/include/asm/irqdomain.h b/arch/x86/include/asm/irqdomain.h
+index 3ede443fb..a31735689 100644
+--- a/arch/x86/include/asm/irqdomain.h
++++ b/arch/x86/include/asm/irqdomain.h
+@@ -3,6 +3,7 @@
+ #define _ASM_IRQDOMAIN_H
+ 
+ #include <linux/irqdomain.h>
++#include <linux/msi.h>
+ #include <asm/hw_irq.h>
+ 
+ #ifdef CONFIG_X86_LOCAL_APIC
+diff --git a/arch/x86/platform/ps4/calibrate.c b/arch/x86/platform/ps4/calibrate.c
+index 2b8a1419f..f44d9d437 100644
+--- a/arch/x86/platform/ps4/calibrate.c
++++ b/arch/x86/platform/ps4/calibrate.c
+@@ -58,11 +58,11 @@ static __init unsigned long ps4_measure_tsc_freq(void)
+ 		goto fail;
+ 
+ 	// reset/start the timer
+-	emctimer_write32(EMC_TIMER_ON_OFF, emctimer_read32(EMC_TIMER_ON_OFF) & 0xFFFFFFC8 | 0x32);
++	emctimer_write32(EMC_TIMER_ON_OFF, (emctimer_read32(EMC_TIMER_ON_OFF) & 0xFFFFFFC8) | 0x32);
+ 	// udelay is not calibrated yet, so this is likely wildly off, but good
+ 	// enough to work.
+ 	udelay(300);
+-	emctimer_write32(EMC_TIMER_RESET_VALUE, emctimer_read32(EMC_TIMER_RESET_VALUE) & 0xFFFFFFE0 | 0x10);
++	emctimer_write32(EMC_TIMER_RESET_VALUE, (emctimer_read32(EMC_TIMER_RESET_VALUE) & 0xFFFFFFE0) | 0x10);
+ 	emctimer_write32(EMC_TIMER_ON_OFF, emctimer_read32(EMC_TIMER_ON_OFF) | 0x33);
+ 
+ 	t1 = emctimer_read();
+ 	tsc1 = tsc2 = rdtsc();

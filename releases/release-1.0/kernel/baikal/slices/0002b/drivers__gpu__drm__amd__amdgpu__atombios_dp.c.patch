@@ -1,0 +1,19 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/atombios_dp.c b/drivers/gpu/drm/amd/amdgpu/atombios_dp.c
+index e549d099e..2d0dcba03 100644
+--- a/drivers/gpu/drm/amd/amdgpu/atombios_dp.c
++++ b/drivers/gpu/drm/amd/amdgpu/atombios_dp.c
+@@ -736,6 +736,15 @@ void amdgpu_atombios_dp_link_train(struct drm_encoder *encoder,
+ 	struct amdgpu_atombios_dp_link_train_info dp_info;
+ 	u8 tmp;
+ 
++	/* PS4 Liverpool/Gladius: the internal DP link goes from the GPU to a
++	 * Panasonic MN864729/MN86471A bridge chip that handles training
++	 * itself.  Kernel-side DP link training never completes clock
++	 * recovery on this hardware (5x retries → fail), and the bridge's
++	 * pre_enable/enable callbacks are what actually program the link.
++	 * Skip kernel link training so amdgpu modeset can proceed. */
++	if (adev->asic_type == CHIP_LIVERPOOL || adev->asic_type == CHIP_GLADIUS)
++		return;
++
+ 	if (!amdgpu_encoder->enc_priv)
+ 		return;

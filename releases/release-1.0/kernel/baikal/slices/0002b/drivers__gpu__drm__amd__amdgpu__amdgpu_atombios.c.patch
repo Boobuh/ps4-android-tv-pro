@@ -1,0 +1,28 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c
+index e476e45b9..b3d3bd722 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c
+@@ -706,6 +706,23 @@ int amdgpu_atombios_get_clock_info(struct amdgpu_device *adev)
+ 		}
+ 		adev->clock.dp_extclk =
+ 			le16_to_cpu(firmware_info->info_21.usUniphyDPModeExtClkFreq);
++		/* v49 (PS4 Liverpool/Gladius): Sony's Starsha2 VBIOS sets a non-zero
++		 * dp_extclk in the firmware_info table, advertising "DP PHY is
++		 * clocked from external source, don't program a PPLL." That's wrong
++		 * on PS4 — the MN864729 bridge needs a real DP signal driven by a
++		 * PPLL, and there's no usable external DP ref clock routed to
++		 * Liverpool's UNIPHY block. With dp_extclk non-zero,
++		 * dce_v8_0_pick_pll returns ATOM_PPLL_INVALID for DP encoders, and
++		 * atombios_encoders.c chooses ucRefClkSource=2 (external) for the
++		 * DIG PHY — both producing no GPU clock. Clobber to 0 here so all
++		 * 6 downstream consumers see a coherent "no external clock, use a
++		 * PPLL" picture. v48 trace confirmed pll=255 was reaching ATOM
++		 * SetPixelClock; this fix makes the picker return PPLL2 instead. */
++		pr_info("ps4_atom: VBIOS dp_extclk=%u (PS4 forces 0 on Liverpool/Gladius)\n",
++			adev->clock.dp_extclk);
++		if (adev->asic_type == CHIP_LIVERPOOL ||
++		    adev->asic_type == CHIP_GLADIUS)
++			adev->clock.dp_extclk = 0;
+ 		adev->clock.current_dispclk = adev->clock.default_dispclk;
+ 
+ 		adev->clock.max_pixel_clock = le16_to_cpu(firmware_info->info.usMaxPixelClock);

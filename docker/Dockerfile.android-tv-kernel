@@ -1,0 +1,9 @@
+FROM --platform=linux/amd64 ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends apt-utils ca-certificates \
+    && apt-get install -y -qq \
+    git make gcc flex bison libssl-dev libelf-dev bc python3 \
+    patch curl llvm-18 clang-18 lld-18 binutils \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work

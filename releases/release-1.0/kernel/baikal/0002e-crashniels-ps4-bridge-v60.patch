@@ -1,0 +1,372 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c b/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c
+index ca35b66ef..a0d31c5cd 100644
+--- a/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c
++++ b/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c
+@@ -27,6 +27,7 @@
+ 
+ #include <linux/i2c.h>
+ #include <linux/i2c-algo-bit.h>
++#include <linux/delay.h>
+ 
+ 
+ #include "amdgpu.h"
+@@ -184,6 +185,8 @@ static void cq_cmd(struct i2c_cmdqueue *q, u8 major, u8 minor)
+ static int cq_exec(struct i2c_cmdqueue *q)
+ {
+ 	int res;
++	ktime_t t0, t1;
++	s64 elapsed_us;
+ 
+ 	if (!q->cmd)
+ 		return 0;
+@@ -191,8 +194,23 @@ static int cq_exec(struct i2c_cmdqueue *q)
+ 	q->cmd->length = q->p - (u8 *)q->cmd;
+ 	q->req.length = q->p - (u8 *)&q->req;
+ 
++	/* v55: time and dump every cq_exec to identify which one burns the
++	 * 2.97s timeout. Reply struct (res1, res2, count, first databuf
++	 * bytes) tells us how the bridge firmware terminated. */
++	t0 = ktime_get();
+ 	res = apcie_icc_cmd(0x10, 0, &q->req, q->req.length,
+ 		      &q->reply, sizeof(q->reply));
++	t1 = ktime_get();
++	elapsed_us = ktime_us_delta(t1, t0);
++
++	pr_info("ps4_bridge_cq: exec code=%u req_len=%u groups=%u res=%d reply_res=%u/%u count=%u data[0..7]=%02x %02x %02x %02x %02x %02x %02x %02x elapsed=%lldus\n",
++		q->req.code, q->req.length, q->req.count,
++		res, q->reply.res1, q->reply.res2, q->reply.count,
++		q->reply.databuf[0], q->reply.databuf[1],
++		q->reply.databuf[2], q->reply.databuf[3],
++		q->reply.databuf[4], q->reply.databuf[5],
++		q->reply.databuf[6], q->reply.databuf[7],
++		elapsed_us);
+ 
+ 	if (res < 5) {
+ 		DRM_ERROR("icc i2c commandqueue failed: %d\n", res);
+@@ -260,6 +278,7 @@ static void cq_delay(struct i2c_cmdqueue *q, u16 time)
+ 
+ static void cq_wait_set(struct i2c_cmdqueue *q, u16 addr, u8 mask)
+ {
++	pr_info("ps4_bridge_cq: enqueue WAIT_SET addr=0x%04x mask=0x%02x\n", addr, mask);
+ 	cq_cmd(q, CMD_WAIT_SET);
+ 	*q->p++ = 0;
+ 	*q->p++ = addr >> 8;
+@@ -269,6 +288,7 @@ static void cq_wait_set(struct i2c_cmdqueue *q, u16 addr, u8 mask)
+ 
+ static void cq_wait_clear(struct i2c_cmdqueue *q, u16 addr, u8 mask)
+ {
++	pr_info("ps4_bridge_cq: enqueue WAIT_CLEAR addr=0x%04x mask=0x%02x\n", addr, mask);
+ 	cq_cmd(q, CMD_WAIT_CLEAR);
+ 	*q->p++ = 0;
+ 	*q->p++ = addr >> 8;
+@@ -282,6 +302,47 @@ static inline struct ps4_bridge *
+ 	return container_of(bridge, struct ps4_bridge, bridge);
+ }
+ 
++/* v58: step-by-step DP lane-status probe.
++ *
++ * Read 0x60f8 (DP RX lane lock — was 0xff in BIOS state, drops to 0x0f
++ * after our modeset across v55-v57) and 0x60f9 (DP RX link state) via
++ * the bridge ICC command queue and log the result with a caller-supplied
++ * tag. Used to localize the exact step in the modeset path that
++ * destroys the inherited DP receiver lock.
++ *
++ * Safe to call from outside ps4_bridge.c — non-static, declared via
++ * forward extern in callers (atombios_crtc.c, atombios_encoders.c).
++ * Early-returns if connector not yet registered (e.g., during ASIC_Init).
++ * Each call costs ~10ms (one ICC roundtrip per register). */
++void ps4_bridge_probe_lane_status(const char *tag)
++{
++	struct ps4_bridge *mn_bridge = &g_bridge;
++	int rc1 = -1, rc2 = -1;
++	u8 f8 = 0xee, f9 = 0xee;
++
++	if (!mn_bridge->connector)
++		return;
++
++	mutex_lock(&mn_bridge->mutex);
++
++	cq_init(&mn_bridge->cq, 4);
++	cq_read(&mn_bridge->cq, 0x60f8, 1);
++	rc1 = cq_exec(&mn_bridge->cq);
++	if (rc1 >= 5)
++		f8 = mn_bridge->cq.reply.databuf[3];
++
++	cq_init(&mn_bridge->cq, 4);
++	cq_read(&mn_bridge->cq, 0x60f9, 1);
++	rc2 = cq_exec(&mn_bridge->cq);
++	if (rc2 >= 5)
++		f9 = mn_bridge->cq.reply.databuf[3];
++
++	mutex_unlock(&mn_bridge->mutex);
++
++	pr_info("ps4_bridge_probe: tag=%s rc_f8=%d f8=0x%02x rc_f9=%d f9=0x%02x\n",
++		tag, rc1, f8, rc2, f9);
++}
++
+ void ps4_bridge_mode_set(struct drm_bridge *bridge,
+ 			 const struct drm_display_mode *mode,
+ 			 const struct drm_display_mode *adjusted_mode)
+@@ -293,15 +354,23 @@ void ps4_bridge_mode_set(struct drm_bridge *bridge,
+ 	mn_bridge->mode = drm_match_cea_mode(adjusted_mode);
+ 	DRM_DEBUG_KMS("vic mode: %d\n", mn_bridge->mode);
+ 	if (!mn_bridge->mode) {
+-		DRM_ERROR("attempted to set non-CEA mode\n");
++		/* v22: PS4 has no EDID so DRM picks a fallback mode whose
++		 * timings don't exactly match a CEA VIC. Without the bridge
++		 * mode set, ps4_bridge_enable bails with "mode not available"
++		 * and HDMI output stays dark. Default to VIC 16 (1080p60)
++		 * since that's what the MN864729 expects for the typical
++		 * PS4 HDMI output. The bridge handles minor timing
++		 * differences internally. */
++		pr_info("ps4_bridge: non-CEA mode (%dx%d), defaulting to VIC 16 (1080p60)\n",
++			adjusted_mode->hdisplay, adjusted_mode->vdisplay);
++		mn_bridge->mode = 16;
+ 	}
+ }
+ 
+ static void ps4_bridge_pre_enable(struct drm_bridge *bridge)
+ {
+ 	struct ps4_bridge *mn_bridge = bridge_to_ps4_bridge(bridge);
+-	DRM_DEBUG_KMS("ps4_bridge_pre_enable\n");
+-	DRM_DEBUG("Enable ps4_bridge_pre_enable\n");
++	pr_info("ps4_bridge_pre_enable: BEGIN (mode=VIC %d)\n", mn_bridge->mode);
+ 	mutex_lock(&mn_bridge->mutex);
+ 	cq_init(&mn_bridge->cq, 4);
+ 
+@@ -360,10 +429,14 @@ static void ps4_bridge_pre_enable(struct drm_bridge *bridge)
+ 	/* Wait AKE busy */
+ 	cq_wait_clear(&mn_bridge->cq, AKESTA, AKESTA_BUSY);
+ 
+-	if (cq_exec(&mn_bridge->cq) < 0) {
+-		DRM_ERROR("failed to run pre-enable sequence");
++	{
++		int rc = cq_exec(&mn_bridge->cq);
++		pr_info("ps4_bridge_pre_enable: cq_exec returned %d\n", rc);
++		if (rc < 0)
++			DRM_ERROR("failed to run pre-enable sequence");
+ 	}
+ 	mutex_unlock(&mn_bridge->mutex);
++	pr_info("ps4_bridge_pre_enable: END\n");
+ }
+ 
+ static void ps4_bridge_enable(struct drm_bridge *bridge)
+@@ -374,19 +447,21 @@ static void ps4_bridge_enable(struct drm_bridge *bridge)
+ 	struct pci_dev *pdev = to_pci_dev(dev->dev);
+ 	u8 dp[3];
+ 
+-	DRM_DEBUG("Enable PS4_BRIDGE_ENABLE\n");
++	pr_info("ps4_bridge_enable: BEGIN (mode=VIC %d, dev=0x%04x)\n",
++		mn_bridge->mode, pdev->device);
+ 	if (!mn_bridge->mode) {
+ 		DRM_ERROR("mode not available\n");
+ 		return;
+ 	}
+ 
++	/* v32: 500ms settle for GPU DP TX before bridge tries to lock */
++	msleep(500);
++
+ 	if(pdev->vendor != PCI_VENDOR_ID_ATI) {
+ 		DRM_ERROR("Invalid vendor: %04x", pdev->vendor);
+ 		return;
+ 	}
+ 
+-	DRM_DEBUG_KMS("ps4_bridge_enable (mode: %d)\n", mn_bridge->mode);
+-
+ 	/* Here come the dragons */
+ 
+ 	if(pdev->device == PCI_DEVICE_ID_CUH_11XX)
+@@ -511,16 +586,49 @@ static void ps4_bridge_enable(struct drm_bridge *bridge)
+ 	{
+ 		/* Panasonic MN864729 */
+ 		mutex_lock(&mn_bridge->mutex);
++
++		/* v55: split MN864729 main seq into 3 chunks at wait boundaries
++		 * to identify which cq_wait_* burns the consistent 2.97s timeout
++		 * across v46-v54. Chunks preserve original command order; only
++		 * cq_init+cq_exec boundaries are inserted. Readback pairs after
++		 * each chunk poll the just-waited registers via cq_read so we
++		 * can see the actual register state when the chunk returned. */
++
++		/* === Chunk A: DP lane status setup + waits ===
++		 * Polled regs: 0x60f8, 0x60f9 (DP receiver lane-status / link-state) */
++		pr_info("ps4_bridge_cq: --- chunk A: DP lane status (waits 0x60f8/0xff, 0x60f9/0x01, 0x60f9/0x1a) ---\n");
+ 		cq_init(&mn_bridge->cq, 4);
+ 		cq_mask(&mn_bridge->cq, 0x6005, 0x01, 0x01);
+ 		cq_writereg(&mn_bridge->cq, 0x6a03, 0x47);
+-
+-		/* Wait for DP lane status */
+ 		cq_wait_set(&mn_bridge->cq, 0x60f8, 0xff);
+ 		cq_wait_set(&mn_bridge->cq, 0x60f9, 0x01);
+ 		cq_writereg(&mn_bridge->cq, 0x6a01, 0x4d);
+ 		cq_wait_set(&mn_bridge->cq, 0x60f9, 0x1a);
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: chunk A (DP lane status) result rc=%d\n", rc);
++		}
++
++		/* Readback 0x60f8 and 0x60f9 */
++		cq_init(&mn_bridge->cq, 4);
++		cq_read(&mn_bridge->cq, 0x60f8, 1);
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: readback 0x60f8 rc=%d val=0x%02x\n",
++				rc, mn_bridge->cq.reply.databuf[3]);
++		}
++		cq_init(&mn_bridge->cq, 4);
++		cq_read(&mn_bridge->cq, 0x60f9, 1);
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: readback 0x60f9 rc=%d val=0x%02x\n",
++				rc, mn_bridge->cq.reply.databuf[3]);
++		}
+ 
++		/* === Chunk B: HDMI/update setup + 0x10f6/0x80 wait ===
++		 * Polled reg: 0x10f6 (likely HDMI/update firmware ready bit) */
++		pr_info("ps4_bridge_cq: --- chunk B: HDMI/update setup (wait 0x10f6/0x80) ---\n");
++		cq_init(&mn_bridge->cq, 4);
+ 		cq_mask(&mn_bridge->cq, 0x1e00, 0x00, 0x21);
+ 		cq_mask(&mn_bridge->cq, 0x1e02, 0x00, 0x70);
+ 		// 03 08 01 01 00  2c 01 00
+@@ -567,6 +675,23 @@ static void ps4_bridge_enable(struct drm_bridge *bridge)
+ 		//cq_writereg(&mn_bridge->cq, 0x7a00, 0x0e);
+ 
+ 		cq_wait_set(&mn_bridge->cq, 0x10f6, 0x80);
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: chunk B (HDMI/update) result rc=%d\n", rc);
++		}
++
++		/* Readback 0x10f6 */
++		cq_init(&mn_bridge->cq, 4);
++		cq_read(&mn_bridge->cq, 0x10f6, 1);
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: readback 0x10f6 rc=%d val=0x%02x\n",
++				rc, mn_bridge->cq.reply.databuf[3]);
++		}
++
++		/* === Chunk C: PLL/7204 + finalize === */
++		pr_info("ps4_bridge_cq: --- chunk C: PLL/7204/finalize (wait_clear 0x7204/0x40) ---\n");
++		cq_init(&mn_bridge->cq, 4);
+ 		cq_mask(&mn_bridge->cq, 0x7226, 0x00, 0x80);
+ 		cq_mask(&mn_bridge->cq, 0x7228, 0x00, 0xFF);
+ 		cq_delay(&mn_bridge->cq, 0x012c);
+@@ -578,8 +703,21 @@ static void ps4_bridge_enable(struct drm_bridge *bridge)
+ 		cq_mask(&mn_bridge->cq, 0x1e00, 0x01, 0x01);
+ 		cq_writereg(&mn_bridge->cq, VMUTECNT, VMUTECNT_LINEWIDTH_90);
+ 		cq_writereg(&mn_bridge->cq, HDCPEN, 0x00);
+-		if (cq_exec(&mn_bridge->cq) < 0) {
+-			DRM_ERROR("Failed to configure ps4-bridge (MN864729) mode\n");
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: chunk C (PLL/7204) result rc=%d\n", rc);
++			pr_info("ps4_bridge_enable: MN864729 main seq cq_exec=%d\n", rc);
++			if (rc < 0)
++				DRM_ERROR("Failed to configure ps4-bridge (MN864729) mode\n");
++		}
++
++		/* Readback 0x7204 */
++		cq_init(&mn_bridge->cq, 4);
++		cq_read(&mn_bridge->cq, 0x7204, 1);
++		{
++			int rc = cq_exec(&mn_bridge->cq);
++			pr_info("ps4_bridge_cq: readback 0x7204 rc=%d val=0x%02x\n",
++				rc, mn_bridge->cq.reply.databuf[3]);
+ 		}
+ 		#if 1
+ 		// AUDIO preinit
+@@ -624,7 +762,7 @@ static void ps4_bridge_enable(struct drm_bridge *bridge)
+ 		#endif
+ 		mutex_unlock(&mn_bridge->mutex);
+ 	}
+-
++	pr_info("ps4_bridge_enable: END\n");
+ }
+ 
+ static void ps4_bridge_disable(struct drm_bridge *bridge)
+@@ -716,6 +854,15 @@ enum drm_connector_status ps4_bridge_detect(struct drm_connector *connector,
+ 
+ 	amdgpu_dig_connector->dp_sink_type = CONNECTOR_OBJECT_ID_DISPLAYPORT;
+ 	amdgpu_atombios_dp_get_dpcd(amdgpu_connector);
++	/* v46 (Kimi hypothesis): PS4 internal DP→MN864729 link is fixed at
++	 * 4 lanes @ 2.7 Gbps. If amdgpu_atombios_dp_get_dpcd silently fails
++	 * (lost ddc adapter in 6.x connector init), dp_clock would stay 0
++	 * and AdjustDisplayPll would be fed usPixelClock=0, returning 0.
++	 * Force the known-good PS4 link config so the ATOM input is sane. */
++	pr_info("ps4_bridge_detect: forcing dp_clock=270000 dp_lane_count=4 (was %d/%d)\n",
++		amdgpu_dig_connector->dp_clock, amdgpu_dig_connector->dp_lane_count);
++	amdgpu_dig_connector->dp_clock = 270000;
++	amdgpu_dig_connector->dp_lane_count = 4;
+ 
+ 	mutex_lock(&mn_bridge->mutex);
+ 	cq_init(&mn_bridge->cq, 4);
+@@ -728,7 +875,8 @@ enum drm_connector_status ps4_bridge_detect(struct drm_connector *connector,
+ 	reg = mn_bridge->cq.reply.databuf[3];
+ 	mutex_unlock(&mn_bridge->mutex);
+ 
+-	DRM_DEBUG_KMS("TMONREG=0x%02x\n", reg);
++	pr_info("ps4_bridge_detect: TMONREG=0x%02x HPD=%d\n",
++		reg, !!(reg & TMONREG_HPD));
+ 
+ 	if (reg & TMONREG_HPD)
+ 		return connector_status_connected;
+@@ -757,12 +905,37 @@ static int ps4_bridge_attach(struct drm_bridge *bridge,
+ 	return 0;
+ }
+ 
++/* v24: force the GPU's adjusted mode to 1080p60 regardless of what
++ * userspace requested.  We confirmed in v23 that the bridge IS being
++ * fully programmed for VIC 16 (1080p) but DRM atomic was passing
++ * mode=1400x1050 which the GPU then output -- a mismatch with what the
++ * bridge expected, so HDMI stayed dark.  Overwriting adjusted_mode here
++ * forces the GPU to output 1080p, matching the bridge config. */
++static bool ps4_bridge_mode_fixup(struct drm_bridge *bridge,
++				  const struct drm_display_mode *mode,
++				  struct drm_display_mode *adjusted_mode)
++{
++	struct ps4_bridge *mn_bridge = bridge_to_ps4_bridge(bridge);
++	pr_info("ps4_bridge_mode_fixup: incoming %dx%d -> forcing 1920x1080@60\n",
++		mode->hdisplay, mode->vdisplay);
++
++	drm_mode_copy(adjusted_mode, &mode_1080p);
++	mn_bridge->mode = 16;	/* CEA VIC 16 */
++	return true;
++}
++
+ static struct drm_bridge_funcs ps4_bridge_funcs = {
+ 	.pre_enable = ps4_bridge_pre_enable,
+ 	.enable = ps4_bridge_enable,
+-	.disable = ps4_bridge_disable,
+-	.post_disable = ps4_bridge_post_disable,
++	/* v31: bridge_disable + post_disable removed.  When CRTC mode_set
++	 * runs (v28 fallback makes it succeed), DRM modeset chain calls
++	 * bridge_disable -> mutes the bridge (VMUTECNT), then GPU
++	 * reprograms DP TX, then bridge_enable runs.  Empirically the
++	 * post-GPU enable doesn't restore HDMI signal -> backlight goes
++	 * off.  Removing the disable callback keeps the bridge running
++	 * (last good config) through the GPU reprogramming. */
+ 	.attach = ps4_bridge_attach,
++	.mode_fixup = ps4_bridge_mode_fixup,
+ 	.mode_set = ps4_bridge_mode_set,
+ };
+ 
+@@ -786,5 +959,18 @@ int ps4_bridge_register(struct drm_connector *connector,
+ 		return -EINVAL;
+ 	}
+ 
++	/* v21: amdgpu's dce_v8_0 uses LEGACY drm encoder helpers
++	 * (.prepare/.commit) — the bridge chain pre_enable/enable callbacks
++	 * are NEVER invoked from that path on PS4.  Force-program the bridge
++	 * here at attach time with a hardcoded 1080p60 VIC so the
++	 * MN864729/MN86471A converter is set up regardless of how amdgpu
++	 * drives the modeset later.  Without this, bridge_pre_enable +
++	 * bridge_enable never fire and HDMI output stays dark. */
++	mn_bridge->mode = 16;	/* CEA VIC 16 = 1920x1080 @ 60Hz */
++	pr_info("ps4_bridge: forcing bridge init at attach (mode=VIC %d)\n",
++		mn_bridge->mode);
++	ps4_bridge_pre_enable(&mn_bridge->bridge);
++	ps4_bridge_enable(&mn_bridge->bridge);
++
+ 	return 0;
+ }
