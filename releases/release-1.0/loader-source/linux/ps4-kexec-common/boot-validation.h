@@ -18,6 +18,10 @@ static int atv_boot_layout(const struct setup_header *h, u64 initrd_bytes,
     *dest_end = *initrd_dst + initrd_bytes;
     *high = (u64)h->initrd_addr_max + 1;
     if (*high > 0x7efe8000ULL) *high = 0x7efe8000ULL;
+    if (*initrd_dst > (u64)h->initrd_addr_max) {
+        /* Patched bzImage-baikal should have initrd_addr_max=0x7effffff; catch stale builds. */
+        return 0;
+    }
     return h->init_size && *dest_end + 0x400000 <= *high;
 }
 static int atv_valid_header(const struct setup_header *h, size_t bytes)

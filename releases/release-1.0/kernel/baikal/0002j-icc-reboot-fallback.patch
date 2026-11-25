@@ -1,5 +1,5 @@
 diff --git a/drivers/ps4/ps4-apcie-icc.c b/drivers/ps4/ps4-apcie-icc.c
-index 11111111..22222222 100644
+index 0a345c0066c2..63d7ceba2cd8 100644
 --- a/drivers/ps4/ps4-apcie-icc.c
 +++ b/drivers/ps4/ps4-apcie-icc.c
 @@ -8,8 +8,10 @@
@@ -13,7 +13,7 @@ index 11111111..22222222 100644
  
  /* There should normally be only one Aeolia device in a system. This allows
   * other kernel code in unrelated subsystems to issue icc requests without
-@@ -389,12 +391,18 @@ void icc_reboot(void)
+@@ -392,11 +394,13 @@ void icc_reboot(void)
  	uint8_t command[] = {
  		0, 1, 2, 0, 1, 0
  	};
@@ -22,16 +22,13 @@ index 11111111..22222222 100644
 -	apcie_icc_cmd(4, 1, command, sizeof(command), NULL, 0);
 -	mdelay(3000);
 -	WARN_ON(1);
-+	/* Baikal Pro: only bpcie_status() is set; old apcie-only path returned
-+	 * without reboot -> panic=0 freeze (white LED). */
 +	if (bpcie_status() == 1)
 +		bpcie_icc_cmd(4, 1, command, sizeof(command), NULL, 0);
 +	else if (apcie_status() == 1)
 +		apcie_icc_cmd(4, 1, command, sizeof(command), NULL, 0);
 +	mdelay(500);
-+	pr_emerg("PS4: icc_reboot requesting native emergency restart\n");
-+	native_machine_emergency_restart();
++	pr_emerg("PS4: icc_reboot requesting emergency restart\n");
++	machine_emergency_restart();
  }
  
  static void *ioctl_tmp_buf = NULL;
- 

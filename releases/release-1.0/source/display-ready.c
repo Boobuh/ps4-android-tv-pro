@@ -36,7 +36,8 @@ int main(int argc,char **argv){
  if(argc==2&&!strcmp(argv[1],"--snapshot")){close(fd);return 0;}
  if(record("/run/androidtv-ps4/display-watch-ready","ready\n"))return 4;
  double start=elapsed();
- while(elapsed()-start<300){
+ /* Default 30s HDMI failsafe; init/androidtv-ps4-start reboot if no scanout. */
+ while(elapsed()-start<30){
   for(unsigned i=0;i<resources.count_crtcs;i++){
    struct drm_mode_crtc crtc={.crtc_id=ids[i]};
    if(ioctl(fd,DRM_IOCTL_MODE_GETCRTC,&crtc))continue;
@@ -49,6 +50,6 @@ int main(int argc,char **argv){
   }
   struct timespec delay={.tv_nsec=10000000};nanosleep(&delay,NULL);
  }
- record("/run/androidtv-ps4/display-watch-failed","No new active framebuffer observed within 300 seconds\n");
+ record("/run/androidtv-ps4/display-watch-failed","No new active framebuffer observed within 30 seconds\n");
  close(fd);return 6;
 }

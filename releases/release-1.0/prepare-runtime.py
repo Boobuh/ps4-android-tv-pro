@@ -147,6 +147,9 @@ logger=$!'''
                           'check Android /data/misc/logd and android-stages.log')
     assert '$logger' not in start
     subprocess.run(['/bin/busybox', 'sh', '-n'], input=start.encode(), check=True)
+    for forbidden in ('/mnt/usb-report', 'AndroidTV-PS4-logs', 'plug in a FAT', 'plug in a USB'):
+        if forbidden in start:
+            raise SystemExit(f'HDD-only policy: androidtv-ps4-start must not mention {forbidden!r}')
     for name in ['usr/sbin/androidtv-ps4-start', ASSETS+'autoboot.sh']:
         put(name, start.encode(), 0o100755)
 

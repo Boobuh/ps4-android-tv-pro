@@ -1,0 +1,50 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/dce_v8_0.c b/drivers/gpu/drm/amd/amdgpu/dce_v8_0.c
+index 2f6ead3f6..c2deaef18 100644
+--- a/drivers/gpu/drm/amd/amdgpu/dce_v8_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/dce_v8_0.c
+@@ -2171,8 +2171,18 @@ static u32 dce_v8_0_pick_pll(struct drm_crtc *crtc)
+ 	struct amdgpu_device *adev = drm_to_adev(dev);
+ 	u32 pll_in_use;
+ 	int pll;
+-
+-	if (ENCODER_MODE_IS_DP(amdgpu_atombios_encoder_get_encoder_mode(amdgpu_crtc->encoder))) {
++	int enc_mode = amdgpu_atombios_encoder_get_encoder_mode(amdgpu_crtc->encoder);
++
++	/* v49: trace picker decision so we can see if Liverpool gets a real
++	 * PPLL after the dp_extclk clobber. Expected on PS4: enc_mode=0 (DP),
++	 * dp_extclk=0 (forced by amdgpu_atombios.c v49 fix), picker falls
++	 * through to amdgpu_pll_get_shared_dp_ppll (returns INVALID on first
++	 * DP CRTC) then to the CIK allocation block returning ATOM_PPLL2. */
++	if (adev->asic_type == CHIP_LIVERPOOL || adev->asic_type == CHIP_GLADIUS)
++		pr_info("ps4_atom: dce_v8_0_pick_pll enc_mode=%d dp_extclk=%u asic=%d\n",
++			enc_mode, adev->clock.dp_extclk, adev->asic_type);
++
++	if (ENCODER_MODE_IS_DP(enc_mode)) {
+ 		if (adev->clock.dp_extclk)
+ 			/* skip PPLL programming if using ext clock */
+ 			return ATOM_PPLL_INVALID;
+@@ -2553,11 +2563,24 @@ static int dce_v8_0_crtc_mode_set(struct drm_crtc *crtc,
+ 				  int x, int y, struct drm_framebuffer *old_fb)
+ {
+ 	struct amdgpu_crtc *amdgpu_crtc = to_amdgpu_crtc(crtc);
++	struct amdgpu_device *adev = drm_to_adev(crtc->dev);
+ 
+ 	if (!amdgpu_crtc->adjusted_clock)
+ 		return -EINVAL;
+ 
+ 	amdgpu_atombios_crtc_set_pll(crtc, adjusted_mode);
++	/* v51 H2: dump PIXCLKn_RESYNC_CNTL on Liverpool/Gladius right after
++	 * SetPixelClock to verify PPLL→CRTC routing. v45 dumps showed
++	 * PIXCLK1_RESYNC_CNTL=0x1 (others=0) — likely PIXCLK1 selects
++	 * which PPLL drives our active CRTC, but we don't know if our
++	 * v49 pll_id=ATOM_PPLL2 is actually routed there. ATOM SetPixelClock
++	 * v6 should have programmed the routing; this dump confirms. */
++	if (adev->asic_type == CHIP_LIVERPOOL || adev->asic_type == CHIP_GLADIUS)
++		pr_info("ps4_atom: post-SetPixelClock PIXCLK0/1/2 RESYNC: 0x%08x 0x%08x 0x%08x  crtc_id=%d pll_id=%d\n",
++			RREG32(mmPIXCLK0_RESYNC_CNTL),
++			RREG32(mmPIXCLK1_RESYNC_CNTL),
++			RREG32(mmPIXCLK2_RESYNC_CNTL),
++			amdgpu_crtc->crtc_id, amdgpu_crtc->pll_id);
+ 	amdgpu_atombios_crtc_set_dtd_timing(crtc, adjusted_mode);
+ 	dce_v8_0_crtc_do_set_base(crtc, old_fb, x, y, 0);
+ 	amdgpu_atombios_crtc_overscan_setup(crtc, mode, adjusted_mode);

@@ -55,11 +55,43 @@ sync_assets() {
 	[[ -f "$KERNEL_ART" ]] || { echo "Missing $KERNEL_ART — run kernel stage first" >&2; exit 1; }
 	mkdir -p "$ASSETS"
 	cp -f "$KERNEL_ART" "$ASSETS/bzImage-baikal"
+	local baikal_bootargs="$ROOT/releases/release-1.0/kernel/baikal/bootargs.baikal.txt"
+	if [[ -f "$baikal_bootargs" ]]; then
+		grep -v '^#' "$baikal_bootargs" | tr -d '\n' >"$ASSETS/bootargs.txt"
+		echo >>"$ASSETS/bootargs.txt"
+	fi
+	local vram_pro="$ROOT/releases/release-1.0/kernel/baikal/vram.baikal-pro.txt"
+	if [[ -f "$vram_pro" ]]; then
+		cp -f "$vram_pro" "$ASSETS/vram.txt"
+	fi
+	python3 -c "import zlib; d=open('$ASSETS/bzImage-baikal','rb').read(); open('$(dirname "$KERNEL_ART")/.kernel-baikal-crc','w').write(f'0x{zlib.crc32(d):08x}\n')"
 	echo "Synced → $ASSETS/bzImage-baikal ($(wc -c <"$ASSETS/bzImage-baikal") bytes)"
+}
+
+ensure_payload_crcs() {
+	# shellcheck source=lib/atv-payload-preflight.sh
+	source "$ROOT/scripts/lib/atv-payload-preflight.sh"
+	set +e
+	atv_payload_assets_preflight "$ROOT"
+	local rc=$?
+	set -e
+	if [[ "$rc" -ne 0 ]]; then
+		if [[ -d "$ROOT/build/android-tv-prepared/payload" ]]; then
+			echo "Refreshing boot payload CRCs to match assets…"
+			bash "$ROOT/scripts/android-tv-payload-only-rebuild.sh"
+			atv_payload_assets_preflight "$ROOT"
+		else
+			echo "payload preflight: boot-inputs.h stale — full release will regenerate CRCs"
+		fi
+	fi
 }
 
 run_release() {
 	[[ -f "$ASSETS/bzImage-baikal" ]] || sync_assets
+	ensure_payload_crcs
+	# shellcheck source=lib/atv-runtime-preflight.sh
+	source "$ROOT/scripts/lib/atv-runtime-preflight.sh"
+	atv_runtime_preflight "$ROOT"
 	atv_live_banner "Stage: release (initramfs repack + linux.elf + PKG)" "$RELEASE_LOG"
 	mkdir -p "$(dirname "$RELEASE_LOG")"
 	atv_live_poll_start "release" "$RELEASE_LOG" release "$PKG"

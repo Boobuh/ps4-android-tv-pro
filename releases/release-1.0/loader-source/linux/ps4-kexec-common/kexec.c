@@ -190,6 +190,22 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
         return td ? kern.copyout(&prepared, uap->initramfs, sizeof(prepared)) :
                     k_copyout(&prepared, uap->initramfs, sizeof(prepared));
     }
+    if (uap->image_size == ATV_BOOT_E820_DUMP) {
+        char stack[2048];
+        size_t want;
+        int n;
+        if (prepared.state < 1 || !uap->initramfs || uap->initramfs_size < 32)
+            return EINVAL;
+        n = atv_format_e820_map(stack, sizeof(stack));
+        if (n <= 0)
+            return EINVAL;
+        want = (size_t)n + 1;
+        if (want > uap->initramfs_size)
+            want = uap->initramfs_size;
+        stack[want - 1] = 0;
+        return td ? kern.copyout(stack, uap->initramfs, want) :
+                    k_copyout(stack, uap->initramfs, want);
+    }
     if (uap->image_size == ATV_BOOT_CANCEL) {
         if (prepared.state == 2) return EINVAL;
         cancel_preparation();
@@ -230,6 +246,9 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     err = copyin((u8 *)uap->image + offsetof(struct boot_params, hdr),
                  &header, sizeof(header));
     if (err) return err;
+    /* bzImage post-patch should be 0x7effffff; tolerate stale headers read from assets. */
+    if (header.initrd_addr_max < 0x7effffffU)
+        header.initrd_addr_max = 0x7effffffU;
     u64 initrd_dst, dest_end, allocation_high;
     if (!atv_valid_header(&header, uap->image_size) ||
         !atv_boot_layout(&header, uap->initramfs_size + FW_CPIO_SIZE,
@@ -397,6 +416,13 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                  copies, copy_count);
 
     prepare_boot_params(bp, image);
+    kern.printf("ATV kexec: vram_mb=%u e820_entries=%u initrd_addr_max=%#x initrd_dst=%#llx\n",
+        (unsigned int)vram_mb, (unsigned int)bp->e820_entries,
+        bp->hdr.initrd_addr_max, (unsigned long long)initrd_dst);
+    if (kern.gpu_devid_is_9924 && kern.gpu_devid_is_9924())
+        kern.printf("ATV kexec: Gladius/Pro GPU path (devid 9924)\n");
+    else
+        kern.printf("ATV kexec: non-9924 GPU path (Slim/Liverpool class)\n");
 
     // No staged buffer may sit inside the gathered layout.
     u64 workspace = dest_end - ATV_KERNEL_DEST;
@@ -411,6 +437,17 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         err = EINVAL;
         goto cleanup;
     }
+    prepared.report_version = 2;
+    prepared.vram_mb = (unsigned int)vram_mb;
+    prepared.initrd_addr_max = bp->hdr.initrd_addr_max;
+    prepared.packed_vram_arg = (unsigned int)uap->vram_gb;
+    prepared.dest_end = dest_end;
+    prepared.layout_ok = layout_ok ? 1 : 0;
+    prepared.gpu_gladius = (kern.gpu_devid_is_9924 && kern.gpu_devid_is_9924()) ? 1 : 0;
+    prepared.reserved_diag[0] =
+        atv_e820_region_is_ram(ATV_KERNEL_DEST, uap->image_size) ? 1 : 0;
+    prepared.reserved_diag[1] =
+        atv_e820_region_is_ram(initrd_dst, initramfs_size) ? 1 : 0;
     prepared.magic = ATV_BOOT_REPORT_MAGIC;
     prepared.state = 1;
     prepared.image_pa = ATV_KERNEL_DEST;

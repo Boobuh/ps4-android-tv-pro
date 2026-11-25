@@ -24,6 +24,26 @@ def find_cc():
         '  Linux/Docker: bash scripts/android-tv-docker-release.sh (installs gcc)'
     )
 
+def build_display_ready(source: Path) -> bytes:
+    src_bytes = source.read_bytes()
+    src_hash = digest(src_bytes)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = CACHE_DIR / 'androidtv-display-ready.source_sha256'
+    cached = CACHE_DIR / 'androidtv-display-ready'
+    if stamp.is_file() and cached.is_file() and stamp.read_text().strip() == src_hash:
+        return cached.read_bytes()
+    cc = find_cc()
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / 'androidtv-display-ready'
+        subprocess.run(
+            [cc, '-static', '-O2', '-Wall', '-Wextra', str(source), '-o', str(out), '-ldrm'],
+            check=True,
+        )
+        blob = out.read_bytes()
+    cached.write_bytes(blob)
+    stamp.write_text(src_hash + '\n')
+    return blob
+
 def build_android_supervisor(source: Path) -> bytes:
     src_bytes = source.read_bytes()
     src_hash = digest(src_bytes)
@@ -66,6 +86,14 @@ def main():
             if bb:
                 subprocess.run([bb, 'sh', '-n'], input=data, check=True)
         entries[name]=(entries[name][0],data)
+    # autoboot.sh must match androidtv-ps4-start (HDD-only logging; no USB export).
+    start_name, auto_name = 'usr/sbin/androidtv-ps4-start', 'opt/androidtv-ps4/autoboot.sh'
+    if auto_name in entries and start_name in entries:
+        entries[auto_name] = (entries[auto_name][0], entries[start_name][1])
+    start_blob = entries[start_name][1].decode('utf-8', errors='replace')
+    for forbidden in ('/mnt/usb-report', 'AndroidTV-PS4-logs', 'plug in a FAT', 'plug in a USB'):
+        if forbidden in start_blob:
+            raise SystemExit(f'HDD-only policy: {start_name} must not mention {forbidden!r}')
     source=ROOT/'power/android-supervisor.c'
     power=build_android_supervisor(source)
     name='usr/sbin/android-supervisor';entries[name]=(entries[name][0],power)

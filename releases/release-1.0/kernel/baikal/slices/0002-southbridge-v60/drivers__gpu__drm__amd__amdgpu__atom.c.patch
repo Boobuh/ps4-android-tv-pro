@@ -1,0 +1,58 @@
+diff --git a/drivers/gpu/drm/amd/amdgpu/atom.c b/drivers/gpu/drm/amd/amdgpu/atom.c
+index 81d195d36..7ebf5c561 100644
+--- a/drivers/gpu/drm/amd/amdgpu/atom.c
++++ b/drivers/gpu/drm/amd/amdgpu/atom.c
+@@ -118,10 +118,19 @@ static uint32_t atom_iio_execute(struct atom_context *ctx, int base,
+ 			base++;
+ 			break;
+ 		case ATOM_IIO_READ:
++			/* v46: confirm whether VBIOS uses ATOM indirect-I/O
++			 * opcodes at all. 6.x routes IIO via reg_read (MMIO);
++			 * 5.4 routed it via ioreg_read (PCI I/O BAR). If this
++			 * fires on Liverpool/Gladius, restoring the I/O BAR
++			 * path is the next iteration's fix. */
++			pr_info_once("amdgpu_atom_iio: first IIO_READ reg=0x%x (6.x routes via reg_read; 5.4 used ioreg_read)\n",
++				     CU16(base + 1));
+ 			temp = ctx->card->reg_read(ctx->card, CU16(base + 1));
+ 			base += 3;
+ 			break;
+ 		case ATOM_IIO_WRITE:
++			pr_info_once("amdgpu_atom_iio: first IIO_WRITE reg=0x%x val=0x%x (6.x routes via reg_write; 5.4 used ioreg_write)\n",
++				     CU16(base + 1), temp);
+ 			ctx->card->reg_write(ctx->card, CU16(base + 1), temp);
+ 			base += 3;
+ 			break;
+@@ -1225,9 +1234,23 @@ static int amdgpu_atom_execute_table_locked(struct atom_context *ctx, int index,
+ 	unsigned char op;
+ 	atom_exec_context ectx;
+ 	int ret = 0;
+-
+-	if (!base)
++	/* v50: trace every ATOM master/sub table call so we can see the
++	 * sequence of tables fired during modeset on Liverpool. debug_depth
++	 * indicates nesting (top-level call = 0, sub-table from
++	 * atom_op_calltable = 1+). atom_table_names[] is from atom-names.h
++	 * gated by ATOM_DEBUG, which is defined at top of this file. */
++	int my_depth = debug_depth;
++	const char *tname = (index < ATOM_TABLE_NAMES_CNT) ?
++			    atom_table_names[index] : "?";
++
++	pr_info("ps4_atom_table: [d=%d] enter idx=0x%02x (%s) ps_size=%d\n",
++		my_depth, index, tname, params_size);
++
++	if (!base) {
++		pr_info("ps4_atom_table: [d=%d] exit  idx=0x%02x (%s) ret=-EINVAL (no base)\n",
++			my_depth, index, tname);
+ 		return -EINVAL;
++	}
+ 
+ 	len = CU16(base + ATOM_CT_SIZE_PTR);
+ 	ws = CU8(base + ATOM_CT_WS_PTR);
+@@ -1281,6 +1304,8 @@ static int amdgpu_atom_execute_table_locked(struct atom_context *ctx, int index,
+ free:
+ 	if (ws)
+ 		kfree(ectx.ws);
++	pr_info("ps4_atom_table: [d=%d] exit  idx=0x%02x (%s) ret=%d\n",
++		my_depth, index, tname, ret);
+ 	return ret;
+ }

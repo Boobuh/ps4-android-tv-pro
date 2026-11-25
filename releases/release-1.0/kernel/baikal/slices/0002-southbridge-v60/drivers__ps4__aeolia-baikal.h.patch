@@ -1,0 +1,14 @@
+diff --git a/drivers/ps4/aeolia-baikal.h b/drivers/ps4/aeolia-baikal.h
+index d8df88cb9..955287cee 100644
+--- a/drivers/ps4/aeolia-baikal.h
++++ b/drivers/ps4/aeolia-baikal.h
+@@ -64,6 +64,9 @@ struct abpcie_dev {
+ 	int nvec;
+ 	int serial_line[2];
+ 	struct abpcie_icc_dev icc;
++
++	/* Option E: virq → Baikal-internal subfunction-index lookup. */
++	int irq_map[100];
+ };
+ 
+ #define BUF_FULL 0x7f0

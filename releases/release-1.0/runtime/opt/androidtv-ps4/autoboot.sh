@@ -68,14 +68,24 @@ hardware_report() {
   echo; echo "Driver and setup decisions:"; grep -E 'found|driver|GPU|Southbridge|Hardware|Wi-Fi|Ethernet|failed' /run/androidtv-ps4/progress.log 2>/dev/null || true
  } > /run/androidtv-ps4/hardware.txt 2>&1 || true
 }
-# A start that fails before Android launches explains itself, copies its
-# reports to a USB stick if one is plugged in (the internal drive may be what
-# failed) and unmounts cleanly, so holding the power button is then safe.
-# A running Android is never interrupted.
+# A start that fails before Android launches explains itself, flushes reports to
+# logs/ on the internal PS4 install folder, then unmounts cleanly so holding
+# the power button is safe. A running Android is never interrupted.
 installation=
-# Every log from this start goes in one folder: logs/ in the install folder on
-# the console, or AndroidTV-PS4-logs on a USB stick. The files are kept in
-# /run/androidtv-ps4 while Linux runs and copied from there.
+# Every log from this start goes in logs/ under the install folder on the
+# console HDD (/user/app/ps4-android/logs over GoldHEN FTP). Working copies live
+# in /run/androidtv-ps4 while Linux runs and are synced to that folder.
+ps4_auto_reboot() {
+ reason=${1:-HDMI failsafe}
+ stage "$reason — rebooting PS4"
+ if [ -n "$installation" ] && [ -d "$installation" ]; then copy_logs "$installation/logs"; fi
+ sync
+ echo 1 >/proc/sys/kernel/sysrq 2>/dev/null || true
+ echo b >/proc/sysrq-trigger 2>/dev/null || reboot -f
+}
+hdmi_failsafe_seconds() {
+ sed -n 's/.*androidtv\.hdmi_failsafe=\([0-9][0-9]*\).*/\1/p' /proc/cmdline 2>/dev/null
+}
 copy_logs() {
  mkdir -p "$1" || return 1
  cp /run/androidtv-ps4/*.log /run/androidtv-ps4/*.txt "$1/" 2>/dev/null || true
@@ -86,39 +96,18 @@ copy_logs() {
  fi
  sync
 }
-export_reports() {
- for block in /sys/class/block/sd*; do
-  name=${block##*/}
-  # Never write to the console's own drive (the disk with partition 27); some
-  # of its partitions are FAT. This holds even when the drive was never found.
-  [ -b "/dev/${name%%[0-9]*}27" ] && continue
-  mkdir -p /mnt/usb-report
-  mount -t vfat "/dev/$name" /mnt/usb-report 2>/dev/null || mount -t exfat "/dev/$name" /mnt/usb-report 2>/dev/null || continue
-  if copy_logs /mnt/usb-report/AndroidTV-PS4-logs; then
-   umount /mnt/usb-report
-   stage 'Logs saved to the USB stick in AndroidTV-PS4-logs'
-   return 0
-  fi
-  umount /mnt/usb-report 2>/dev/null || true
- done
- return 1
-}
 stop_safely() {
  [ ! -f /run/androidtv-ps4/android-launched ] || return 0
  # Stop the background log copy before the drive is unmounted.
  kill "$(cat /run/androidtv-ps4/keep-logs.pid 2>/dev/null)" 2>/dev/null || true
+ if [ -n "$installation" ] && [ -d "$installation" ]; then copy_logs "$installation/logs"; fi
  sync
  for mount in /mnt/android-bundled-apps /mnt/android-persistent /android /mnt/android-lower /mnt/android-sfs /mnt/android-share /mnt/ps4-user; do
   umount "$mount" 2>/dev/null || true
  done
  cryptsetup close ps4-android-user 2>/dev/null || true
  stage 'Android TV could not start. It is now safe to hold the power button to restart the PS4.'
- # Keep watching for a USB stick so the logs can still be saved after the fact.
- if ! export_reports; then
-  stage 'To keep the logs, plug in a FAT or exFAT USB stick now'
-  # Wait for as long as it takes; the console is idle until it is turned off.
-  until export_reports; do sleep 5; done
- fi
+ stage 'Logs are on the internal drive: app/ps4-android/logs (use GoldHEN FTP after restart).'
 }
 on_exit() {
  status=$?
@@ -440,6 +429,24 @@ if [ ! -f /mnt/android-persistent/data/system/packages.xml ]; then
 fi
 /usr/sbin/androidtv-display-ready </dev/null >/run/androidtv-ps4/display-watch.log 2>&1 &
 watcher=$!
+hdmi_failsafe=$(hdmi_failsafe_seconds)
+[ -z "$hdmi_failsafe" ] && hdmi_failsafe=30
+if [ "$hdmi_failsafe" != 0 ]; then
+ (
+  while [ ! -f /run/androidtv-ps4/display-watch-ready ]; do
+   kill -0 "$watcher" 2>/dev/null || exit 0
+   sleep 0.2
+  done
+  deadline=$(($(awk '{print int($1)}' /proc/uptime) + hdmi_failsafe))
+  while [ "$(awk '{print int($1)}' /proc/uptime)" -lt "$deadline" ]; do
+   [ -f /run/androidtv-ps4/display-ready ] && exit 0
+   kill -0 "$watcher" 2>/dev/null || break
+   sleep 1
+  done
+  [ -f /run/androidtv-ps4/display-ready ] && exit 0
+  ps4_auto_reboot "No Android display frame within ${hdmi_failsafe}s after graphics startup"
+ ) </dev/null >/dev/null 2>&1 &
+fi
 while [ ! -f /run/androidtv-ps4/display-watch-ready ]; do
  kill -0 "$watcher" 2>/dev/null || { stage 'Display observer unavailable; startup logs remain enabled'; break; }
  sleep 0.05
@@ -519,6 +526,12 @@ for attempt in $(seq 1 120); do
  fi
  if [ ! -f /run/androidtv-ps4/display-ready ]; then
   stage "Android startup: graphics=$(property init.svc.surfaceflinger) animation=$(property init.svc.bootanim) apps=$(property init.svc.zygote); waiting for a display frame"
+  if [ -n "${hdmi_failsafe:-}" ] && [ "$hdmi_failsafe" != 0 ]; then
+   up=$(awk '{print int($1)}' /proc/uptime)
+   if [ "$up" -ge 240 ]; then
+    ps4_auto_reboot "Android booted but no display frame (sys.boot_completed pending >240s)"
+   fi
+  fi
  fi
  { echo "[$now seconds]"; printf '%s\n' "$props" | grep -E '^\[(sys.boot_completed|init.svc.(zygote|zygote_secondary|surfaceflinger|bootanim|adbd)|service.bootanim.exit|sys.user.0.ce_available)\]' || true; } >> /run/androidtv-ps4/android-stages.log
  if printf '%s\n' "$props" | grep -q '^\[sys.boot_completed\]: \[1\]'; then

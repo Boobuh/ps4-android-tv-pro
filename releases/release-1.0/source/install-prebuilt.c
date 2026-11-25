@@ -20,6 +20,9 @@
 #endif
 #include "image-metadata.h"
 #include "installer-ui.h"
+#include "boot-profile-launcher.h"
+#include "boot-install-verify.h"
+#include "build-id.h"
 #ifndef EDITION_GIB
 #error Edition required
 #endif
@@ -102,7 +105,12 @@ static int verified_before(const char *path){
  verified_marker(path,&st,marker,sizeof(marker),line,sizeof(line));
  int fd=open(marker,O_RDONLY|O_NOFOLLOW);if(fd<0)return 0;
  ssize_t n=read(fd,seen,sizeof(seen)-1);close(fd);
- return n>0&&strcmp(seen,line)==0;
+ if(n<=0)return 0;
+ seen[n]=0;
+ /* New package build: per-file asset ID in boot-inputs.h changed — re-copy. */
+ {char stored[48];const char *want=asset_id(path);
+  if(sscanf(seen,"%47s",stored)==1&&strcmp(stored,want))return 0;}
+ return strcmp(seen,line)==0;
 }
 static void remember_verified(const char *path){
  struct stat st;char marker[224],line[128],next[232];
@@ -173,7 +181,59 @@ static void boot_failure(const char *s){
  int saved=errno;char message[320];snprintf(message,sizeof(message),"%s at %s",s,boot_step);errno=saved;failure(message);
 }
 #define BOOT_STEP(...) snprintf(boot_step,sizeof(boot_step),__VA_ARGS__)
+#define PACKAGE_STAMP ROOT "/package-build-id"
+static int package_build_changed(void){
+ char got[80]={0};
+ int fd=open(PACKAGE_STAMP,O_RDONLY|O_NOFOLLOW);
+ if(fd<0)return 1;
+ ssize_t n=read(fd,got,sizeof(got)-1);
+ close(fd);
+ if(n<=0)return 1;
+ got[n]=0;
+ while(n>0&&(got[n-1]=='\n'||got[n-1]=='\r'))got[--n]=0;
+ return strcmp(got,ATV_BUILD_ID)!=0;
+}
+static int package_build_commit(void){
+ char path[160],tmp[168];
+ snprintf(path,sizeof(path),PACKAGE_STAMP);
+ snprintf(tmp,sizeof(tmp),"%s.next",path);
+ int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+ if(fd<0)return -1;
+ int len=(int)strlen(ATV_BUILD_ID);
+ int ok=write(fd,ATV_BUILD_ID,len)==len&&write(fd,"\n",1)==1&&fsync(fd)==0;
+ close(fd);
+ if(!ok||rename(tmp,path))return -1;
+ return sync_directory(ROOT)?-1:0;
+}
+static int g_pkg_force_refresh,g_boot_files_updated;
+static void clear_boot_verified(void){
+ for(unsigned i=0;i<sizeof(boot_assets)/sizeof(boot_assets[0]);i++){
+  char marker[200],target[128];
+  snprintf(target,sizeof(target),BOOT_ROOT "/%s",names[boot_assets[i]]);
+  snprintf(marker,sizeof(marker),"%s.verified",target);
+  unlink(marker);
+ }
+}
+static void pause_before_linux(void){
+ int sec=(g_boot_files_updated||g_pkg_force_refresh)?5:2;
+ char line[128];
+ snprintf(line,sizeof(line),"Linux handoff in %d s. Black screen next is NOT Lineage yet.",sec);
+ notice(line);
+ for(int s=sec;s>0;s--){
+  snprintf(line,sizeof(line),"Starting Linux in %d… (Lineage animation only if kernel boots HDMI)",s);
+  notice(line);
+  sceKernelUsleep(1000000);
+ }
+}
 static int install_boot(void){
+ int boot_updated=0;
+ int pkg_changed=package_build_changed();
+ g_pkg_force_refresh=pkg_changed;
+ g_boot_files_updated=0;
+ if(pkg_changed){
+  notice("New package build on HDD — forcing kernel/initramfs refresh");
+  clear_boot_verified();
+ }
  BOOT_STEP("create %s",BOOT_PARENT);
  if(mkdir(BOOT_PARENT,0755)&&errno!=EEXIST)return -1;
  BOOT_STEP("create %s",BOOT_ROOT);
@@ -187,7 +247,11 @@ static int install_boot(void){
   snprintf(stage,sizeof(stage),"%s.ps4android-next",target);
   snprintf(backup,sizeof(backup),"%s.before-sparse-v015",target);
   BOOT_STEP("check %s",target);
-  if(file_equal(files[asset],target))continue;
+  if(!pkg_changed&&file_equal(files[asset],target)){
+   char msg[96];snprintf(msg,sizeof(msg),"Boot file current: %s",names[asset]);notice(msg);
+   continue;
+  }
+  {char msg[96];snprintf(msg,sizeof(msg),"Updating boot file from package: %s",names[asset]);notice(msg);}
   int exists=path_stat(target,&st)==0;
   if(!exists&&errno!=ENOENT)return -1;
   /* Keep one backup: the copy being replaced. An older backup is from a previous update. */
@@ -200,9 +264,20 @@ static int install_boot(void){
   BOOT_STEP("replace %s",target);
   if(rename(stage,target)){int e=errno;if(exists)rename(backup,target);errno=e;return -1;}
   remember_verified(target);
+  boot_updated=1;
+  g_boot_files_updated=1;
   BOOT_STEP("sync %s",BOOT_ROOT);
   if(sync_directory(BOOT_ROOT))return -1;
  }
+ if(boot_updated||pkg_changed){
+  (void)atv_boot_profile_write(0);
+  (void)package_build_commit();
+ }
+ if (atv_boot_assets_verify(BOOT_ROOT, notice)) {
+	boot_failure("Boot file sizes on HDD do not match this package");
+	return -1;
+ }
+ atv_package_build_stamp_note(notice);
  return 0;
 }
 static int installation_ready(void){
@@ -300,6 +375,7 @@ static void install_or_boot(void *unused){
 #endif
  if(!compatible_installation()){notice("Different storage edition or unknown installation. Existing data preserved.");return;}
  if(installation_ready()){
+  notice("Checking installed files against this package (boot sync runs every launch)");
   uint64_t check_start=sceKernelGetProcessTime();
   if(path_stat(ROOT "/system.sfs",&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=SYSTEM_BYTES){
    failure("Installed image is missing or has the wrong size");return;}
@@ -312,6 +388,7 @@ static void install_or_boot(void *unused){
    snprintf(took,sizeof(took),"Installed files checked in %llu.%01llu s",(unsigned long long)(ms/1000),(unsigned long long)(ms%1000/100));notice(took);}
   show_previous_failure();
   notice("Booting Android TV from the internal HDD");
+  pause_before_linux();
   request_boot();
   return;
  }
@@ -345,7 +422,8 @@ static void install_or_boot(void *unused){
 }
 int main(void){
  sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
- installer_ui_init();notice("Checking installation and free space");
+ installer_ui_init();notice("Android TV uses the internal HDD only (no USB stick for install or logs)");
+ notice("Checking installation and free space");
  for(int i=0;i<ASSET_COUNT;i++)files[i]=-1;
  for(int i=0;i<ASSET_COUNT;i++){
 #ifdef RECOVERY_ONLY

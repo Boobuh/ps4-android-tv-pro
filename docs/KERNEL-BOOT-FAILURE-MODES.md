@@ -1,0 +1,80 @@
+# Why Linux may never run after kexec (Baikal Pro)
+
+Symptom: **launcher.log** shows handoff through **stage 7–11**, but **no** `bootstrap.log` / `progress.log` and the console **white-LED freezes** until power cycle.
+
+That means the fault is **not** BinLoader, PKG install, or “Android UI” — it is **after the kexec jump**, in **early Linux** (or in the decompress stub **before** `start_kernel`).
+
+## Boot chain (where execution can stop)
+
+```mermaid
+flowchart LR
+  A[GoldHEN payload] --> B[kexec_load layout]
+  B --> C[kexec ARM + thunk]
+  C --> D[bzImage decompress @ 0x06000000]
+  D --> E[start_kernel / setup_arch]
+  E --> F[reserve_initrd + mount initramfs]
+  F --> G["/init → bootstrap.log"]
+```
+
+| Stage | Still on Orbis? | Typical logs |
+|-------|-----------------|--------------|
+| A–B fail | Yes | `launcher.log` rc ≠ 0, stage &lt; 7 |
+| C fail | Yes | stage 7, no stage 9 `state=2` |
+| D–E hang | **No** (white LED) | `kexec-prep.log` only |
+| F silent drop initrd | **No** | kernel ran; no `/init` — **fixed b157** |
+| G+ | No | `bootstrap.log` |
+
+## Root causes (ordered by likelihood on this project)
+
+### 1. Initramfs rejected before `/init` (proven class)
+
+- **Cause:** Initrd staged at **~0x86MB**; stock 6.15 `initrd_addr_max` **~48MB** → `reserve_initrd()` **disables initrd** → no `rdinit=/init`.
+- **Mitigations shipped:**
+  - Post-patch `bzImage` header (`atv-bzimage-initrd-max.py`)
+  - Kexec `prepare_boot_params` + low-mem `setup_header` clamp (`initrd_addr_max = 0x7fffffff`)
+  - Kernel inject **`ps4_high_initrd_ok()`** (b157, replaces flaky `0002p` patch)
+  - Payload **aborts ARM** if `initrd_pa > initrd_addr_max` (`ATV_RC_INITRD_ABOVE_MAX`)
+
+### 2. Stale / mismatched boot image (CRC “cover-up”)
+
+- **Cause:** HDD `bzImage-baikal` or initramfs replaced without matching payload CRCs → handoff blocked or wrong bytes jumped to.
+- **Mitigations:** Payload CRC check; app `package-build-id` stamp; **never** FTP-only kernel swap without new PKG.
+
+### 3. Invalid kexec physical layout
+
+- **Cause:** Kernel workspace at `0x06000000` overlaps staging buffers.
+- **Mitigations:** `atv_boot_layout` / `layout_ok` in kexec; **b157** refuses ARM if `layout_ok=0` (`ATV_RC_LAYOUT_INVALID`).
+
+### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
+
+- **Cause:** Bad `boot_params`, wrong `hardware_subarch`, corrupt bzImage, or MTRR/e820 mismatch → triple fault **before any printk**.
+- **Mitigations:** Kexec sets `X86_SUBARCH_PS4`; e820 map in `prepare_boot_params`; early boot inject markers (`ATV early boot: …`) + **pstore** for *next* boot if Linux runs once.
+
+### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
+
+- **Cause:** v60 southbridge + **9924** GPU path validated on Slim upstream; **Pro early `bpcie` / ICC / amdgpu** on **6.15** still unconfirmed vs working **5.4 neocine**.
+- **Mitigations in tree:** Southbridge MSI v60, ICC poll/reboot patches, `ps4_bridge` v60, `panic=30` + `icc_reboot`, nomodeset + amdgpu module blacklist for first reach of `/init`.
+
+### 6. “Cover-ups” that do **not** fix a dead kernel
+
+| Idea | Reality |
+|------|---------|
+| Rotate boot profiles / cmdline roulette | Same early-kernel bug → burns console time (**ladder off** since b156) |
+| More GPU on first boot | Can **worsen** Pro hang before southbridge is up |
+| Built-in early UART on Pro | Hypothesis: hang **before** southbridge; removed in b156 cmdline |
+| Reinstall same PKG | No change if kernel bytes unchanged |
+| Black HDMI after stage 7 | **Expected** — Orbis released display; not proof of Linux boot |
+
+## What to verify on console (one launch)
+
+1. `launcher.log`: **`1.1-b157-initrd-guard`**, kernel CRC, **`layout_ok=1`**, `initrd_pa` vs `initrd_addr_max`.
+2. `kexec-prep.log` / `kexec-e820.log`: handoff parameters.
+3. **`bootstrap.log`** — if present, kernel + initrd path works; remaining work is GPU/Android.
+4. **`pstore-last-boot.txt`** — if present, read printk from the **failed** prior boot.
+
+## Engineering priority after b157
+
+1. Confirm **`ATV early boot: reserve_initrd`** in pstore (proves we passed memblock initrd path).
+2. If still no early printk: **6.15 Pro `setup_arch` / `bpcie_probe`** vs neocine 5.4 diff — not more Orbis tuning.
+
+See also: [BAIKAL-PRO-KERNEL-BLOCKER.md](BAIKAL-PRO-KERNEL-BLOCKER.md), [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md).

@@ -10,7 +10,7 @@ def run(args):subprocess.run([str(x) for x in args],check=True)
 def sha(p):return sha256_file(p)
 # The handoff loader pinned in build-kexec.py (piece staging, pending its
 # console boot test; 86ab8e60 was the console-confirmed 1.1 loader).
-expected='3e32b44412d674baa9d3e6ff41ecc7da4c6bb72a53b42f7640fac36b4dc08c14'
+expected='58e9a24d35dfc38ae27b8064d181a9589998b156081eaedf50d2136e19aa8709'
 actual=sha(b/'kexec/kexec.bin')
 relax=os.environ.get('ATV_KEXEC_RELAX_CONFIRMED')=='1'
 pin=expected

@@ -18,6 +18,9 @@ REL="${ROOT}/releases/release-1.0"
 [[ -x "$SDK/bin/linux/PkgTool.Core" ]] || { echo "Missing OpenOrbis at $SDK"; exit 1; }
 [[ -f "$ASSETS/linux.elf" ]] || { echo "Missing $ASSETS/linux.elf"; exit 1; }
 [[ -f "$ASSETS/bzImage-baikal" ]] || { echo "Missing $ASSETS/bzImage-baikal"; exit 1; }
+# shellcheck source=lib/atv-runtime-preflight.sh
+source "$ROOT/scripts/lib/atv-runtime-preflight.sh"
+atv_runtime_preflight "$ROOT"
 
 mkdir -p "$(dirname "$LOG")"
 ATV_RELEASE_INCREMENTAL="${ATV_RELEASE_INCREMENTAL:-1}"
@@ -28,6 +31,7 @@ exec docker run --rm --platform linux/amd64 --user root \
   -e ATV_KEXEC_RELAX_CONFIRMED=1 \
   -e ATV_DOCKER_PREBAKED=1 \
   -e "ATV_RELEASE_INCREMENTAL=${ATV_RELEASE_INCREMENTAL}" \
+  -e "ATV_SKIP_INITRAMFS_REPACK=${ATV_SKIP_INITRAMFS_REPACK:-}" \
   "$ATV_DOCKER_UBUNTU_IMAGE" bash -lc "
 set -e
 source /work/scripts/lib/docker-incontainer-bootstrap.sh
@@ -54,7 +58,11 @@ else
   echo \"Using existing /work/build/android-tv-prepared\"
 fi
 
-bash /work/scripts/android-tv-repack-initramfs.sh
+if [[ \"\${ATV_SKIP_INITRAMFS_REPACK:-}\" != 1 ]]; then
+  bash /work/scripts/android-tv-repack-initramfs.sh
+else
+  echo \"ATV_SKIP_INITRAMFS_REPACK=1 — using existing initramfs in assets\"
+fi
 
 if [[ \"\${ATV_RELEASE_INCREMENTAL:-}\" == 1 ]] && [[ -d /work/build/android-tv-package ]]; then
   echo \"ATV release: incremental (keeping android-tv-package)\"

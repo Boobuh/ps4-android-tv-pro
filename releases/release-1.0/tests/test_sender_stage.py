@@ -24,13 +24,16 @@ int ps4_as_root(void(*fn)(void*),void*a){
 int sceKernelDebugOutText(int x,const char*s){(void)x;(void)s;return 0;}
 unsigned long long sceKernelGetProcessTime(void){return now+=100000;}
 void installer_ui_boot_status(const char*m,const char*d){assert(m&&d);draws++;if(strstr(m,"ntested")||strstr(d,"ntested"))untested_draws++;snprintf(last_message,sizeof(last_message),"%s",m);snprintf(last_detail,sizeof(last_detail),"%s",d);}
+void installer_ui_boot_extras(const char*s){(void)s;}
+void installer_ui_boot_refresh(void){}
+void installer_ui_boot_error(const char*m,const char*d){assert(m&&d);snprintf(last_message,sizeof(last_message),"%s",m);snprintf(last_detail,sizeof(last_detail),"%s",d);}
 int installer_ui_init(void){return 0;}
 static struct atv_launch_control disk_control(void){
  struct atv_launch_control c;int f=open(ATV_CONTROL_PATH,O_RDONLY);assert(f>=0);
  assert(read(f,&c,sizeof(c))==sizeof(c));close(f);return c;
 }
 int installer_ui_close(void){
- struct atv_launch_control c=disk_control();assert(!c.released&&phase==7);
+ struct atv_launch_control c=disk_control();assert(!c.released&&phase>=7);
  if(scenario==6)return -7;
  closed=1;return 0;
 }
@@ -48,8 +51,9 @@ int atv_send_payload(const unsigned char*p,size_t n,size_t*sent){
 int sceKernelUsleep(unsigned n){
  (void)n;
  struct atv_launch_control c=disk_control();
- if(closed){assert(c.released==1&&!c.cancelled&&phase==7);longjmp(transferred,1);}
- assert(!c.released);
+ if(closed){assert(c.released==1&&!c.cancelled);longjmp(transferred,1);}
+ if(scenario==6&&c.released==1&&!c.cancelled)longjmp(transferred,1);
+ if(phase>=7){if(!c.released)publish(7,0,0,0);return 0;}
  if(scenario==7){now+=100000000;return 0;}
  if(scenario==4&&phase==1){publish(7,0,1,0);phase=2;return 0;}
  if(scenario==5&&phase==1){publish(7,0,0,1);phase=2;return 0;}
@@ -60,17 +64,18 @@ int main(void){
   active=restored=delivery=closed=phase=draws=untested_draws=0;now=1;
   if(!setjmp(transferred)){
    assert(atv_launch_with_progress()==-1);
-   assert(scenario==1||scenario==2||scenario==3||scenario==6||scenario==7||scenario==8);
+   assert(scenario==1||scenario==2||scenario==3||scenario==7||scenario==8);
    if(scenario==8)assert(!strcmp(last_message,"Firmware 11.01 isn't supported yet")&&strstr(last_detail,"Nothing was changed")&&strstr(last_detail,"code -120"));
    assert(!closed);
    if(scenario!=2){struct atv_launch_control c=disk_control();assert(!c.released&&c.cancelled);}
   }else{
-   assert(scenario==0||scenario==4||scenario==5||scenario==9);assert(closed&&draws>2);close_channels();
+   assert(scenario==0||scenario==4||scenario==5||scenario==6||scenario==9);
+   assert((closed||scenario==6)&&draws>2);close_channels();
    assert(untested_draws==0);
   }
   assert(delivery==(scenario==2?0:1));
  }
- puts("PASS: visible app; credentials restored; release only after ready and display close; stale/partial reports ignored; refusal/root/payload/close/timeout failures never release; unsupported firmware is named; other southbridges boot without an on-screen warning");
+ puts("PASS: visible app; credentials restored; release after stage 7 (forced if display close fails); stale/partial reports ignored; refusal/root/payload/timeout failures never release; unsupported firmware is named");
 }
 ''')
  subprocess.run(['cc','-O2','-DROOT="'+str(d/'install')+'"','-DATV_CONTROL_PATH="'+str(d/'control')+'"','-DATV_RESULT_PATH="'+str(d/'result')+'"','-I'+str(d/'stubs'),'-I'+str(root/'source'),'-I'+str(d),str(d/'test.c'),'-o',str(d/'test')],check=True)

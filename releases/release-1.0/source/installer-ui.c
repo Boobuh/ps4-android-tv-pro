@@ -30,6 +30,7 @@ static int boot_mode;
 /* Set once startup has stopped: the bar stops moving and the detail wraps. */
 static int failed;
 static char boot_detail[160];
+static char boot_extra[560];
 static void rectangle(int x,int y,int w,int h,uint32_t color){
  for(int row=y;row<y+h&&row<HEIGHT;row++){
   if(row<0)continue;
@@ -76,6 +77,28 @@ static uint64_t initial_bytes;
 static int splash_hidden;
 static void render(void){
  if(video<0)return;
+ if(boot_mode){
+  rectangle(0,0,WIDTH,HEIGHT,0xff050a12);
+  char headline[96];
+  snprintf(headline,sizeof(headline),"%.95s",status);
+  text(40,56,3,headline,0xffffffff);
+  char sub[200];
+  snprintf(sub,sizeof(sub),"%.95s",boot_detail);
+  text(40,130,2,sub,0xffe8f4ff);
+  if(boot_extra[0]){
+   const char *q=boot_extra;
+   int ey=200;
+   int lines=0;
+   while(*q&&ey<360&&lines<4){
+    size_t n=fit_words(2,q,1180,sizeof(sub)-1);
+    memcpy(sub,q,n);sub[n]=0;
+    text(40,ey,2,sub,0xffa6c8e8);q+=n;while(*q=='\n'||*q==' ')q++;ey+=32;lines++;
+   }
+  }
+  text(40,400,2,"Lineage / Android picture ONLY if Linux kernel boots.",0xffffcc88);
+  text(40,432,2,"Black screen + white LED = Linux never started (not an Android setup bug).",0xffffcc88);
+  goto flip;
+ }
  int slide=(int)((seconds()-opened)/12)%INSTALLER_SLIDE_COUNT;if(slide<0)slide=0;
  if(!boot_mode){
   if(atv_read_slide(slide_fds[slide],buffers[buffer_index],FRAME_BYTES)){
@@ -167,6 +190,12 @@ void installer_ui_boot_status(const char *message,const char *detail){
  snprintf(boot_detail,sizeof(boot_detail),"%s",detail);
  render();
 }
+void installer_ui_boot_extras(const char *extras){
+ if(!extras)extras="";
+ snprintf(boot_extra,sizeof(boot_extra),"%s",extras);
+ if(boot_mode)render();
+}
+void installer_ui_boot_refresh(void){if(video>=0)render();}
 void installer_ui_boot_error(const char *message,const char *detail){
  failed=1;installer_ui_boot_status(message,detail);
 }

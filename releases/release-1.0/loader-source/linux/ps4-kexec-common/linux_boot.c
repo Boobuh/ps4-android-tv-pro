@@ -118,6 +118,111 @@ void prepare_boot_params(struct boot_params *bp, u8 *linux_image)
     bp_add_smap_entry(bp, vram_base, vram_mb * vram_size, SMAP_TYPE_RESERVED);
     bp_add_smap_entry(bp, vram_base + vram_mb * vram_size, 0x017f000000 - vram_mb * vram_size,
                       SMAP_TYPE_MEMORY);
+    /* Belt-and-suspenders: kexec initrd is always high; header may be stale. */
+    bp->hdr.initrd_addr_max = 0x7fffffff;
+    if (bp->hdr.hardware_subarch != X86_SUBARCH_PS4)
+        bp->hdr.hardware_subarch = X86_SUBARCH_PS4;
+}
+
+static void atv_u64_hex(char *dst, size_t cap, u64 v)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t i;
+    if (cap < 17)
+        return;
+    for (i = 0; i < 16; i++)
+        dst[15 - i] = hex[v & 0xf], v >>= 4;
+    dst[16] = 0;
+}
+
+static void atv_u32_dec(char *dst, size_t cap, u32 v)
+{
+    char tmp[12];
+    size_t n = 0, i;
+    if (!cap)
+        return;
+    if (!v) {
+        dst[0] = '0';
+        dst[1] = 0;
+        return;
+    }
+    while (v && n < sizeof(tmp)) {
+        tmp[n++] = (char)('0' + (v % 10));
+        v /= 10;
+    }
+    for (i = 0; i < n && i + 1 < cap; i++)
+        dst[i] = tmp[n - 1 - i];
+    dst[i] = 0;
+}
+
+int atv_e820_region_is_ram(u64 addr, u64 len)
+{
+    struct boot_params *bp = nix_info.bp;
+    u64 end;
+    u8 i;
+
+    if (!bp || !len)
+        return 0;
+    end = addr + len;
+    for (i = 0; i < bp->e820_entries; i++) {
+        const struct e820entry *e = &bp->e820_map[i];
+        if (e->type != SMAP_TYPE_MEMORY)
+            continue;
+        if (addr >= e->addr && end <= e->addr + e->size)
+            return 1;
+    }
+    return 0;
+}
+
+int atv_format_e820_map(char *buf, size_t cap)
+{
+    struct boot_params *bp = nix_info.bp;
+    size_t pos = 0;
+    u8 i;
+    char hx[20], ty[8];
+
+    if (!buf || cap < 32 || !bp)
+        return 0;
+    while (pos + 4 < cap) {
+        buf[pos++] = 'v';
+        buf[pos++] = 'r';
+        buf[pos++] = 'a';
+        buf[pos++] = 'm';
+        buf[pos++] = '=';
+        atv_u32_dec(ty, sizeof(ty), (u32)vram_mb);
+        for (i = 0; ty[i] && pos + 1 < cap; i++)
+            buf[pos++] = ty[i];
+        if (pos + 1 < cap)
+            buf[pos++] = '\n';
+        break;
+    }
+    for (i = 0; i < bp->e820_entries && pos + 48 < cap; i++) {
+        const struct e820entry *e = &bp->e820_map[i];
+        size_t j;
+        atv_u64_hex(hx, sizeof(hx), e->addr);
+        for (j = 0; hx[j] && pos + 1 < cap; j++)
+            buf[pos++] = hx[j];
+        if (pos + 3 < cap) {
+            buf[pos++] = '+';
+            buf[pos++] = ' ';
+        }
+        atv_u64_hex(hx, sizeof(hx), e->size);
+        for (j = 0; hx[j] && pos + 1 < cap; j++)
+            buf[pos++] = hx[j];
+        if (pos + 4 < cap) {
+            buf[pos++] = ' ';
+            buf[pos++] = 't';
+            buf[pos++] = '=';
+        }
+        atv_u32_dec(ty, sizeof(ty), e->type);
+        for (j = 0; ty[j] && pos + 1 < cap; j++)
+            buf[pos++] = ty[j];
+        if (pos + 1 < cap)
+            buf[pos++] = '\n';
+    }
+    if (pos < cap)
+        buf[pos] = 0;
+    return (int)pos;
 }
 
 #define WR32(a, v) *(volatile u32 *)PA_TO_DM(a) = (v)
@@ -345,6 +450,7 @@ static void cpu_quiesce_gate(void *arg)
     bp_lo->ext_ramdisk_image = nix_info.initramfs_pa >> 32;
     bp_lo->ext_ramdisk_size = nix_info.initramfs_size >> 32;
     shdr->hardware_subarch = X86_SUBARCH_PS4;
+    shdr->initrd_addr_max = 0x7fffffff;
     // This needs to be nonzero for the initramfs to work
     shdr->type_of_loader = 0xd0; // kexec
 

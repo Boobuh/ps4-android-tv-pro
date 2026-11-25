@@ -91,5 +91,8 @@ void set_nix_info(void *linux_image, struct boot_params *bp, u64 initramfs_pa,
                   const struct atv_copy *copies, unsigned copy_count);
 void prepare_boot_params(struct boot_params *bp, u8 *linux_image);
 int hook_icc_query_nowait(u8 *icc_msg);
+int atv_e820_region_is_ram(u64 addr, u64 len);
+/* Format prepared e820 map for FTP (b155+). Returns bytes written, excluding NUL. */
+int atv_format_e820_map(char *buf, size_t cap);
 
 #endif

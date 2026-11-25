@@ -19,18 +19,6 @@ index 176c1c69d..9c9e97636 100644
  struct irq_cfg;
  
  extern void __irq_msi_compose_msg(struct irq_cfg *cfg, struct msi_msg *msg,
-diff --git a/arch/x86/include/asm/irqdomain.h b/arch/x86/include/asm/irqdomain.h
-index 3ede443fb..a31735689 100644
---- a/arch/x86/include/asm/irqdomain.h
-+++ b/arch/x86/include/asm/irqdomain.h
-@@ -3,6 +3,7 @@
- #define _ASM_IRQDOMAIN_H
- 
- #include <linux/irqdomain.h>
-+#include <linux/msi.h>
- #include <asm/hw_irq.h>
- 
- #ifdef CONFIG_X86_LOCAL_APIC
 diff --git a/arch/x86/platform/ps4/calibrate.c b/arch/x86/platform/ps4/calibrate.c
 index 2b8a1419f..f44d9d437 100644
 --- a/arch/x86/platform/ps4/calibrate.c

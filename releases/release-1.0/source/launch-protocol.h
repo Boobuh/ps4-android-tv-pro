@@ -10,8 +10,17 @@
 #ifndef ATV_RESULT_PATH
 #define ATV_RESULT_PATH "/data/atv-payload-result.bin"
 #endif
+#ifndef ATV_APP_ROOT
+#define ATV_APP_ROOT "/user/app/ps4-android"
+#endif
 #ifndef ATV_BOOT_DIR
-#define ATV_BOOT_DIR "/user/app/ps4-android/boot"
+#define ATV_BOOT_DIR ATV_APP_ROOT "/boot"
+#endif
+#ifndef ATV_KEXEC_PREP_LOG
+#define ATV_KEXEC_PREP_LOG ATV_APP_ROOT "/logs/kexec-prep.log"
+#endif
+#ifndef ATV_KEXEC_E820_LOG
+#define ATV_KEXEC_E820_LOG ATV_APP_ROOT "/logs/kexec-e820.log"
 #endif
 struct atv_launch_control {
  unsigned int magic, version;
@@ -37,6 +46,14 @@ static inline int atv_status_valid(const struct atv_launch_status *s,unsigned lo
 }
 /* Runner result codes the launcher explains to the user. */
 #define ATV_RC_UNSUPPORTED_FIRMWARE (-120)
+/* cancel_rc on status: display wait hit ATV_RC_DISPLAY_WAIT_TIMEOUT but ARM was forced. */
+#define ATV_RC_FORCED_HANDOFF_DISPLAY (-113)
+/* cancel_rc: final pre-ARM CRC mismatch ignored on Baikal (state still armed). */
+#define ATV_RC_CRC_WARN_BAIKAL (-106)
+/* Pre-ARM abort: kexec report v2 says staging layout invalid. */
+#define ATV_RC_LAYOUT_INVALID (-121)
+/* Pre-ARM abort: initrd physical address above kernel initrd_addr_max cap. */
+#define ATV_RC_INITRD_ABOVE_MAX (-122)
 /* get_sb_id() >> 16: 1 Aeolia, 2 Belize, 3 Baikal, 4 Belize2. */
 #define ATV_SB_FAMILY_BAIKAL 3
 #endif

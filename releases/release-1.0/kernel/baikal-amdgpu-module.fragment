@@ -1,0 +1,4 @@
+# Baikal Pro: built-in amdgpu probes during subsys_initcall and can hang before
+# rdinit=/init. Load it from initramfs after southbridge/ICC bring-up.
+CONFIG_DRM_AMDGPU=m
+CONFIG_DRM_AMDGPU_CIK=m

@@ -1,0 +1,35 @@
+diff --git a/arch/x86/mm/initrd.c b/arch/x86/mm/initrd.c
+index 1111111..2222222 100644
+--- a/arch/x86/mm/initrd.c
++++ b/arch/x86/mm/initrd.c
+@@ -6,6 +6,7 @@
+ #include <linux/initrd.h>
+ #include <linux/export.h>
+ #include <linux/memblock.h>
++#include <asm/setup.h>
+ 
+ unsigned long __initrd_start, __initrd_end;
+ unsigned long initrd_start, initrd_end;
+@@ -46,6 +47,14 @@ static void __init free_initrd_mem(unsigned long start, unsigned long end)
+ 	free_initrd_mem_call = 1;
+ }
+ 
++/* PS4 kexec: Android initramfs at ~0x86MB — do not drop rdinit. */
++static bool __init ps4_high_initrd_ok(unsigned long start)
++{
++	return boot_params.hdr.hardware_subarch == X86_SUBARCH_PS4 &&
++	       start > boot_params.hdr.initrd_addr_max;
++}
++
+ void __init reserve_initrd(void)
+ {
+ 	unsigned long start, end;
+@@ -74,7 +82,7 @@ void __init reserve_initrd(void)
+ 		return;
+ 	}
+ 
+-	if (start > boot_params.hdr.initrd_addr_max) {
++	if (start > boot_params.hdr.initrd_addr_max && !ps4_high_initrd_ok(start)) {
+ 		pr_err("INITRD: 0x%08lx exceeds maximum allowed address 0x%08lx - disabling initrd\n",
+ 		       start, (unsigned long)boot_params.hdr.initrd_addr_max);
+ 		goto disable;

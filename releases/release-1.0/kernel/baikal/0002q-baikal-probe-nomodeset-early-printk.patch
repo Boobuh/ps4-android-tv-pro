@@ -1,0 +1,22 @@
+--- a/arch/x86/kernel/head64.c
++++ b/arch/x86/kernel/head64.c
+@@ -59,6 +59,10 @@ void __init x86_64_start_kernel(char * real_mode_data)
+ {
+ 	struct boot_params *boot_params;
+ 
++	/* b155: earliest x86_64 printk — if UART attached, shows pre-memblock death */
++	early_printk("ATV early boot: x86_64_start_kernel\n");
++
+ 	boot_params = (struct boot_params *)real_mode_data;
+ 	if (boot_params->hdr.hardware_subarch != x86_hardware_subarch ||
+ 	    boot_params->hdr.hardware_subarch != X86_SUBARCH_PS4)
+--- a/arch/x86/boot/compressed/misc.c
++++ b/arch/x86/boot/compressed/misc.c
+@@ -126,6 +126,7 @@ asmlinkage __visible void __init extract_kernel(void *rmode, memptr heap,
+ 		       error("Wrong hardware subarch %u",
+ 			     boot_params->hdr.hardware_subarch);
+ 	}
++	putstr("ATV early boot: extract_kernel\n");
+ 	/* Integrity checking is only free after extract_kernel decompress. */
+ 	extract_kernel_zinfo = extract_kernel;
+ 

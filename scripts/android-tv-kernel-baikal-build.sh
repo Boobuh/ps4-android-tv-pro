@@ -5,12 +5,23 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REL="${ROOT}/releases/release-1.0"
-KERNEL_PATCH_APPLY_ID="crashniels-slices-v6"
+KERNEL_PATCH_APPLY_ID="crashniels-slices-v9"
 IN_DOCKER=false
 [[ -f /.dockerenv ]] || [[ "${KERNEL_SRC_IN_CONTAINER:-}" == 1 ]] && IN_DOCKER=true
 # shellcheck source=lib/atv-kernel-crashniels-tree.sh
 source "$ROOT/scripts/lib/atv-kernel-crashniels-tree.sh"
+# shellcheck source=lib/atv-kernel-patch-flow.sh
+source "$ROOT/scripts/lib/atv-kernel-patch-flow.sh"
 atv_kernel_tree_paths "$ROOT"
+
+# macOS /Users/Shared bind-mounts are case-insensitive: git + kernel tree corrupt (ipt_ECN vs ipt_ecn).
+if $IN_DOCKER && [[ "${ATV_KERNEL_DOCKER_TREE:-1}" == 1 ]]; then
+  DEPS="/var/tmp/atv-crashniels-linux"
+  BUILD_ROOT="/var/tmp/atv-kernel-build-out"
+  OUT="${BUILD_ROOT}/arch/x86/boot/bzImage"
+  export CCACHE_DIR="${CCACHE_DIR:-/var/tmp/atv-kernel-ccache}"
+  echo "ATV kernel: source+O=tree in /var/tmp (case-sensitive; not host build/android-tv-kernel/deps)"
+fi
 
 if [[ ! -d "$REL" ]]; then
   echo "Missing $REL — check ps4-android-tv-pro checkout"
@@ -23,86 +34,28 @@ if [[ "$(uname -s)" != "Linux" ]]; then
 fi
 
 atv_kernel_tree_ensure "$DEPS"
-if $IN_DOCKER; then
-  echo "ATV kernel: Docker uses host-backed $DEPS (no /var/tmp reclone)"
-fi
 
 PATCH_SKIP=false
 if [[ "${ATV_KERNEL_FAST:-1}" == 1 ]] && atv_kernel_stamp_matches; then
-  PATCH_SKIP=true
-  echo "ATV kernel: skipping patch apply (stamp match)"
+  if grep -q 'ps4_acpi_sci_irq_alloc' "$DEPS/arch/x86/platform/ps4/ps4.c" 2>/dev/null \
+    && grep -q 'bpcie_status() == 1' "$DEPS/drivers/ps4/ps4-apcie-icc.c" 2>/dev/null \
+    && grep -q 'bpcie_config_msi' "$DEPS/drivers/ps4/ps4-bpcie.c" 2>/dev/null \
+    && grep -q 'usleep_range(500, 1000)' "$DEPS/drivers/ps4/ps4-bpcie-icc.c" 2>/dev/null \
+    && atv_kernel_early_boot_diag_present; then
+    PATCH_SKIP=true
+    echo "ATV kernel: fast path — stamp + Baikal v60 markers in tree"
+  else
+    echo "ATV kernel: stamp match but tree needs patches (new Docker volume or markers missing)"
+  fi
 fi
 
 echo "ATV_STAGE: kernel/patches"
 echo "Kernel patch policy: $KERNEL_PATCH_APPLY_ID (monolithic 0002/0001 never on crashniels baikal)"
+atv_kernel_lint_patch_files "$REL"
 
-patch_already_in_tree() {
-  local p="$1"
-  git -C "$DEPS" apply --reverse --check --whitespace=nowarn "$p" 2>/dev/null
-}
-
-apply_patch() {
-  $PATCH_SKIP && return 0
-  local p="$1"
-  local optional="${2:-}"
-  [[ -f "$p" ]] || return 0
-  local name
-  name="$(basename "$p")"
-  if patch_already_in_tree "$p"; then
-    echo "$name: already in kernel tree"
-    return 0
-  fi
-  if [[ "$optional" == optional ]]; then
-    if git -C "$DEPS" apply --whitespace=nowarn "$p" 2>/dev/null; then
-      [[ -n "${ATV_KERNEL_PATCH_VERBOSE:-}" ]] && echo "$name: applied"
-      return 0
-    fi
-    [[ -n "${ATV_KERNEL_PATCH_VERBOSE:-}" ]] && echo "$name: skip (crashniels base)"
-    return 0
-  fi
-  echo "Applying $name"
-  if git -C "$DEPS" apply --whitespace=nowarn "$p"; then
-    return 0
-  fi
-  echo "PATCH FAILED: $p"
-  exit 1
-}
-
-apply_patch_slice_dir() {
-  $PATCH_SKIP && return 0
-  local dir="$1"
-  local label="$2"
-  local p applied=0 skipped=0
-  shopt -s nullglob
-  if [[ ! -d "$dir" ]]; then
-    echo "WARNING: missing patch slice dir $dir"
-    return 0
-  fi
-  for p in "$dir"/*.patch; do
-    if [[ "$label" == "v60 display (amdgpu)" ]] && [[ "$(basename "$p")" == drivers__gpu__drm__amd__amdgpu__ps4_bridge.c.patch ]] \
-      && [[ -f "$REL/kernel/baikal/0002e-crashniels-ps4-bridge-v60.patch" ]]; then
-      echo "  ~ skip $(basename "$p") (use 0002e-crashniels-ps4-bridge-v60.patch)"
-      continue
-    fi
-    if patch_already_in_tree "$p"; then
-      skipped=$((skipped + 1))
-      continue
-    fi
-    if git -C "$DEPS" apply --whitespace=nowarn "$p" 2>/dev/null; then
-      applied=$((applied + 1))
-      [[ -n "${ATV_KERNEL_PATCH_VERBOSE:-}" ]] && echo "  + $(basename "$p")"
-    else
-      skipped=$((skipped + 1))
-      [[ -n "${ATV_KERNEL_PATCH_VERBOSE:-}" ]] && echo "  - $(basename "$p")"
-    fi
-  done
-  shopt -u nullglob
-  echo "$label: ${applied} applied, ${skipped} already present or N/A on this base"
-}
-
-apply_patch "$REL/kernel/liverpool-primary-formats.patch" optional
-apply_patch "$REL/kernel/baikal-sdhci.patch" optional
-apply_patch "$REL/kernel/sky2-no-baikal.patch" optional
+atv_kernel_apply_patch "$REL/kernel/liverpool-primary-formats.patch" optional
+atv_kernel_apply_patch "$REL/kernel/baikal-sdhci.patch" optional
+atv_kernel_apply_patch "$REL/kernel/sky2-no-baikal.patch" optional
 crashniels_baikal_branch() {
   [[ -f "$DEPS/drivers/ps4/baikal.h" ]] || return 1
   [[ -f "$DEPS/drivers/ps4/ps4-bpcie-icc.c" ]] || return 1
@@ -112,7 +65,7 @@ if ! $PATCH_SKIP; then
   if crashniels_baikal_branch; then
     echo "0001-baikal-southbridge-support.patch: skip (crashniels ps4-linux-6.15.y-baikal already has southbridge)"
   else
-    apply_patch "$REL/kernel/baikal/0001-baikal-southbridge-support.patch" optional
+    atv_kernel_apply_patch "$REL/kernel/baikal/0001-baikal-southbridge-support.patch" optional
   fi
 fi
 
@@ -129,8 +82,8 @@ baikal_icc_reboot_fixed() {
 }
 
 apply_crashniels_warning_fixes() {
-  apply_patch "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch"
-  apply_patch "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch"
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"
 }
 
 apply_crashniels_warning_fixes_fast() {
@@ -138,16 +91,37 @@ apply_crashniels_warning_fixes_fast() {
   local h
   for h in "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch" \
     "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"; do
-    patch_already_in_tree "$h" || apply_patch "$h"
+    atv_patch_already_in_tree "$h" || atv_kernel_apply_patch "$h"
   done
+}
+
+apply_baikal_southbridge_v60_msi() {
+  local dir="$REL/kernel/baikal/slices/0002-southbridge-v60"
+  if [[ ! -d "$dir" ]]; then
+    PYTHONPATH="$ROOT/releases/release-1.0" python3 "$ROOT/scripts/lib/split-git-patch.py" \
+      "$REL/kernel/baikal/0002-linux-ps4-v60-baikal-display.patch" "$dir"
+  fi
+  # meerzulee v60 southbridge MSI + ICC (not in crashniels); ps4-linux neocine path relies on 5.4 — 6.15 needs this.
+  for p in \
+    drivers__ps4__baikal.h.patch \
+    drivers__ps4__aeolia-baikal.h.patch \
+    drivers__ps4__ps4-bpcie.c.patch; do
+    atv_kernel_apply_patch "$dir/$p"
+  done
+  atv_kernel_apply_patch "$dir/drivers__ps4__ps4-bpcie-icc.c.patch" optional
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002k-bpcie-icc-diag-crashniels.patch" optional
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002l-bpcie-icc-poll-crashniels.patch"
+  atv_kernel_inject_early_boot_diag
+  atv_kernel_apply_patch "$dir/drivers__iommu__amd__iommu.c.patch" optional
 }
 
 apply_v60_slices() {
   local slices_b slices_c
   # Never apply 0002-linux-ps4-v60-baikal-display.patch wholesale (duplicates ps4-bpcie + wrong context on crashniels).
   apply_crashniels_warning_fixes
-  apply_patch "$REL/kernel/baikal/0002a-ps4-acpi-sci.patch"
-  apply_patch "$REL/kernel/baikal/0002j-icc-reboot-fallback.patch"
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002a-ps4-acpi-sci.patch"
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002j-icc-reboot-fallback.patch"
+  apply_baikal_southbridge_v60_msi
   slices_b="$REL/kernel/baikal/slices/0002b"
   slices_c="$REL/kernel/baikal/slices/0002c"
   if [[ ! -d "$slices_b" ]] || [[ -z "$(ls -A "$slices_b" 2>/dev/null)" ]]; then
@@ -158,9 +132,13 @@ apply_v60_slices() {
     python3 "$ROOT/scripts/lib/split-git-patch.py" \
       "$REL/kernel/baikal/0002c-xhci-baikal.patch" "$slices_c"
   fi
-  apply_patch_slice_dir "$slices_b" "v60 display (amdgpu)"
-  apply_patch_slice_dir "$slices_c" "v60 xhci-aeolia"
+  atv_kernel_apply_slice_dir "$slices_b" "v60 display (amdgpu)"
+  atv_kernel_apply_slice_dir "$slices_c" "v60 xhci-aeolia"
   apply_ps4_bridge_v60_crashniels
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002p-ps4-initrd-high-mem.patch" optional
+  atv_kernel_ps4_initrd_fixup_present || atv_kernel_inject_ps4_initrd_fixup
+  atv_kernel_head64_boot_marker_present || atv_kernel_inject_head64_boot_marker
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002q-baikal-probe-nomodeset-early-printk.patch" optional
 }
 
 apply_ps4_bridge_v60_crashniels() {
@@ -169,18 +147,14 @@ apply_ps4_bridge_v60_crashniels() {
   if grep -q 'ps4_bridge_mode_fixup' "$bridge_ps4" 2>/dev/null; then
     echo "0002e: ps4_bridge v60 already in tree"
     if grep -q 'ps4_bridge_disable' "$bridge_ps4" 2>/dev/null; then
-      apply_patch "$REL/kernel/baikal/0002g-ps4-bridge-v60-deadcode.patch"
+      atv_kernel_apply_patch "$REL/kernel/baikal/0002g-ps4-bridge-v60-deadcode.patch"
     fi
     return 0
   fi
   if [[ -f "$patch" ]]; then
-    echo "Applying 0002e-crashniels-ps4-bridge-v60.patch"
-    if git -C "$DEPS" apply --whitespace=nowarn "$patch"; then
-      apply_patch "$REL/kernel/baikal/0002g-ps4-bridge-v60-deadcode.patch"
-      return 0
-    fi
-    echo "ERROR: 0002e ps4_bridge v60 patch failed (HDMI requires this on Baikal Pro)"
-    exit 1
+    atv_kernel_apply_patch "$patch"
+    atv_kernel_apply_patch "$REL/kernel/baikal/0002g-ps4-bridge-v60-deadcode.patch"
+    return 0
   fi
   ensure_ps4_bridge_probe_stub
 }
@@ -204,18 +178,49 @@ ensure_ps4_bridge_probe_stub() {
 
 if $PATCH_SKIP; then
   apply_crashniels_warning_fixes_fast
-  baikal_icc_reboot_fixed || apply_patch "$REL/kernel/baikal/0002j-icc-reboot-fallback.patch"
+  baikal_icc_reboot_fixed || atv_kernel_apply_patch "$REL/kernel/baikal/0002j-icc-reboot-fallback.patch"
+  baikal_southbridge_msi_present || apply_baikal_southbridge_v60_msi
+  baikal_icc_poll_present || atv_kernel_apply_patch "$REL/kernel/baikal/0002l-bpcie-icc-poll-crashniels.patch"
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002p-ps4-initrd-high-mem.patch" optional
+  atv_kernel_ps4_initrd_fixup_present || atv_kernel_inject_ps4_initrd_fixup
+  atv_kernel_head64_boot_marker_present || atv_kernel_inject_head64_boot_marker
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002q-baikal-probe-nomodeset-early-printk.patch" optional
+  atv_kernel_early_boot_diag_present || atv_kernel_inject_early_boot_diag
   baikal_v60_present || {
     echo "ERROR: stamp match but Baikal v60 markers missing — ATV_KERNEL_FAST=0 once"
     exit 1
   }
+  baikal_southbridge_msi_present || {
+    echo "ERROR: stamp match but southbridge MSI v60 missing — ATV_KERNEL_FAST=0 once"
+    exit 1
+  }
+  baikal_icc_poll_present || {
+    echo "ERROR: stamp match but ICC poll (0002l) missing — ATV_KERNEL_FAST=0 once"
+    exit 1
+  }
   echo "Baikal v60: present (fast path)"
+elif baikal_v60_present && baikal_southbridge_msi_present && baikal_icc_poll_present; then
+  echo "Baikal v60: ACPI SCI + southbridge MSI + ICC poll + display slices present"
 elif baikal_v60_present; then
-  echo "Baikal v60: ACPI SCI + display slices present"
+  echo "Baikal v60: display present; applying southbridge MSI + ICC poll (v8)"
+  apply_baikal_southbridge_v60_msi
+  baikal_southbridge_msi_present || {
+    echo "ERROR: southbridge MSI v60 missing after slices (ps4-bpcie.c bpcie_config_msi)"
+    exit 1
+  }
+  baikal_icc_poll_present || atv_kernel_apply_patch "$REL/kernel/baikal/0002l-bpcie-icc-poll-crashniels.patch"
 else
   apply_v60_slices
   baikal_v60_present || {
     echo "ERROR: Baikal v60 ACPI SCI still missing after 0002a (see arch/x86/platform/ps4/ps4.c)"
+    exit 1
+  }
+  baikal_southbridge_msi_present || {
+    echo "ERROR: southbridge MSI v60 missing after apply_v60_slices"
+    exit 1
+  }
+  baikal_icc_poll_present || {
+    echo "ERROR: ICC poll (0002l) missing after apply_v60_slices"
     exit 1
   }
 fi
@@ -228,12 +233,14 @@ if [[ -f "$DEPS/drivers/ps4/ps4-bpcie.c" ]]; then
   fi
 fi
 
+atv_kernel_assert_baikal_policy
+
 # Baikal Ethernet module sources from android-tv-ps4
 if ! $PATCH_SKIP; then
   cp "$REL/kernel/baikal/psx_mts_net.c" "$REL/kernel/baikal/mts_net_core.h" "$DEPS/drivers/net/ethernet/" 2>/dev/null || \
     cp "$REL/kernel/baikal/psx_mts_net.c" "$REL/kernel/baikal/mts_net_core.h" "$DEPS/drivers/net/ethernet/marvell/" 2>/dev/null || true
-  atv_kernel_write_patch_stamp
 fi
+atv_kernel_write_patch_stamp
 
 if [[ -n "${ATV_KERNEL_PATCHES_ONLY:-}" ]]; then
   echo "ATV_KERNEL_PATCHES_ONLY=1 — stopping before olddefconfig/make"
@@ -253,10 +260,53 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   fi
   echo "$line" >>"$BUILD_ROOT/.config"
 done <"$REL/kernel/baikal-cmdline.fragment"
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  if grep -q "^${key}=" "$BUILD_ROOT/.config" 2>/dev/null; then
+    sed -i.bak "s|^${key}=.*|${line}|" "$BUILD_ROOT/.config"
+    continue
+  fi
+  echo "$line" >>"$BUILD_ROOT/.config"
+done <"$REL/kernel/baikal-kernel-logging.fragment"
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  if grep -q "^${key}=" "$BUILD_ROOT/.config" 2>/dev/null; then
+    sed -i.bak "s|^${key}=.*|${line}|" "$BUILD_ROOT/.config"
+    continue
+  fi
+  echo "$line" >>"$BUILD_ROOT/.config"
+done <"$REL/kernel/baikal-amdgpu-module.fragment"
 rm -f "$BUILD_ROOT/.config.bak"
 make -C "$DEPS" O="$BUILD_ROOT" olddefconfig
+# olddefconfig can revert CONFIG_CMDLINE to Kconfig defaults — always re-apply our fragment.
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  case "$key" in
+  CONFIG_CMDLINE_BOOL|CONFIG_CMDLINE|CONFIG_CMDLINE_FROM_BOOTLOADER)
+    if grep -q "^${key}=" "$BUILD_ROOT/.config" 2>/dev/null; then
+      sed -i.bak "s|^${key}=.*|${line}|" "$BUILD_ROOT/.config"
+    else
+      echo "$line" >>"$BUILD_ROOT/.config"
+    fi
+    ;;
+  esac
+done <"$REL/kernel/baikal-cmdline.fragment"
+rm -f "$BUILD_ROOT/.config.bak"
 if ! grep -q '^CONFIG_CMDLINE="pci=nocrs' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_CMDLINE missing after olddefconfig"
+  exit 1
+fi
+if ! grep -q 'panic=30' "$REL/kernel/baikal-cmdline.fragment" || \
+   ! grep -q 'panic=30' "$BUILD_ROOT/.config" 2>/dev/null; then
+  echo "ERROR: CONFIG_CMDLINE must include panic=30 (b156 failsafe) — baikal-cmdline.fragment not applied"
+  grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config"
+  exit 1
+fi
+if ! grep -q '^CONFIG_DRM_AMDGPU=m' "$BUILD_ROOT/.config"; then
+  echo "ERROR: Baikal CONFIG_DRM_AMDGPU must be module (=m), not built-in"
   exit 1
 fi
 echo "ATV_STAGE: kernel/compile"
@@ -270,10 +320,20 @@ if command -v ccache >/dev/null 2>&1; then
 fi
 make -C "$DEPS" O="$BUILD_ROOT" -j"$MAKE_JOBS" bzImage
 
+if ! grep -q 'ps4_android_map_high_initrd' "$DEPS/arch/x86/kernel/setup.c" 2>/dev/null; then
+	echo "ERROR: setup.c missing PS4 high-initrd inject"
+	exit 1
+fi
+
 mkdir -p "$ARTIFACT_ROOT"
 BZ_OUT="${ARTIFACT_ROOT}/bzImage-baikal"
 cp "$OUT" "$BZ_OUT"
+python3 "${ROOT}/scripts/lib/atv-bzimage-initrd-max.py" "$BZ_OUT"
+ASSETS_BZ="${ROOT}/build/android-tv-assets/bzImage-baikal"
+mkdir -p "$(dirname "$ASSETS_BZ")"
+cp -f "$BZ_OUT" "$ASSETS_BZ"
 BYTES=$(wc -c < "$BZ_OUT")
 echo "Built: $BZ_OUT ($BYTES bytes)"
+echo "Copied: $ASSETS_BZ"
 sha256sum "$BZ_OUT"
 python3 -c "import zlib; d=open('$BZ_OUT','rb').read(); print(f'CRC32 0x{zlib.crc32(d):08x}')"

@@ -1,0 +1,16 @@
+diff --git a/drivers/ps4/ps4-bpcie-icc.c b/drivers/ps4/ps4-bpcie-icc.c
+--- a/drivers/ps4/ps4-bpcie-icc.c
++++ b/drivers/ps4/ps4-bpcie-icc.c
+@@ -545,6 +545,13 @@ int bpcie_icc_init(struct bpcie_dev *sc)
+ 		  sc->bar2 + BPCIE_REG_ICC_IRQ_MASK);
+ 	mutex_unlock(&bcpie_icc_mutex);
+ 
++	/* v18 diag: initial ICC register state (FTP kernel.log after failed boot) */
++	sc_info("icc init-diag: ICC virq=%d STATUS=0x%x IRQ_MASK=0x%x\n",
++		bpcie_irqnum(sc, BPCIE_SUBFUNC_ICC),
++		ioread32(sc->bar2 + BPCIE_REG_ICC_STATUS),
++		ioread32(sc->bar2 + BPCIE_REG_ICC_IRQ_MASK));
++
+ 	ret = icc_i2c_init(sc);
+ 	if (ret) {
+ 		sc_err("icc: i2c init failed: %d\n", ret);

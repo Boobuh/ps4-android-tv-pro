@@ -1,0 +1,14 @@
+---
+description: Prior Cursor chat context for Android TV Baikal lives in docs/cursor-chats
+alwaysApply: true
+---
+
+# Chat history archive
+
+Long-running Android TV / Baikal Pro decisions are under **`docs/cursor-chats/`**:
+
+- **`PS4-ANDROID-TV-CURSOR-THREAD.md`** — readable export (imported from `ps4-linux-pro`).
+- **`raw/*.jsonl`** — full agent transcript.
+- **`README.md`** — refresh / Cursor project paths for this repo.
+
+When the user refers to white LED, black screen, or earlier PKG/kernel work, grep or read those files before guessing.

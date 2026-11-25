@@ -35,7 +35,7 @@ if try_kexec_cache(out, loader_root):
 # diagnostics, and is pending
 # its console boot test.
 # Ubuntu 24.04 + gcc 13 (Docker amd64). Previous pin was 2be911d9… (LLVM 18 upstream CI).
-CONFIRMED={1352:'3e32b44412d674baa9d3e6ff41ecc7da4c6bb72a53b42f7640fac36b4dc08c14'}
+CONFIRMED={1352:'58e9a24d35dfc38ae27b8064d181a9589998b156081eaedf50d2136e19aa8709'}
 defines=parse_magic_defines((root/'loader-source/linux/magic.h').read_text())
 assert len(defines)==20,defines
 def build(define,directory):

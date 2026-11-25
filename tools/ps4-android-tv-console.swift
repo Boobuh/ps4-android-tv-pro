@@ -74,16 +74,27 @@ func ftpSize(_ host: String, _ path: String) -> String {
     return "?"
 }
 
-func pull(_ cfg: Cfg, outDir: URL) throws {
+func pull(_ cfg: Cfg, outDir: URL, full: Bool) throws {
+    if full {
+        let script = cfg.repoRoot.appendingPathComponent("scripts/android-tv-console-pull-deep.sh")
+        let (out, st) = curl([
+            "env", "PS4_HOST=\(cfg.host)", "PS4_FTP_PORT=\(cfg.port)",
+            "/usr/bin/bash", script.path, outDir.path,
+        ], timeout: 900)
+        if !out.isEmpty { print(out) }
+        if st != 0 { exit(st) }
+        return
+    }
     try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
     let files = [
         "\(cfg.logRoot)/logs/launcher.log",
-        "\(cfg.logRoot)/logs/launcher.previous.log",
         "\(cfg.logRoot)/logs/progress.log",
         "\(cfg.logRoot)/logs/kernel.log",
         "\(cfg.logRoot)/logs/hardware.txt",
         "\(cfg.logRoot)/logs/bootstrap.log",
         "\(cfg.logRoot)/logs/kernel-tail.log",
+        "\(cfg.logRoot)/logs/previous/launcher.log",
+        "\(cfg.logRoot)/logs/kexec-prep.log",
         "\(cfg.logRoot)/boot/bzImage-baikal",
         "\(cfg.logRoot)/boot/bootargs.txt",
         "\(cfg.logRoot)/boot/vram.txt",
@@ -95,6 +106,7 @@ func pull(_ cfg: Cfg, outDir: URL) throws {
         print("\(tag) \(remote)")
     }
     print("Saved under \(outDir.path)")
+    print("Full inventory: bash scripts/android-tv-console-check-all-logs.sh")
 }
 
 func analyzeLauncher(_ text: String) {
@@ -117,7 +129,7 @@ guard let cmd = args.first(where: { $0 != "--host" && !$0.hasPrefix("--") && $0 
     Android TV console tool
       discover — find GoldHEN FTP on LAN
       status   — boot files + launcher summary
-      pull     — download logs + boot assets to tmp/
+      pull     — quick log pull (add --full for manifest + logs/previous/)
     Env: PS4_HOST (default 10.0.1.7)
     """)
     exit(0)
@@ -152,21 +164,48 @@ case "status":
         let sz = path == "—" ? "960689 B embedded in app" : ftpSize(cfg.host, path)
         print("  \(label): \(sz) bytes")
     }
+    let kernPath = "\(cfg.logRoot)/boot/bzImage-baikal"
+    let localKern = cfg.repoRoot.appendingPathComponent("build/android-tv-kernel/bzImage-baikal")
+    let tmp = cfg.repoRoot.appendingPathComponent("tmp/_status_bzImage-baikal.bin")
+    let (_, pullSt) = curl(["-o", tmp.path, "ftp://\(cfg.host):\(cfg.port)/\(kernPath)"], timeout: 120)
+    if pullSt == 0, FileManager.default.fileExists(atPath: localKern.path) {
+        let py = "import zlib,sys; r=open(sys.argv[1],'rb').read(); l=open(sys.argv[2],'rb').read(); cr,cl=zlib.crc32(r),zlib.crc32(l); print(f'bzImage-baikal CRC: console=0x{cr:08x} local=0x{cl:08x}'); raise SystemExit(0 if cr==cl else 1)"
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        task.arguments = ["-c", py, tmp.path, localKern.path]
+        let pipe = Pipe()
+        task.standardOutput = pipe
+        try? task.run()
+        task.waitUntilExit()
+        let msg = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !msg.isEmpty { print("  \(msg)") }
+        if task.terminationStatus != 0 {
+            print("  Mismatch: reinstall PKG 01.11+ (b133); old kernel/payload still active.")
+        }
+        try? FileManager.default.removeItem(at: tmp)
+    }
     let (launch, st) = curl(["ftp://\(cfg.host):\(cfg.port)/\(cfg.logRoot)/logs/launcher.log"], timeout: 30)
     if st == 0, !launch.isEmpty { analyzeLauncher(launch) } else { print("launcher.log: missing") }
-    for name in ["progress.log", "kernel.log", "hardware.txt", "bootstrap.log", "kernel-tail.log"] {
+    let logNames = [
+        "progress.log", "bootstrap.log", "kernel.log", "kernel-tail.log", "hardware.txt",
+        "android-stages.log", "android.log", "running.log", "display-ready.log",
+    ]
+    for name in logNames {
         let p = "\(cfg.logRoot)/logs/\(name)"
         print("  \(name): \(ftpSize(cfg.host, p))")
     }
+    print("  previous/launcher.log: \(ftpSize(cfg.host, "\(cfg.logRoot)/logs/previous/launcher.log"))")
 case "pull":
     var out = cfg.repoRoot.appendingPathComponent("tmp/ps4-android-tv-logs", isDirectory: true)
+    let full = args.contains("--full")
     if let i = args.firstIndex(of: "--out"), i + 1 < args.count {
         out = URL(fileURLWithPath: args[i + 1], isDirectory: true)
     }
     if curl(["ftp://\(cfg.host):\(cfg.port)/"], timeout: 5).1 != 0, let found = discoverFTP() {
         cfg.host = found
     }
-    try pull(cfg, outDir: out)
+    try pull(cfg, outDir: out, full: full)
 default:
     print("Unknown: \(cmd)")
     exit(1)

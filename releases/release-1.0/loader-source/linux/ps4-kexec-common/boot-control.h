@@ -5,6 +5,7 @@
 #define ATV_BOOT_QUERY  0x41545601ULL
 #define ATV_BOOT_ARM    0x41545602ULL
 #define ATV_BOOT_CANCEL 0x41545603ULL
+#define ATV_BOOT_E820_DUMP 0x41545604ULL
 #define ATV_BOOT_REPORT_MAGIC 0x41545631U
 struct atv_boot_report {
     unsigned int magic, state; /* 0 empty, 1 prepared, 2 armed */
@@ -15,6 +16,16 @@ struct atv_boot_report {
      * 0 not checked, 1 the old single kernel block was free, 2 it was not
      * free without waiting. */
     unsigned int kernel_pieces, initrd_pieces, smallest_piece, old_method;
+    /* v2: FTP-visible kexec diag (no UART). report_version 0/1 = legacy 104-byte report. */
+    unsigned int report_version;
+    unsigned int vram_mb;
+    unsigned int initrd_addr_max;
+    unsigned int packed_vram_arg;
+    unsigned long long dest_end;
+    unsigned char layout_ok;
+    unsigned char gpu_gladius;
+    /* reserved_diag[0]: kernel image in SMAP_TYPE_MEMORY; [1]: initrd region */
+    unsigned char reserved_diag[2];
 };
-_Static_assert(sizeof(struct atv_boot_report) == 104, "boot report ABI");
+_Static_assert(sizeof(struct atv_boot_report) == 136, "boot report ABI");
 #endif

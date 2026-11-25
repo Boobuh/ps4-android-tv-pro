@@ -14,13 +14,26 @@ docker_ubuntu_build_image_ensure "$ROOT"
 LOG="${1:-$ROOT/tmp/android-tv-kernel-build.log}"
 mkdir -p "$(dirname "$LOG")"
 
-DOCKER_ENV=(-e KERNEL_SRC_IN_CONTAINER=1)
+ATV_DOCKER_KERNEL_VOLUMES=(
+  -v atv-kernel-src:/var/tmp/atv-crashniels-linux
+  -v atv-kernel-out:/var/tmp/atv-kernel-build-out
+  -v atv-kernel-ccache:/var/tmp/atv-kernel-ccache
+)
+for vol in atv-kernel-src atv-kernel-out atv-kernel-ccache; do
+  docker volume inspect "$vol" >/dev/null 2>&1 || docker volume create "$vol" >/dev/null
+done
+
+DOCKER_ENV=(-e KERNEL_SRC_IN_CONTAINER=1 -e ATV_KERNEL_DOCKER_TREE=1)
+[[ -n "${ATV_MAKE_JOBS:-}" ]] && DOCKER_ENV+=(-e "ATV_MAKE_JOBS=${ATV_MAKE_JOBS}")
+[[ -n "${ATV_KERNEL_FAST:-}" ]] && DOCKER_ENV+=(-e "ATV_KERNEL_FAST=${ATV_KERNEL_FAST}")
+[[ -n "${ATV_KERNEL_ALLOW_DIRTY_RESET:-}" ]] && DOCKER_ENV+=(-e "ATV_KERNEL_ALLOW_DIRTY_RESET=${ATV_KERNEL_ALLOW_DIRTY_RESET}")
+[[ -n "${ATV_KERNEL_RECLONE:-}" ]] && DOCKER_ENV+=(-e "ATV_KERNEL_RECLONE=${ATV_KERNEL_RECLONE}")
 if docker image inspect "$ATV_DOCKER_UBUNTU_IMAGE" >/dev/null 2>&1; then
 	DOCKER_ENV+=(-e "ATV_DOCKER_PREBAKED=1")
 fi
 
 exec docker run --rm --platform linux/amd64 \
-  -v "$ROOT:/work" "${ATV_DOCKER_EXTRA_MOUNTS[@]}" -w /work \
+  -v "$ROOT:/work" "${ATV_DOCKER_EXTRA_MOUNTS[@]}" "${ATV_DOCKER_KERNEL_VOLUMES[@]}" -w /work \
   "${DOCKER_ENV[@]}" \
   "$ATV_DOCKER_UBUNTU_IMAGE" bash -lc '
 set -e

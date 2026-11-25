@@ -34,7 +34,7 @@ subprocess.run(['python3',str(root/'build-kexec.py'),str(b)],check=True)
 import zlib
 boot_inputs=[]
 # bzImage-baikal is the kernel the payload selects on Baikal southbridges.
-for prefix,name in [('KERNEL','bzImage'),('KERNEL_BAIKAL','bzImage-baikal'),('INITRD','initramfs.cpio.xz')]:
+for prefix,name in [('KERNEL','bzImage'),('KERNEL_BAIKAL','bzImage-baikal'),('INITRD','initramfs.cpio.xz'),('BOOTARGS','bootargs.txt'),('VRAM','vram.txt')]:
  data=(a.assets/name).read_bytes()
  boot_inputs += [f'#define ATV_{prefix}_BYTES {len(data)}ULL',f'#define ATV_{prefix}_CRC32 0x{zlib.crc32(data):08x}U']
 # One ID for the whole asset set. The launcher trusts a file it verified earlier
@@ -49,7 +49,7 @@ boot_inputs.append('#define ATV_ASSET_IDS {'+','.join(asset_ids)+'}')
 (b/'boot-inputs.h').write_text('\n'.join(boot_inputs)+'\n')
 subprocess.run(['python3',str(root/'build-payload.py'),'--build',str(b),'--probe-build',str(a.probe_build),'--probe-linker',str(a.probe_linker)],check=True)
 compiled={}
-for name in ['install-prebuilt.c','image-copy.c','installer-ui.c','payload-send.c','boot-stage.c']:
+for name in ['install-prebuilt.c','image-copy.c','installer-ui.c','payload-send.c','boot-stage.c','boot-install-verify.c']:
  dest=b/(name+'.o');subprocess.run(common+[str(src/name),'-o',str(dest)],check=True);compiled[name]=str(dest)
 # prepare-build.py compiles these helpers from pinned libjbc source and the
 # local credential wrapper. Record the supplied object hashes in each build.
@@ -58,7 +58,7 @@ for name in ['privileged.o','jailbreak.o','kernelrw.o']:
  f=a.objects/name;helper_hashes[name]=hashlib.file_digest(f.open('rb'),'sha256').hexdigest();helpers.append(str(f.resolve()))
 def link(name,sources,libraries):
  subprocess.run(['ld.lld-18','-m','elf_x86_64','-pie','--script',str(sdk/'link.x'),'--eh-frame-hdr','-L'+str(sdk/'lib'),*[compiled[s] for s in sources],*helpers,str(sdk/'lib/crt1.o'),'-lc','-lkernel','-lSceSystemService','-lSceSysmodule',*libraries,'-o',str(b/name)],check=True)
-link('launcher.elf',['install-prebuilt.c','image-copy.c','installer-ui.c','boot-stage.c','payload-send.c'],['-lSceVideoOut'])
+link('launcher.elf',['install-prebuilt.c','image-copy.c','installer-ui.c','boot-stage.c','boot-install-verify.c','payload-send.c'],['-lSceVideoOut'])
 boot_symbols=subprocess.check_output(['nm',str(b/'launcher.elf')],text=True)
 assert 'ps4_launch_local_payload' not in boot_symbols
 assert 'atv_send_payload' in boot_symbols
@@ -82,7 +82,7 @@ if _prev:_ld.append(_prev)
 env=dict(os.environ,OO_PS4_TOOLCHAIN=str(sdk),DOTNET_SYSTEM_GLOBALIZATION_INVARIANT='1',LD_LIBRARY_PATH=':'.join(_ld))
 def run(args):subprocess.run([str(x) for x in args],cwd=b,env=env,check=True)
 run([tools/'create-fself','-in=launcher.elf','-out=launcher.oelf','--eboot','eboot.bin','--paid','0x3800000000000011'])
-for key,value in [('CONTENT_ID',cid),('APP_VER','1.10'),('VERSION','1.10'),('TITLE','Android TV for PS4')]:run([tools/'PkgTool.Core','sfo_setentry','sce_sys/param.sfo',key,'--type','Utf8','--maxsize','48' if key=='CONTENT_ID' else '128' if key=='TITLE' else '8','--value',value])
+for key,value in [('CONTENT_ID',cid),('APP_VER','01.14'),('VERSION','01.14'),('TITLE','Android TV for PS4')]:run([tools/'PkgTool.Core','sfo_setentry','sce_sys/param.sfo',key,'--type','Utf8','--maxsize','48' if key=='CONTENT_ID' else '128' if key=='TITLE' else '8','--value',value])
 # Structural PKG validation does not enforce agreement with param.sfo.
 import struct
 sfo=(b/'sce_sys/param.sfo').read_bytes()

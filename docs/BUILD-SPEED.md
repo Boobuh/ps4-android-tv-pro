@@ -6,7 +6,7 @@ Full **kernel + release** from a cold Mac (Docker amd64) is still **one long run
 
 ```bash
 cd /Users/Shared/dev/ps4-android-tv-pro
-bash scripts/macos-docker-ubuntu-build-image.sh   # builds android-tv-build:24.04-v3 (no per-run apt)
+bash scripts/macos-docker-ubuntu-build-image.sh   # builds android-tv-build:24.04-v4 (no per-run apt)
 ```
 
 Give Docker **more CPUs/RAM** in Docker Desktop (Settings → Resources). On an M5, try:
@@ -20,9 +20,11 @@ export ATV_MAKE_JOBS=12   # or physical core count
 | Bottleneck | Fix |
 |------------|-----|
 | `git reset --hard && git clean -fdx` every kernel build → full recompile | **`ATV_KERNEL_FAST=1`** (default): patch stamp; keep patched tree + out-of-tree `build-out/` |
-| `apt-get install` every Docker `--rm` run | **Prebaked image** `24.04-v3` + skip apt when tools present |
+| `apt-get install` every Docker `--rm` run | **Prebaked image** `24.04-v4` + skip apt when tools present |
 | 20× `make clean` for kexec firmware blobs | **`build-kexec.py` cache** (`kexec-build.json` + per-fw `.source_stamp`) |
 | Wipe `android-tv-package` every release | **`ATV_RELEASE_INCREMENTAL=1`** (default): keep package dir, refresh assets |
+| macOS re-clone kernel tree every Docker run | **Named volumes** `atv-kernel-{src,out,ccache}` + **`ATV_KERNEL_DOCKER_TREE=1`** |
+| Kernel-only iteration | **`bash scripts/android-tv-fast-kernel-pkg.sh`** after `build-live.sh kernel` |
 
 ## Commands (fast paths)
 

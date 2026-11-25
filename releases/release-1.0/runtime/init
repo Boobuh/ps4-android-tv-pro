@@ -4,11 +4,17 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
+mkdir -p /run/androidtv-ps4
+for _ps in /sys/fs/pstore/console-ramoops* /sys/fs/pstore/pmsg-ramoops*; do
+  [ -f "$_ps" ] && cat "$_ps" >>/run/androidtv-ps4/pstore-last-boot.txt 2>/dev/null
+done
+echo "PS4 Android TV: init entry $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s" >/dev/kmsg
 mkdir -p /dev/pts /dev/shm /run /tmp
 mount -t devpts devpts /dev/pts
 mount -t tmpfs tmpfs /run
 mount -t tmpfs tmpfs /tmp
 exec </dev/console >/dev/console 2>&1
+echo "PS4 Android TV init started $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s" >/dev/kmsg
 hostname androidtv-ps4
 echo 'PS4 Android TV: standalone installer'
 echo 'Android storage will be prepared on the internal drive.'
@@ -30,6 +36,58 @@ for d in /sys/bus/pci/devices/*; do
     echo "$d $(cat "$d/vendor") $(cat "$d/device") $(cat "$d/class")"
 done > /run/androidtv-ps4/pci.txt
 echo 'Early logs: internal HDD app/ps4-android/logs/ (GoldHEN FTP after PS4 restart).'
+log_debug_dir() {
+ dest=/mnt/ps4-early-log/app/ps4-android/logs
+ [ -d "$dest" ] || return 1
+ {
+  echo "debug @ $(cut -d' ' -f1 /proc/uptime)s"
+  echo "Cmdline: $(cat /proc/cmdline)"
+  [ -r /key/eap_hdd_key.bin ] && echo 'eap_hdd_key: present' || echo 'eap_hdd_key: MISSING'
+  ls /sys/block 2>/dev/null | tr '\n' ' '; echo
+  grep -iE 'ATV early boot|baikal|bpcie|amdgpu|icc|panic|Oops' /dev/kmsg 2>/dev/null | tail -500
+ } >>"$dest/kernel-tail.log" 2>/dev/null
+ sync
+}
+hdmi_failsafe_seconds() {
+ sed -n 's/.*androidtv\.hdmi_failsafe=\([0-9][0-9]*\).*/\1/p' /proc/cmdline 2>/dev/null
+}
+hdmi_picture_seen() {
+ [ -f /run/androidtv-ps4/display-ready ] && return 0
+ dmesg 2>/dev/null | grep -qE 'amdgpudrmfb|fbcon:.*registered' && return 0
+ for s in /sys/class/drm/card*-HDMI-A-*/status; do
+  [ -f "$s" ] || continue
+  [ "$(cat "$s" 2>/dev/null)" = connected ] && return 0
+ done
+ return 1
+}
+ps4_auto_reboot() {
+ reason=$1
+ echo "PS4 Android TV HDMI failsafe: ${reason}" >/dev/kmsg
+ early_hdd_logs 2>/dev/null || true
+ sync
+ echo 1 >/proc/sys/kernel/sysrq 2>/dev/null || true
+ echo b >/proc/sysrq-trigger 2>/dev/null || reboot -f
+}
+hdmi_failsafe_loop() {
+ failsafe=$(hdmi_failsafe_seconds)
+ [ -z "$failsafe" ] && failsafe=30
+ [ "$failsafe" = 0 ] && return 0
+ gpu_deadline=
+ while :; do
+  [ -f /run/androidtv-ps4/android-launched ] && return 0
+  hdmi_picture_seen && return 0
+  up=$(awk '{print int($1)}' /proc/uptime)
+  if dmesg 2>/dev/null | grep -q 'Initialized amdgpu'; then
+   [ -n "$gpu_deadline" ] || gpu_deadline=$((up + failsafe))
+  elif [ "$up" -ge 90 ] && [ -z "$gpu_deadline" ]; then
+   ps4_auto_reboot "no GPU driver within 90s (kernel likely hung before display)"
+  fi
+  if [ -n "$gpu_deadline" ] && [ "$up" -ge "$gpu_deadline" ]; then
+   ps4_auto_reboot "no HDMI picture within ${failsafe}s after amdgpu initialized"
+  fi
+  sleep 2
+ done
+}
 early_hdd_logs() {
  set +e
  userpart=
@@ -60,10 +118,15 @@ early_hdd_logs() {
  {
   echo "Early bootstrap @ $(cut -d' ' -f1 /proc/uptime)s southbridge=$southbridge"
   echo "Cmdline: $(cat /proc/cmdline)"
+  echo "Init reached userspace (rdinit=/init)."
  } >"$dest/bootstrap.log"
  dmesg >"$dest/kernel.log" 2>/dev/null
  cp /run/androidtv-ps4/*.txt "$dest/" 2>/dev/null
- grep -iE 'panic|Oops|BUG|baikal|amdgpu|icc|SCI' "$dest/kernel.log" 2>/dev/null | tail -200 >"$dest/kernel-tail.log"
+ {
+  grep -iE 'panic|Oops|BUG|baikal|amdgpu|icc|SCI|ATV early boot' "$dest/kernel.log" 2>/dev/null
+  grep -iE 'ATV early boot|baikal|bpcie|amdgpu|icc' /dev/kmsg 2>/dev/null
+  [ -f /run/androidtv-ps4/pstore-last-boot.txt ] && cp /run/androidtv-ps4/pstore-last-boot.txt "$dest/pstore-last-boot.txt" 2>/dev/null
+ } | tail -400 >"$dest/kernel-tail.log"
  sync
  umount /mnt/ps4-early-log 2>/dev/null
  cryptsetup close ps4-early-log 2>/dev/null
@@ -79,9 +142,17 @@ early_hdd_logs() {
 attempt=0
 while [ "$attempt" -lt 15 ]; do
  attempt=$((attempt + 1))
- early_hdd_logs && break
+ if early_hdd_logs; then
+  log_debug_dir 2>/dev/null || true
+  break
+ fi
  sleep 2
 done
+if [ ! -f /run/androidtv-ps4/bootstrap-synced ]; then
+ echo "early_hdd_logs: failed after 15 attempts (init ran; see kernel logs on HDD if partial)" >/dev/kmsg
+fi
+touch /run/androidtv-ps4/init-witness.txt 2>/dev/null || true
+hdmi_failsafe_loop </dev/null >/dev/null 2>&1 &
 if [ -x /usr/sbin/androidtv-ps4-start ]; then
     echo '[Android TV] Linux payload running; Android will start automatically.'
     (/usr/sbin/androidtv-ps4-start 2>&1 | tee /run/androidtv-ps4/setup.log) &

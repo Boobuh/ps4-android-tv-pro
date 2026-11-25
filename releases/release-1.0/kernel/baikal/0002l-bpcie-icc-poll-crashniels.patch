@@ -1,0 +1,39 @@
+diff --git a/drivers/ps4/ps4-bpcie-icc.c b/drivers/ps4/ps4-bpcie-icc.c
+--- a/drivers/ps4/ps4-bpcie-icc.c
++++ b/drivers/ps4/ps4-bpcie-icc.c
+@@ -222,15 +222,28 @@
+ 	sc->icc.reply_pending = true;
+ 	spin_unlock_irq(&sc->icc.reply_lock);
+ 
++	/* Clear stale STATUS bits so a missed IRQ cannot block this command. */
++	iowrite32(BPCIE_ICC_SEND | BPCIE_ICC_ACK,
++		  sc->bar2 + BPCIE_REG_ICC_STATUS);
++
+ 	iowrite32(BPCIE_ICC_SEND, sc->bar2 + BPCIE_REG_ICC_DOORBELL);
+ 
+-	if (intr)
+-		ret = wait_event_interruptible_timeout(sc->icc.wq,
+-				!sc->icc.reply_pending, HZ * ICC_TIMEOUT);
+-	else
+-		ret = wait_event_timeout(sc->icc.wq,
+-				!sc->icc.reply_pending, HZ * ICC_TIMEOUT);
+-
++	/* Baikal Pro: ICC MSI often never fires; poll STATUS (meerzulee v19 / ps4-linux). */
++	{
++		unsigned long deadline = jiffies + HZ * 15;
++		ret = 0;
++		while (time_before(jiffies, deadline)) {
++			u32 st = ioread32(sc->bar2 + BPCIE_REG_ICC_STATUS);
++			if (st & (BPCIE_ICC_SEND | BPCIE_ICC_ACK))
++				icc_interrupt(0, sc);
++			if (!READ_ONCE(sc->icc.reply_pending)) {
++				ret = 1;
++				break;
++			}
++			usleep_range(500, 1000);
++		}
++		(void)intr;
++	}
+ 	spin_lock_irq(&sc->icc.reply_lock);
+ 	sc->icc.reply_buffer = NULL;
+ 	if (ret < 0 || sc->icc.reply_pending) { /* interrupted or timed out */

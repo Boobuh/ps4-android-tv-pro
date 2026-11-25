@@ -1,0 +1,32 @@
+diff --git a/drivers/ps4/baikal.h b/drivers/ps4/baikal.h
+index ec9905686..3f3f88db2 100644
+--- a/drivers/ps4/baikal.h
++++ b/drivers/ps4/baikal.h
+@@ -85,6 +85,27 @@ enum bpcie_subfunc {
+ #define BPCIE_ACK_WRITE 		0x110084
+ #define BPCIE_ACK_READ  		0x110088
+ 
++/*
++ * v10: Southbridge MSI configuration block.  Ported by analogy from
++ * Aeolia's ps4-apcie.c (5.4 baseline) — Aeolia uses BAR4 + 0x1c8400,
++ * Baikal uses BAR2 + 0x110000-based block (same window as ACK_WRITE/READ).
++ * Per-function MSI registers control how the southbridge translates child-
++ * PCI HT writes (addr=0xFEE00000 + data=subfunc-index) into the real LAPIC
++ * vector fired on bpcie's function-4 vector pool.  Without programming
++ * this block, the southbridge silently drops every child MSI — the
++ * 7-iteration `bpcie_handle_edge_irq=0` blocker.
++ */
++#define BPCIE_RGN_PCIE_BASE		0x110000
++#define BPCIE_REG_MSI(x)		(BPCIE_RGN_PCIE_BASE + 0x400 + (x))
++#define BPCIE_REG_MSI_CONTROL		BPCIE_REG_MSI(0x0)
++#define BPCIE_REG_MSI_MASK(func)	BPCIE_REG_MSI(0x4c + ((func) << 2))
++#define BPCIE_REG_MSI_DATA_HI(func)	BPCIE_REG_MSI(0x8c + ((func) << 2))
++#define BPCIE_REG_MSI_ADDR(func)	BPCIE_REG_MSI(0xac + ((func) << 2))
++#define BPCIE_REG_MSI_DATA_LO(off)	BPCIE_REG_MSI(0x100 + (off))
++#define BPCIE_REG_MSI_CONTROL_ENABLE	0x05
++#define BPCIE_REG_MSI_MASK_FUNC		0x01000000
++#define BPCIE_REG_MSI_MASK_FUNC4	0x80000000
++
+ /*
+ #define APCIE_REG_BAR(x)		(APCIE_RGN_PCIE_BASE + (x))
+ #define APCIE_REG_BAR_MASK(func, bar)	APCIE_REG_BAR(((func) * 0x30) + \

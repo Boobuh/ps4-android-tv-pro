@@ -19,10 +19,14 @@ atv_kernel_patch_fingerprint() {
 	local rel="${1:-$REPO_REL}"
 	local deps="${2:-$DEPS}"
 	{
-		echo "policy=crashniels-slices-v6"
+		echo "policy=crashniels-slices-v8"
 		git -C "$deps" rev-parse HEAD 2>/dev/null || echo "no-head"
-		find "$rel/kernel" -type f \( -name '*.patch' -o -name 'config' -o -name '*.fragment' -o -name '*.c' -o -name '*.h' \) -print0 2>/dev/null \
+		find "$rel/kernel" -type f \( -name '*.patch' -o -name 'config' -o -name '*.fragment' -o -name '*.c' -o -name '*.h' -o -name '*.txt' \) -print0 2>/dev/null \
 			| sort -z | xargs -0 shasum -a 256 2>/dev/null
+		shasum -a 256 \
+			"${ATV_REPO_ROOT}/scripts/android-tv-kernel-baikal-build.sh" \
+			"${ATV_REPO_ROOT}/scripts/lib/atv-kernel-patch-flow.sh" \
+			"${ATV_REPO_ROOT}/scripts/lib/atv-kernel-crashniels-tree.sh" 2>/dev/null
 	} | shasum -a 256 | awk '{print $1}'
 }
 
@@ -46,6 +50,18 @@ atv_kernel_tree_bpcie_corrupt() {
 	[[ "$bpcie_lines" -gt 750 || "${bpcie_dup:-0}" -gt 1 ]]
 }
 
+atv_kernel_tree_ps4_corrupt() {
+	local deps="$1"
+	[[ -f "$deps/arch/x86/platform/ps4/ps4.c" ]] || return 1
+	local n
+	n=$(grep -c '^void __init x86_ps4_early_setup(void)' "$deps/arch/x86/platform/ps4/ps4.c" || true)
+	[[ "${n:-0}" -gt 1 ]]
+}
+
+atv_kernel_tree_dirty() {
+	atv_kernel_tree_bpcie_corrupt "$1" || atv_kernel_tree_ps4_corrupt "$1"
+}
+
 atv_kernel_tree_ensure() {
 	local deps="$1"
 	mkdir -p "$(dirname "$deps")"
@@ -57,15 +73,25 @@ atv_kernel_tree_ensure() {
 		echo "ATV kernel: reusing cached tree $deps ($(git -C "$deps" rev-parse --short HEAD 2>/dev/null || echo '?'))"
 	fi
 
-	if atv_kernel_tree_bpcie_corrupt "$deps"; then
+	if atv_kernel_tree_dirty "$deps"; then
+		echo "ATV kernel: corrupt tree (ps4-bpcie.c or ps4.c) — git reset --hard"
+		git -C "$deps" reset --hard HEAD
+		git -C "$deps" clean -fdx
+	fi
+	if atv_kernel_tree_dirty "$deps"; then
 		if [[ "${ATV_KERNEL_RECLONE:-}" == 1 ]]; then
 			echo "ATV kernel: ATV_KERNEL_RECLONE=1 — removing corrupt tree and re-cloning"
-			rm -rf "$deps"
-			git clone --filter=blob:none --branch "$ATV_KERNEL_BRANCH" --single-branch \
-				"$ATV_KERNEL_REMOTE" "$deps"
+			if rm -rf "$deps" 2>/dev/null; then
+				git clone --filter=blob:none --branch "$ATV_KERNEL_BRANCH" --single-branch \
+					"$ATV_KERNEL_REMOTE" "$deps"
+			else
+				echo "ERROR: cannot rm $deps (volume busy) — reset failed; recreate volume:"
+				echo "  docker volume rm -f atv-kernel-src   # then re-run kernel build"
+				exit 1
+			fi
 		else
-			echo "ERROR: corrupt ps4-bpcie.c in cached tree — fix with:"
-			echo "  ATV_KERNEL_RECLONE=1 bash scripts/android-tv-kernel-docker-run.sh"
+			echo "ERROR: corrupt ps4-bpcie.c after reset — try:"
+			echo "  docker volume rm -f atv-kernel-src && bash scripts/android-tv-kernel-docker-run.sh"
 			exit 1
 		fi
 	fi
@@ -88,8 +114,17 @@ atv_kernel_tree_ensure() {
 	git -C "$deps" reset --hard HEAD
 	git -C "$deps" clean -fdx
 	if ! git -C "$deps" diff --quiet HEAD; then
-		echo "ERROR: kernel tree still dirty after reset"
+		# macOS /Users/Shared (case-insensitive): git can keep “phantom” case-only diffs.
+		git -C "$deps" checkout -f HEAD 2>/dev/null || true
+		git -C "$deps" clean -ffdx 2>/dev/null || true
+	fi
+	if ! git -C "$deps" diff --quiet HEAD && [[ "${ATV_KERNEL_ALLOW_DIRTY_RESET:-}" != 1 ]]; then
+		echo "ERROR: kernel tree still dirty after reset (shared Mac volume?)"
 		git -C "$deps" status -sb | head -20
+		echo "  Retry: ATV_KERNEL_ALLOW_DIRTY_RESET=1 bash scripts/android-tv-kernel-docker-run.sh"
 		exit 1
+	fi
+	if ! git -C "$deps" diff --quiet HEAD; then
+		echo "WARNING: tree looks dirty (casefold); continuing with ATV_KERNEL_ALLOW_DIRTY_RESET"
 	fi
 }

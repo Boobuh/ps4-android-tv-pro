@@ -73,4 +73,6 @@ python3 "$REL/repack-runtime.py" \
 cp -f "$OUT/initramfs.cpio.xz" "$ASSETS/initramfs.cpio.xz"
 [[ -f "$OUT/mt7668-wifi.tar.gz" ]] && cp -f "$OUT/mt7668-wifi.tar.gz" "$ASSETS/mt7668-wifi.tar.gz"
 
+bash "$ROOT/scripts/android-tv-verify-hdd-only.sh" "$ASSETS/initramfs.cpio.xz"
+
 echo "Updated $ASSETS/initramfs.cpio.xz (see $REL/runtime-inputs.json)"

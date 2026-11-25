@@ -5,6 +5,9 @@ int installer_ui_init(void);
 void installer_ui_status(const char *message);
 void installer_ui_progress(uint64_t written, uint64_t total);
 void installer_ui_boot_status(const char *message, const char *detail);
+/* Newline-separated diagnostic lines shown under the status during Linux prep. */
+void installer_ui_boot_extras(const char *extras);
+void installer_ui_boot_refresh(void);
 /* Startup stopped: show the message, stop the activity bar, wrap the detail. */
 void installer_ui_boot_error(const char *message, const char *detail);
 void installer_ui_failed(const char *detail);
