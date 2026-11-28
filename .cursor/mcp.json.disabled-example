@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "github-ps4-android-tv": {
+      "command": "$HOME/.cursor/mcp-wrappers/ps4-github-mcp.sh",
+      "env": {
+        "PS4_ANDROID_TV_ENV": "/Users/Shared/dev/ps4-android-tv-pro/.env.github"
+      }
+    }
+  }
+}

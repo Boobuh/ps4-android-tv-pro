@@ -1,0 +1,14 @@
+---
+description: GitHub remote MCP (OAuth) for Boobuh repos
+alwaysApply: false
+---
+
+# GitHub MCP (official remote — OAuth, opens browser)
+
+- Config: `"github": { "url": "https://api.githubcopilot.com/mcp/" }` in `~/.cursor/mcp.json` and/or `.cursor/mcp.json`
+- **Do not** use the old `github-ps4-android-tv` stdio server (`@modelcontextprotocol/server-github`) — it has **no OAuth** and causes infinite “Authenticating…”
+- First connect: **Settings → MCP → github → Connect / Authenticate** → approve in the **browser** popup (PKCE; not the same as password login on github.com/session when rate-limited)
+- Create repo tool: `create_repository` / repository tools on the remote server after OAuth
+- Push code: still `git push` over **SSH** to `git@github.com:Boobuh/ps4-android-tv-pro.git`
+
+Legacy PAT wrapper (only if OAuth unavailable): `~/.cursor/mcp-wrappers/ps4-github-mcp.sh` + `.env.github`

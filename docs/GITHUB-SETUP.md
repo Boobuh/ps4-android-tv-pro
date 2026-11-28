@@ -1,6 +1,20 @@
 # Publish under Boobuh on GitHub
 
-Local repo: `/Users/Shared/dev/ps4-android-tv-pro` (commit `706979d` on `main`).
+Local repo: `/Users/Shared/dev/ps4-android-tv-pro` on `main`. Remote: `git@github.com:Boobuh/ps4-android-tv-pro.git`.
+
+## MCP (OAuth — opens browser)
+
+Project uses GitHub’s **remote** MCP (not the old stdio PAT server):
+
+```json
+"github": { "url": "https://api.githubcopilot.com/mcp/" }
+```
+
+**Settings → MCP → github → Authenticate** — approve in the browser. Then the agent can call `create_repository` (`name=ps4-android-tv-pro`, `private=true`, `autoInit=false`) and you `git push` over SSH.
+
+If OAuth never opens, use PAT + `bash scripts/github-publish-boobuh-repo.sh` (see `.env.github.example`).
+
+## Manual (when web login works)
 
 1. **Create the empty repo** (Boobuh): https://github.com/new  
    - Name: `ps4-android-tv-pro`  
