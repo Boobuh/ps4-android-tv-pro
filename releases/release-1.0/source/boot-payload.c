@@ -86,6 +86,8 @@ static void write_kexec_e820_log(void *mem){
  dec_append(buf,sizeof(buf),&pos,(int)r->reserved_diag[0]);
  str_append(buf,sizeof(buf),&pos," e820_initrd_ram=");
  dec_append(buf,sizeof(buf),&pos,(int)r->reserved_diag[1]);
+ if(r->initrd_pa>0ULL&&r->initrd_pa<0x04000000ULL)
+  str_append(buf,sizeof(buf),&pos,"\ninitrd_staging=low\n");
  str_append(buf,sizeof(buf),&pos,"\nNo bootstrap.log => Linux died before /init (need kernel fix, not Orbis).\n");
  int fd=open(ATV_KEXEC_PREP_LOG,O_WRONLY|O_CREAT|O_TRUNC,0644);
  if(fd<0)return;

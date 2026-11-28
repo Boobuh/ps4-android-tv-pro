@@ -11,4 +11,11 @@ Long-running Android TV / Baikal Pro decisions are under **`docs/cursor-chats/`*
 - **`raw/*.jsonl`** — full agent transcript.
 - **`README.md`** — refresh / Cursor project paths for this repo.
 
-When the user refers to white LED, black screen, or earlier PKG/kernel work, grep or read those files before guessing.
+When the user refers to white LED, black screen, or earlier PKG/kernel work:
+
+1. Read **`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`** (build table + ruled-out list).
+2. Grep **`docs/cursor-chats/PS4-ANDROID-TV-CURSOR-THREAD.md`** if the experiment log is stale.
+
+**Share screenshots (Android TV title ATVX13001):** plain JPEG on FTP at  
+`user/av_contents/photo/NPXS20001/ATVX13001/<shard>/YYYYMMDD_HHMMSS_*.jpg`  
+(Gallery display name `Android TV for PS4_YYYYMMDDhhmmss` ≠ filename). Pull: `bash scripts/android-tv-console-pull-screenshots.sh`.

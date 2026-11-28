@@ -1,5 +1,7 @@
 # ps4-android-tv-pro (Boobuh)
 
+**Status:** private development repo — will go public after Baikal Pro reaches a stable Linux boot. **License:** [MIT](LICENSE) (forks and pull requests welcome). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Baikal **PS4 Pro** Android TV fork: upstream [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4) plus crashniels **6.15** kernel (v60 display / `ps4_bridge`), HDD logging, EDID, and PKG build tooling.
 
 **Linux on PS4** lives in a separate repo: [Boobuh/ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro).

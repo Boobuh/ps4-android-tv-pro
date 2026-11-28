@@ -6,6 +6,8 @@
 export PS4_HOST=10.0.1.23
 bash scripts/android-tv-console-check-all-logs.sh
 # same pull + tabular manifest: scripts/android-tv-console-pull-deep.sh
+# Share screenshots (plain JPEG): user/av_contents/photo/NPXS20001/ATVX13001/<shard>/YYYYMMDD_HHMMSS_*.jpg
+bash scripts/android-tv-console-pull-screenshots.sh
 # or: swift tools/ps4-android-tv-console.swift pull --full
 ```
 

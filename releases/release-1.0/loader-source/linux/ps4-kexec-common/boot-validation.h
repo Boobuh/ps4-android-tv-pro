@@ -11,6 +11,27 @@
  * stay clear of [ATV_KERNEL_DEST, dest_end) so the gather never overwrites
  * a piece it has yet to read. */
 #define ATV_STAGE_FLOOR 0x01000000ULL
+/* Staging initramfs in low RAM (below kernel @ 0x60MB) — untried on Baikal Pro b164+. */
+#define ATV_LOW_INITRD_DEST 0x01800000ULL
+static int atv_boot_layout_low_initrd(const struct setup_header *h, u64 initrd_bytes,
+                                      u64 *initrd_dst, u64 *dest_end, u64 *high)
+{
+    u64 k_end;
+
+    *initrd_dst = ATV_LOW_INITRD_DEST;
+    k_end = (ATV_KERNEL_DEST + h->init_size + 0x1fffffULL) & ~0x1fffffULL;
+    *dest_end = k_end;
+    *high = (u64)h->initrd_addr_max + 1;
+    if (*high > 0x7efe8000ULL)
+        *high = 0x7efe8000ULL;
+    if (!h->init_size || !initrd_bytes)
+        return 0;
+    if (*initrd_dst + initrd_bytes > ATV_KERNEL_DEST)
+        return 0;
+    if (*dest_end + 0x400000ULL > *high)
+        return 0;
+    return 1;
+}
 static int atv_boot_layout(const struct setup_header *h, u64 initrd_bytes,
                            u64 *initrd_dst, u64 *dest_end, u64 *high)
 {

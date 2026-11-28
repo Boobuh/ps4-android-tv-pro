@@ -1,5 +1,7 @@
 # Baikal Pro (CUH-7216B) — kernel blocker (not profiles)
 
+**Experiment history (builds b151–b162, FTP outcomes):** [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md).
+
 ## Proven on FTP (b151+)
 
 | Layer | Status |

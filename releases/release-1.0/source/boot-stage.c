@@ -63,12 +63,31 @@ static void previous_start_note(void *unused){
  else marker("Previous start: Linux ran; its logs are in this folder.\n");
 }
 static int g_boot_verify_failed;
+static int g_package_stamp_stale;
+static int package_stamp_matches_embedded(void){
+	char got[80] = {0};
+	int fd = open(ROOT "/package-build-id", O_RDONLY | O_NOFOLLOW);
+
+	if (fd < 0)
+		return 0;
+	ssize_t n = read(fd, got, sizeof(got) - 1);
+	close(fd);
+	if (n <= 0)
+		return 0;
+	got[n] = 0;
+	while (n > 0 && (got[n - 1] == '\n' || got[n - 1] == '\r'))
+		got[--n] = 0;
+	return strcmp(got, ATV_BUILD_ID) == 0;
+}
 static void boot_install_verify_note(void *unused){
 	(void)unused;
 	g_boot_verify_failed = atv_boot_assets_verify(ROOT "/boot", marker);
 	atv_package_build_stamp_note(marker);
 	if (g_boot_verify_failed)
 		marker("Boot verify: HDD boot/ does not match this PKG — install latest PKG, open app once.\n");
+	g_package_stamp_stale = package_stamp_matches_embedded() ? 0 : 1;
+	if (g_package_stamp_stale)
+		marker("Package stamp STALE: install Android-TV-baikal-kernel.pkg in GoldHEN Package Installer, then open this app once.\n");
 }
 static void boot_profile_note(void *unused){
  (void)unused;
@@ -285,6 +304,8 @@ int atv_launch_with_progress(void){
  (void)ps4_as_root(fill_screen_extras,NULL);
  if (g_boot_verify_failed)
 	 return fail("Boot files on HDD do not match this package build", EIO);
+ if (g_package_stamp_stale)
+	 return fail("Install latest PKG from Package Installer (FTP upload is not enough)", EEXIST);
  installer_ui_boot_status("LINUX PREP","GoldHEN is loading kernel + initramfs from HDD");
  installer_ui_boot_extras(screen_extras);
  size_t sent=0;int rc=atv_send_payload(atv_bundled_payload,sizeof(atv_bundled_payload),&sent),saved=errno;
@@ -321,7 +342,7 @@ int atv_launch_with_progress(void){
      installer_ui_boot_extras(combo);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
-    installer_ui_boot_status("BLACK SCREEN NEXT","This is NOT Lineage. Kernel owns HDMI now.");
+    installer_ui_boot_status("LINUX BOOT","b163: kexec arena map — UART/HDD logs if black persists");
     installer_ui_boot_extras(screen_extras);
     installer_ui_boot_refresh();
     release_display_best_effort();

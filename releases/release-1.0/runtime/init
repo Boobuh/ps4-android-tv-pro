@@ -14,7 +14,9 @@ mount -t devpts devpts /dev/pts
 mount -t tmpfs tmpfs /run
 mount -t tmpfs tmpfs /tmp
 exec </dev/console >/dev/console 2>&1
+echo "PS4 Android TV init started $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s"
 echo "PS4 Android TV init started $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s" >/dev/kmsg
+echo "Linux reached /init — if you see this on HDMI, early boot succeeded."
 hostname androidtv-ps4
 echo 'PS4 Android TV: standalone installer'
 echo 'Android storage will be prepared on the internal drive.'

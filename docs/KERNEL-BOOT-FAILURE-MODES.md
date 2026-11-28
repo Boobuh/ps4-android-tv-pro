@@ -72,9 +72,11 @@ flowchart LR
 3. **`bootstrap.log`** — if present, kernel + initrd path works; remaining work is GPU/Android.
 4. **`pstore-last-boot.txt`** — if present, read printk from the **failed** prior boot.
 
-## Engineering priority after b157
+## Engineering priority after b160
 
-1. Confirm **`ATV early boot: reserve_initrd`** in pstore (proves we passed memblock initrd path).
-2. If still no early printk: **6.15 Pro `setup_arch` / `bpcie_probe`** vs neocine 5.4 diff — not more Orbis tuning.
+1. Confirm **`ATV early boot: ps4 skip mtrr_trim_uncached_memory`** / **`setup_arch done`** in `pstore-last-boot.txt` or `kernel-tail.log`.
+2. Confirm **`unpack_kexec_initrd`** — initramfs unpack started; if missing, death is still in `setup_arch` / `init_mem_mapping`.
+3. **b161+** skips `mtrr_trim_uncached_memory` on `X86_SUBARCH_PS4` (kexec already programs VRAM UC MTRRs).
+4. **b163+** **`ps4 kexec memblock reserve`** + **`init_mem_mapping arena`** so pfn mapping includes initrd PA (~0x86MB) even when `max_low_pfn` is tight; **`reset_devices`** on cmdline.
 
 See also: [BAIKAL-PRO-KERNEL-BLOCKER.md](BAIKAL-PRO-KERNEL-BLOCKER.md), [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md).

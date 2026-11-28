@@ -1,48 +1,25 @@
 # Contributing
 
-Thanks for wanting to help. This started as one person tinkering with one PS4, and it gets better with every console, report and fix people bring. You don't need permission to jump in.
+This repository is **private** while Baikal Pro boot work is in progress. When it goes public, the same workflow applies for everyone.
 
-## Ways to help
+## How to contribute (collaborators)
 
-- **Test it on your console** and send a [console report](https://github.com/odiecay/android-tv-ps4/issues/new?template=console-report.yml), even if it fails. Slim, Pro and Baikal reports are the most valuable right now. The form explains how to get the logs.
-- **Talk it through** in the [Discord server](https://discord.gg/UxC8kx6Eh5) for quick chat and test builds, or [Discussions](https://github.com/odiecay/android-tv-ps4/discussions) for ideas and longer write-ups.
-- **Fix docs or add your console** to [Hardware support](docs/HARDWARE.md#tested-consoles).
-- **Work on the code.** The [roadmap](docs/ROADMAP.md) lists known work with what's already figured out, and the sections below get you started.
+1. **Fork** `Boobuh/ps4-android-tv-pro` (requires GitHub access to the repo — ask for a collaborator invite while private).
+2. Create a **branch** from `main` with a focused change (kernel inject, loader, docs, console scripts).
+3. Open a **pull request** against `main` with:
+   - Build ID / kernel CRC if you changed `releases/release-1.0/source/build-id.h`
+   - Console FTP evidence when the change targets boot (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md` row)
+4. Use **conventional commits** (`feat:`, `fix:`, `docs:`, `chore:`).
 
-## Editing a page without Git
+## Do not commit
 
-Open the file on GitHub, click the **pencil icon** (Edit this file), make your change and choose **Propose changes**. GitHub copies the repository to your account and opens a pull request for you. No Git or command line needed.
+- `.env`, credentials, or console IPs you do not want shared (use `PS4_HOST` locally).
+- Built `*.pkg` or large binaries (`build/` is gitignored).
 
-## Where things live
+## Experiment log
 
-All the source is in [`releases/release-1.0/`](releases/release-1.0/) (the folder name predates 1.1). Read [How it works](docs/DEVELOPMENT.md) first, then [Build it](docs/BUILD.md).
+Kernel or PKG boot experiments must update `docs/BAIKAL-BOOT-EXPERIMENT-LOG.md` so we do not re-test ruled-out paths.
 
-| If you want to work on... | Start with |
-| --- | --- |
-| Installing and launching | `source/install-prebuilt.c`, `source/boot-stage.c`, `source/installer-ui.c` |
-| Getting Linux to start | `source/boot-payload.c`, `loader-source/` |
-| A new firmware or console model | `build-kexec.py`, `kernel/`, `runtime/usr/sbin/androidtv-ps4-start` |
-| Graphics and video | `patches/`, `runtime-source/` |
-| Wi-Fi, Bluetooth and Ethernet | `connectivity/`, `kernel/baikal/`, the start script |
-| Controller and remote | `runtime/opt/androidtv-ps4/controller-home.sh` |
-| Android defaults (name, screensaver) | `name-overlay/`, `screensaver-overlay/`, `runtime/opt/androidtv-ps4/device-name.sh` |
-| Bundled apps | `bundled-apps.json`, `prepare-apps.py` |
+## Upstream
 
-## How we work
-
-1. Reproduce the problem and note your console model, firmware and the PKG hash.
-2. Make the smallest change that fixes it.
-3. Build a PKG and test it on a real console: a fresh install, and a launch over an existing install if your change touches either.
-4. Open a pull request saying what you changed and what you saw, with the logs.
-
-A fix only counts once it works from a freshly built PKG on a fresh install. Changing a running console by hand is a good way to find a fix, not to prove it.
-
-## A few ground rules
-
-- **Never risk people's data.** If something fails, existing Android data is kept, and nothing is formatted or overwritten that a user would miss.
-- **Booting needs no PC or network.** GoldHEN on the console itself is the only requirement.
-- **Be honest about what's tested.** Say which console and firmware a result comes from, and don't claim more than that.
-- **No personal data in the build.** Accounts and app data come from each user's own setup.
-- **Credit your sources.** Keep upstream licence notices and say where copied code, patches and binaries come from. There's no single project licence yet, so don't relabel upstream code.
-
-Leave account names, Wi-Fi names, tokens and IP addresses out of anything you share, and never attach a userdata image.
+Application and release layout derive from [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4). Keep upstream licenses in vendored trees.

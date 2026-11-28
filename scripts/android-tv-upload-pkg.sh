@@ -10,4 +10,4 @@ DEST="${ATV_PKG_FTP_NAME:-Android-TV-baikal-kernel.pkg}"
 [[ -f "$PKG" ]] || { echo "Missing $PKG — run scripts/android-tv-docker-release.sh"; exit 1; }
 echo "Uploading $(basename "$PKG") ($(wc -c < "$PKG") bytes) -> ftp://$HOST:$PORT/data/pkg/$DEST"
 curl -f --progress-bar -T "$PKG" "ftp://${HOST}:${PORT}/data/pkg/${DEST}"
-echo "Done. Install via GoldHEN Package Installer or remote_pkg_install, then test once."
+echo "Done. Required: GoldHEN Package Installer → install this PKG → open Android TV once (FTP alone does not refresh boot/)."

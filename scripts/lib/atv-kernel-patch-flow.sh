@@ -92,7 +92,7 @@ atv_kernel_early_boot_diag_present() {
 }
 
 atv_kernel_inject_early_boot_diag() {
-	$PATCH_SKIP && atv_kernel_early_boot_diag_present && return 0
+	atv_kernel_early_boot_diag_present && return 0
 	local setup="$DEPS/arch/x86/kernel/setup.c"
 	local ps4="$DEPS/arch/x86/platform/ps4/ps4.c" bpcie="$DEPS/drivers/ps4/ps4-bpcie.c" main="$DEPS/init/main.c"
 	python3 - "$setup" "$main" "$ps4" "$bpcie" <<'PY'
@@ -258,7 +258,7 @@ atv_kernel_head64_boot_marker_present() {
 }
 
 atv_kernel_inject_head64_boot_marker() {
-	$PATCH_SKIP && atv_kernel_head64_boot_marker_present && return 0
+	atv_kernel_head64_boot_marker_present && return 0
 	local head="$DEPS/arch/x86/kernel/head64.c"
 	[[ -f "$head" ]] || return 0
 	python3 - "$head" <<'PY'
@@ -285,7 +285,7 @@ PY
 
 # 0002p targets removed arch/x86/mm/initrd.c on crashniels 6.15 — logic lives in setup.c.
 atv_kernel_inject_ps4_initrd_fixup() {
-	$PATCH_SKIP && atv_kernel_ps4_initrd_fixup_present && return 0
+	atv_kernel_ps4_initrd_fixup_present && return 0
 	local mm="$DEPS/arch/x86/mm/initrd.c"
 	local setup="$DEPS/arch/x86/kernel/setup.c"
 	if [[ -f "$mm" ]]; then
@@ -431,6 +431,633 @@ PY
 	}
 }
 
+atv_kernel_ps4_mtrr_skip_present() {
+	grep -q 'ps4 skip mtrr_trim_uncached_memory' "$DEPS/arch/x86/kernel/setup.c" 2>/dev/null
+}
+
+atv_kernel_inject_ps4_mtrr_skip() {
+	atv_kernel_ps4_mtrr_skip_present && return 0
+	local setup="$DEPS/arch/x86/kernel/setup.c"
+	[[ -f "$setup" ]] || return 0
+	python3 - "$setup" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ps4 skip mtrr_trim_uncached_memory" in text:
+	raise SystemExit(0)
+if "#include <asm/setup.h>" not in text:
+	text = text.replace(
+		"#include <linux/memblock.h>\n",
+		"#include <linux/memblock.h>\n#include <asm/setup.h>\n",
+		1,
+	)
+old = (
+	"\t/* update e820 for memory not covered by WB MTRRs */\n"
+	"\tcache_bp_init();\n"
+	"\tif (mtrr_trim_uncached_memory(max_pfn))\n"
+	"\t\tmax_pfn = e820__end_of_ram_pfn();\n"
+)
+new = (
+	"\t/* update e820 for memory not covered by WB MTRRs */\n"
+	"\tcache_bp_init();\n"
+	"\t/* Kexec already programmed MTRRs (VRAM UC); trimming breaks Baikal Pro maps. */\n"
+	"\tif (boot_params.hdr.hardware_subarch == X86_SUBARCH_PS4) {\n"
+	'\t\tpr_alert("ATV early boot: ps4 skip mtrr_trim_uncached_memory\\n");\n'
+	"\t} else if (mtrr_trim_uncached_memory(max_pfn)) {\n"
+	"\t\tmax_pfn = e820__end_of_ram_pfn();\n"
+	"\t}\n"
+)
+if old not in text:
+	raise SystemExit("mtrr_trim anchor not found in setup.c")
+path.write_text(text.replace(old, new, 1))
+print("injected PS4 mtrr_trim skip into", path)
+PY
+}
+
+atv_kernel_initramfs_diag_present() {
+	grep -q 'ATV early boot: unpack_kexec_initrd' "$DEPS/init/initramfs.c" 2>/dev/null
+}
+
+atv_kernel_inject_initramfs_diag() {
+	atv_kernel_initramfs_diag_present && return 0
+	local initramfs="$DEPS/init/initramfs.c"
+	[[ -f "$initramfs" ]] || return 0
+	python3 - "$initramfs" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ATV early boot: unpack_kexec_initrd" in text:
+	raise SystemExit(0)
+old = "\terr = unpack_to_rootfs((char *)initrd_start, initrd_end - initrd_start);\n"
+ins = (
+	'\tif (initrd_start && initrd_end > initrd_start) {\n'
+	'\t\tpr_alert("ATV early boot: unpack_kexec_initrd %#012lx bytes %lu\\n",\n'
+	'\t\t\t  (unsigned long)initrd_start,\n'
+	'\t\t\t  (unsigned long)(initrd_end - initrd_start));\n'
+	'\t}\n'
+	"\terr = unpack_to_rootfs((char *)initrd_start, initrd_end - initrd_start);\n"
+)
+if old not in text:
+	raise SystemExit("initrd unpack anchor not found in initramfs.c")
+path.write_text(text.replace(old, ins, 1))
+print("injected initramfs unpack diag into", path)
+PY
+}
+
+atv_kernel_setup_arch_done_present() {
+	grep -q 'ATV early boot: setup_arch done' "$DEPS/init/main.c" 2>/dev/null
+}
+
+atv_kernel_inject_setup_arch_done() {
+	atv_kernel_setup_arch_done_present && return 0
+	local main="$DEPS/init/main.c"
+	[[ -f "$main" ]] || return 0
+	python3 - "$main" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ATV early boot: setup_arch done" in text:
+	raise SystemExit(0)
+old = "\tsetup_arch(&command_line);\n"
+new = (
+	"\tsetup_arch(&command_line);\n"
+	'\tpr_alert("ATV early boot: setup_arch done\\n");\n'
+)
+if old not in text:
+	raise SystemExit("setup_arch call not found in main.c")
+path.write_text(text.replace(old, new, 1))
+print("injected setup_arch done marker into", path)
+PY
+}
+
+atv_kernel_b162_early_path_present() {
+	grep -q 'ATV early boot: x86_64_start_kernel enter' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null \
+		&& grep -q 'ATV early boot: init_mem_mapping enter' "$DEPS/arch/x86/mm/init.c" 2>/dev/null
+}
+
+atv_kernel_inject_head64_start_kernel_markers() {
+	grep -q 'ATV early boot: x86_64_start_kernel enter' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ATV early boot: x86_64_start_kernel enter" in text:
+	raise SystemExit(0)
+entry = "asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode_data)\n{"
+if entry not in text:
+	raise SystemExit("x86_64_start_kernel entry not found")
+text = text.replace(
+	entry,
+	entry + '\n\tprintk(KERN_ALERT "ATV early boot: x86_64_start_kernel enter\\n");\n',
+	1,
+)
+old = "\tstart_kernel();\n}\n\n/*\n * Data structures and code used for IDT setup"
+new = (
+	'\tprintk(KERN_ALERT "ATV early boot: before start_kernel subarch=%u\\n",\n'
+	"\t       boot_params.hdr.hardware_subarch);\n"
+	"\tstart_kernel();\n}\n\n/*\n * Data structures and code used for IDT setup"
+)
+if old not in text:
+	raise SystemExit("start_kernel() anchor in head64 not found")
+path.write_text(text.replace(old, new, 1))
+print("injected head64 x86_64_start_kernel markers")
+PY
+}
+
+atv_kernel_inject_compressed_boot_markers() {
+	grep -q 'ATV extract_kernel enter' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ATV extract_kernel enter" in text:
+	raise SystemExit(0)
+old = 'asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)\n{'
+if old not in text:
+	raise SystemExit("extract_kernel not found")
+text = text.replace(
+	old,
+	old + '\n\tdebug_putstr("ATV extract_kernel enter\\n");\n',
+	1,
+)
+old2 = "\tentry_offset = decompress_kernel(output, virt_addr, error);\n"
+ins = (
+	'\tdebug_putstr("ATV extract_kernel before decompress\\n");\n'
+	"\tentry_offset = decompress_kernel(output, virt_addr, error);\n"
+	'\tdebug_putstr(entry_offset ? "ATV extract_kernel decompress ok\\n" : "ATV extract_kernel decompress fail\\n");\n'
+)
+if old2 not in text:
+	raise SystemExit("decompress_kernel call not found")
+text = text.replace(old2, ins, 1)
+path.write_text(text)
+print("injected compressed extract_kernel markers")
+PY
+}
+
+atv_kernel_inject_ps4_safe_mem_mapping() {
+	grep -qE 'ps4 init_mem_mapping (safe|arena)' "$DEPS/arch/x86/mm/init.c" 2>/dev/null && return 0
+	local init_mm="$DEPS/arch/x86/mm/init.c"
+	[[ -f "$init_mm" ]] || return 0
+	python3 - "$init_mm" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ps4 init_mem_mapping safe" in text:
+	raise SystemExit(0)
+if "#include <asm/setup.h>" not in text:
+	if "#include <linux/pfn.h>\n" in text:
+		text = text.replace("#include <linux/pfn.h>\n", "#include <linux/pfn.h>\n#include <asm/setup.h>\n", 1)
+	else:
+		text = text.replace("#include <linux/init.h>\n", "#include <linux/init.h>\n#include <asm/setup.h>\n", 1)
+old = "void __init init_mem_mapping(void)\n{\n\tunsigned long end;\n"
+new = (
+	"void __init init_mem_mapping(void)\n{\n"
+	"\tunsigned long end;\n"
+	'\tpr_alert("ATV early boot: init_mem_mapping enter\\n");\n'
+)
+if old not in text:
+	raise SystemExit("init_mem_mapping header not found")
+text = text.replace(old, new, 1)
+cap = (
+	"#ifdef CONFIG_X86_64\n"
+	"\tend = max_pfn << PAGE_SHIFT;\n"
+	"#else\n"
+)
+cap_new = (
+	"#ifdef CONFIG_X86_64\n"
+	"\tend = max_pfn << PAGE_SHIFT;\n"
+	"\tif (boot_params.hdr.hardware_subarch == X86_SUBARCH_PS4) {\n"
+	"\t\tunsigned long low_end = (unsigned long)max_low_pfn << PAGE_SHIFT;\n"
+	'\t\tpr_alert("ATV early boot: ps4 init_mem_mapping safe cap %#lx -> %#lx\\n",\n'
+	"\t\t\t  end, low_end);\n"
+	"\t\tend = low_end;\n"
+	"\t}\n"
+	"#else\n"
+)
+if cap not in text:
+	raise SystemExit("init_mem_mapping end= max_pfn anchor not found")
+text = text.replace(cap, cap_new, 1)
+old_memtest = "\tearly_memtest(0, max_pfn_mapped << PAGE_SHIFT);\n}\n"
+new_memtest = (
+	"\tif (boot_params.hdr.hardware_subarch != X86_SUBARCH_PS4)\n"
+	"\t\tearly_memtest(0, max_pfn_mapped << PAGE_SHIFT);\n"
+	"\telse\n"
+	'\t\tpr_alert("ATV early boot: ps4 skip early_memtest\\n");\n'
+	"}\n"
+)
+if old_memtest not in text:
+	raise SystemExit("early_memtest anchor not found")
+text = text.replace(old_memtest, new_memtest, 1)
+path.write_text(text)
+print("injected PS4 safe init_mem_mapping into", path)
+PY
+}
+
+atv_kernel_inject_b162_early_boot_path() {
+	atv_kernel_inject_head64_start_kernel_markers
+	atv_kernel_inject_compressed_boot_markers
+	atv_kernel_inject_ps4_safe_mem_mapping
+}
+
+atv_kernel_ps4_kexec_memblock_reserve_present() {
+	grep -q 'ps4 kexec memblock reserve' "$DEPS/arch/x86/kernel/setup.c" 2>/dev/null
+}
+
+atv_kernel_inject_ps4_kexec_memblock_reserve() {
+	atv_kernel_ps4_kexec_memblock_reserve_present && return 0
+	local setup="$DEPS/arch/x86/kernel/setup.c"
+	[[ -f "$setup" ]] || return 0
+	python3 - "$setup" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ps4 kexec memblock reserve" in text:
+	raise SystemExit(0)
+if "#include <linux/memblock.h>" not in text:
+	text = text.replace(
+		"#include <linux/init.h>\n",
+		"#include <linux/init.h>\n#include <linux/memblock.h>\n",
+		1,
+	)
+if "#include <asm/setup.h>" not in text:
+	text = text.replace(
+		"#include <linux/memblock.h>\n",
+		"#include <linux/memblock.h>\n#include <asm/setup.h>\n",
+		1,
+	)
+fn = """
+static void __init ps4_kexec_memblock_reserve(void)
+{
+\tu64 img, img_sz, rd, rd_sz;
+
+\tif (boot_params.hdr.hardware_subarch != X86_SUBARCH_PS4)
+\t\treturn;
+\tif (boot_params.hdr.type_of_loader != 0xd0)
+\t\treturn;
+\timg = 0x06000000ULL;
+\timg_sz = boot_params.hdr.init_size;
+\tif (!img_sz)
+\t\timg_sz = 0x02000000ULL;
+\tmemblock_reserve(img, img_sz);
+\trd = boot_params.ext_ramdisk_image;
+\trd_sz = boot_params.ext_ramdisk_size;
+\tif (!rd)
+\t\trd = boot_params.hdr.ramdisk_image;
+\tif (!rd_sz)
+\t\trd_sz = boot_params.hdr.ramdisk_size;
+\tif (rd && rd_sz)
+\t\tmemblock_reserve(rd, rd_sz);
+\tpr_alert("ATV early boot: ps4 kexec memblock reserve kernel %#llx+%#llx initrd %#llx+%#llx\\n",
+\t\t  img, img_sz, rd, rd_sz);
+}
+
+"""
+needle = "void __init setup_arch(char **cmdline_p)\n{\n"
+if needle not in text:
+	raise SystemExit("setup_arch not found for memblock reserve")
+text = text.replace(needle, fn + needle, 1)
+hooks = [
+	"\tmax_pfn = e820__end_of_ram_pfn();\n",
+	"\tmax_pfn = e820__end_of_ram_pfn()\n",
+	"\tmemory_setup();\n",
+]
+for h in hooks:
+	if h in text and "ps4_kexec_memblock_reserve();" not in text:
+		text = text.replace(h, h + "\tps4_kexec_memblock_reserve();\n", 1)
+		break
+else:
+	if 'ATV early boot: setup_arch enter' in text:
+		text = text.replace(
+			'pr_alert("ATV early boot: setup_arch enter\\n");\n',
+			'pr_alert("ATV early boot: setup_arch enter\\n");\n\tps4_kexec_memblock_reserve();\n',
+			1,
+		)
+	else:
+		raise SystemExit("no hook for ps4_kexec_memblock_reserve")
+path.write_text(text)
+print("injected PS4 kexec memblock reserve into", path)
+PY
+}
+
+atv_kernel_ps4_init_mem_arena_present() {
+	grep -q 'ps4 init_mem_mapping arena' "$DEPS/arch/x86/mm/init.c" 2>/dev/null \
+		|| grep -q 'init_mem_mapping arena end=' "$DEPS/arch/x86/mm/init.c" 2>/dev/null
+}
+
+atv_kernel_inject_ps4_init_mem_arena_end() {
+	atv_kernel_ps4_init_mem_arena_present && return 0
+	local init_mm="$DEPS/arch/x86/mm/init.c"
+	[[ -f "$init_mm" ]] || return 0
+	python3 - "$init_mm" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ps4 init_mem_mapping arena" in text:
+	raise SystemExit(0)
+old_simple = (
+	"\t\tunsigned long low_end = (unsigned long)max_low_pfn << PAGE_SHIFT;\n"
+	'\t\tpr_alert("ATV early boot: ps4 init_mem_mapping safe cap %#lx -> %#lx\\n",\n'
+	"\t\t\t  end, low_end);\n"
+	"\t\tend = low_end;\n"
+)
+new_arena = (
+	"\t\tunsigned long low_end = (unsigned long)max_low_pfn << PAGE_SHIFT;\n"
+	"\t\tunsigned long rd = (unsigned long)boot_params.ext_ramdisk_image;\n"
+	"\t\tunsigned long rd_len = (unsigned long)boot_params.ext_ramdisk_size;\n"
+	"\t\tunsigned long arena_end = 0x09000000UL;\n"
+	"\t\tif (!rd)\n"
+	"\t\t\trd = boot_params.hdr.ramdisk_image;\n"
+	"\t\tif (!rd_len)\n"
+	"\t\t\trd_len = boot_params.hdr.ramdisk_size;\n"
+	"\t\tif (rd && rd_len)\n"
+	"\t\t\tarena_end = (rd + rd_len + 0x1fffffUL) & ~0x1fffffUL;\n"
+	"\t\tif (arena_end < low_end)\n"
+	"\t\t\tarena_end = low_end;\n"
+	"\t\tend = arena_end;\n"
+	'\t\tpr_alert("ATV early boot: ps4 init_mem_mapping arena end=%#lx (rd %#lx+%#lx cap was %#lx)\\n",\n'
+	"\t\t\t  end, rd, rd_len, low_end);\n"
+)
+if old_simple in text:
+	path.write_text(text.replace(old_simple, new_arena, 1))
+	print("upgraded PS4 init_mem_mapping to kexec arena end")
+	raise SystemExit(0)
+if "ps4 init_mem_mapping safe" not in text:
+	raise SystemExit("init_mem_mapping PS4 cap missing — run b162 inject first")
+raise SystemExit("PS4 init_mem cap block not found for arena upgrade")
+PY
+}
+
+atv_kernel_inject_head64_early_printk() {
+	grep -q 'early_printk("ATV early boot: x86_64_start_kernel' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if 'early_printk("ATV early boot: x86_64_start_kernel' in text:
+	raise SystemExit(0)
+entry = "asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode_data)\n{"
+if entry not in text:
+	raise SystemExit("x86_64_start_kernel entry not found")
+text = text.replace(
+	entry,
+	entry + '\n\tearly_printk("ATV early boot: x86_64_start_kernel\\n");\n',
+	1,
+)
+path.write_text(text)
+print("injected head64 early_printk")
+PY
+}
+
+atv_kernel_inject_compressed_subarch_diag() {
+	grep -q 'ATV extract_kernel subarch' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ATV extract_kernel subarch" in text:
+	raise SystemExit(0)
+markers = [
+	'\tdebug_putstr("ATV extract_kernel enter\\n");\n',
+	"asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)\n{",
+]
+ins = '\tdebug_putstr("ATV extract_kernel subarch prep\\n");\n'
+for needle in markers:
+	if needle in text:
+		path.write_text(text.replace(needle, needle + ins, 1))
+		print("injected compressed subarch prep marker")
+		raise SystemExit(0)
+print("OPTIONAL: compressed subarch prep — no extract_kernel anchor")
+PY
+}
+
+atv_kernel_ps4_kexec_subarch_relax_present() {
+	grep -q 'ATV kexec subarch relax' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null \
+		|| grep -q 'ATV kexec subarch relax' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_ps4_kexec_subarch_relax() {
+	atv_kernel_ps4_kexec_subarch_relax_present && return 0
+	python3 - "$DEPS" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+mark = "/* ATV kexec subarch relax */\n"
+changed = 0
+
+for rel in (
+	"arch/x86/boot/compressed/misc.c",
+	"arch/x86/boot/compressed/misc.h",
+	"arch/x86/kernel/head64.c",
+):
+	path = root / rel
+	if not path.is_file():
+		continue
+	text = path.read_text()
+	if "ATV kexec subarch relax" in text:
+		continue
+	orig = text
+	needle1 = (
+		"\tif (boot_params->hdr.hardware_subarch != x86_hardware_subarch ||\n"
+		"\t    boot_params->hdr.hardware_subarch != X86_SUBARCH_PS4)"
+	)
+	rep1 = (
+		mark
+		+ "\tif (boot_params->hdr.type_of_loader != 0xd0 &&\n"
+		"\t    (boot_params->hdr.hardware_subarch != x86_hardware_subarch ||\n"
+		"\t     boot_params->hdr.hardware_subarch != X86_SUBARCH_PS4))"
+	)
+	if needle1 in text:
+		text = text.replace(needle1, rep1, 1)
+	needle2 = "if (boot_params->hdr.hardware_subarch != x86_hardware_subarch)"
+	if needle2 in text and "type_of_loader != 0xd0" not in text:
+		text = text.replace(
+			needle2,
+			"if (boot_params->hdr.type_of_loader != 0xd0 &&\n"
+			"\t    boot_params->hdr.hardware_subarch != x86_hardware_subarch)",
+			1,
+		)
+	if text != orig:
+		path.write_text(text)
+		print("injected kexec subarch relax into", path)
+		changed += 1
+misc = root / "arch/x86/boot/compressed/misc.c"
+if changed == 0 and misc.is_file() and "ATV kexec subarch relax" not in misc.read_text():
+	needle = "asmlinkage __visible void *extract_kernel(void *rmode, unsigned char *output)\n{"
+	if needle in misc.read_text():
+		text = misc.read_text().replace(
+			needle,
+			needle + "\n" + mark + "\t/* b165: no strict subarch gate in this tree */",
+			1,
+		)
+		misc.write_text(text)
+		print("marked extract_kernel for b165 (no strict subarch check present)")
+PY
+}
+
+atv_kernel_ps4_b165_init_mem_present() {
+	grep -q 'ps4 b165 init_mem end' "$DEPS/arch/x86/mm/init.c" 2>/dev/null
+}
+
+atv_kernel_inject_b165_init_mem_no_shrink() {
+	atv_kernel_ps4_b165_init_mem_present && return 0
+	local init_mm="$DEPS/arch/x86/mm/init.c"
+	[[ -f "$init_mm" ]] || return 0
+	python3 - "$init_mm" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+if "ps4 b165 init_mem end" in text:
+	raise SystemExit(0)
+old = (
+	"\t\tif (arena_end < low_end)\n"
+	"\t\t\tarena_end = low_end;\n"
+	"\t\tend = arena_end;\n"
+)
+new = (
+	"\t\tend = max(end, arena_end);\n"
+	"\t\tif (boot_params.hdr.type_of_loader == 0xd0)\n"
+	"\t\t\tend = max(end, 0x09000000UL);\n"
+	'\t\tpr_alert("ATV early boot: ps4 b165 init_mem end=%#lx (arena %#lx)\\n",\n'
+	"\t\t\t  end, arena_end);\n"
+)
+if old in text:
+	path.write_text(text.replace(old, new, 1))
+	print("upgraded PS4 init_mem_mapping to b165 no-shrink")
+	raise SystemExit(0)
+raise SystemExit("b165 init_mem arena tail not found — apply b163 arena first")
+PY
+}
+
+atv_kernel_inject_b165_kexec_decompress() {
+	atv_kernel_inject_ps4_kexec_subarch_relax
+	atv_kernel_inject_b165_init_mem_no_shrink
+}
+
+atv_kernel_ps4_b166_decompress_harden_present() {
+	grep -q 'ps4 kexec decompress harden' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b166_kexec_decompress_harden() {
+	atv_kernel_ps4_b166_decompress_harden_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" "$head" <<'PY'
+import sys
+from pathlib import Path
+
+misc, head = Path(sys.argv[1]), Path(sys.argv[2])
+mark = "/* ps4 kexec decompress harden */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+changed = 0
+tdx = "\tearly_tdx_detect();\n\n\tearly_sev_detect();"
+if tdx in text and "type_of_loader != 0xd0" not in text[text.find(tdx) - 80 : text.find(tdx) + len(tdx) + 80]:
+	text = text.replace(
+		tdx,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0) {\n"
+		"\t\tearly_tdx_detect();\n"
+		"\t\tearly_sev_detect();\n"
+		"\t}\n",
+		1,
+	)
+	changed += 1
+unacc = (
+	"\tif (init_unaccepted_memory()) {\n"
+	"\t\tdebug_putstr(\"Accepting memory... \");\n"
+	"\t\taccept_memory(__pa(output), needed_size);\n"
+	"\t}\n"
+)
+if unacc in text:
+	text = text.replace(
+		unacc,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0 &&\n"
+		"\t    init_unaccepted_memory()) {\n"
+		"\t\tdebug_putstr(\"Accepting memory... \");\n"
+		"\t\taccept_memory(__pa(output), needed_size);\n"
+		"\t}\n",
+		1,
+	)
+	changed += 1
+if changed:
+	misc.write_text(text)
+	print("injected ps4 kexec decompress harden into misc.c")
+else:
+	raise SystemExit("b166: misc.c decompress harden anchors not found")
+if head.is_file():
+	ht = head.read_text()
+	tdx_call = "\t/* Needed before cc_platform_has() can be used for TDX */\n\ttdx_early_init();\n"
+	if tdx_call in ht and "kexec skip tdx" not in ht:
+		ht = ht.replace(
+			tdx_call,
+			mark
+			+ "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+			"\t\ttdx_early_init();\n",
+			1,
+		)
+		head.write_text(ht)
+		print("injected ps4 kexec skip tdx_early_init into head64.c")
+PY
+}
+
+atv_kernel_inject_b163_kexec_arena() {
+	atv_kernel_inject_ps4_kexec_memblock_reserve
+	atv_kernel_inject_ps4_init_mem_arena_end
+	atv_kernel_inject_head64_early_printk
+	atv_kernel_inject_compressed_subarch_diag
+	atv_kernel_inject_b165_kexec_decompress
+	atv_kernel_inject_b166_kexec_decompress_harden
+}
+
+atv_kernel_inject_b162_early_boot_path() {
+	atv_kernel_inject_head64_start_kernel_markers
+	atv_kernel_inject_compressed_boot_markers
+	atv_kernel_inject_ps4_safe_mem_mapping
+}
+
+atv_kernel_inject_ps4_post_initrd_hooks() {
+	atv_kernel_inject_ps4_mtrr_skip
+	atv_kernel_inject_initramfs_diag
+	atv_kernel_inject_setup_arch_done
+	atv_kernel_inject_b162_early_boot_path
+	atv_kernel_inject_b163_kexec_arena
+}
+
 baikal_southbridge_msi_present() {
 	grep -q 'bpcie_config_msi' "$DEPS/drivers/ps4/ps4-bpcie.c" 2>/dev/null \
 		&& grep -q 'BPCIE_REG_MSI_CONTROL' "$DEPS/drivers/ps4/baikal.h" 2>/dev/null
@@ -451,7 +1078,15 @@ atv_kernel_assert_baikal_policy() {
 		|| missing+=("ps4_bridge v60 (0002e)")
 	atv_kernel_early_boot_diag_present || missing+=("early boot diag inject")
 	atv_kernel_ps4_initrd_fixup_present || missing+=("PS4 initrd direct-map (setup.c)")
+	atv_kernel_ps4_mtrr_skip_present || missing+=("PS4 mtrr_trim skip (setup.c)")
+	atv_kernel_initramfs_diag_present || missing+=("initramfs unpack diag")
 	atv_kernel_head64_boot_marker_present || missing+=("head64 start_reservations marker")
+	atv_kernel_b162_early_path_present || missing+=("b162 early boot path (head64 + init_mem_mapping)")
+	atv_kernel_ps4_kexec_memblock_reserve_present || missing+=("b163 ps4 kexec memblock reserve")
+	atv_kernel_ps4_init_mem_arena_present || missing+=("b163 ps4 init_mem_mapping arena end")
+	atv_kernel_ps4_b165_init_mem_present || missing+=("b165 ps4 init_mem no-shrink")
+	atv_kernel_ps4_kexec_subarch_relax_present || missing+=("b165 kexec subarch relax")
+	atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

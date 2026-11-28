@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REL="${ROOT}/releases/release-1.0"
-KERNEL_PATCH_APPLY_ID="crashniels-slices-v9"
+KERNEL_PATCH_APPLY_ID="crashniels-slices-v11"
 IN_DOCKER=false
 [[ -f /.dockerenv ]] || [[ "${KERNEL_SRC_IN_CONTAINER:-}" == 1 ]] && IN_DOCKER=true
 # shellcheck source=lib/atv-kernel-crashniels-tree.sh
@@ -138,6 +138,7 @@ apply_v60_slices() {
   atv_kernel_apply_patch "$REL/kernel/baikal/0002p-ps4-initrd-high-mem.patch" optional
   atv_kernel_ps4_initrd_fixup_present || atv_kernel_inject_ps4_initrd_fixup
   atv_kernel_head64_boot_marker_present || atv_kernel_inject_head64_boot_marker
+  atv_kernel_inject_ps4_post_initrd_hooks
   atv_kernel_apply_patch "$REL/kernel/baikal/0002q-baikal-probe-nomodeset-early-printk.patch" optional
 }
 
@@ -186,6 +187,7 @@ if $PATCH_SKIP; then
   atv_kernel_head64_boot_marker_present || atv_kernel_inject_head64_boot_marker
   atv_kernel_apply_patch "$REL/kernel/baikal/0002q-baikal-probe-nomodeset-early-printk.patch" optional
   atv_kernel_early_boot_diag_present || atv_kernel_inject_early_boot_diag
+  atv_kernel_inject_ps4_post_initrd_hooks
   baikal_v60_present || {
     echo "ERROR: stamp match but Baikal v60 markers missing — ATV_KERNEL_FAST=0 once"
     exit 1
@@ -233,6 +235,7 @@ if [[ -f "$DEPS/drivers/ps4/ps4-bpcie.c" ]]; then
   fi
 fi
 
+atv_kernel_inject_ps4_post_initrd_hooks
 atv_kernel_assert_baikal_policy
 
 # Baikal Ethernet module sources from android-tv-ps4

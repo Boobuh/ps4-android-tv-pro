@@ -250,10 +250,18 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     if (header.initrd_addr_max < 0x7effffffU)
         header.initrd_addr_max = 0x7effffffU;
     u64 initrd_dst, dest_end, allocation_high;
-    if (!atv_valid_header(&header, uap->image_size) ||
-        !atv_boot_layout(&header, uap->initramfs_size + FW_CPIO_SIZE,
-                         &initrd_dst, &dest_end, &allocation_high))
+    if (!atv_valid_header(&header, uap->image_size))
         return EINVAL;
+    if (atv_boot_layout_low_initrd(&header, uap->initramfs_size + FW_CPIO_SIZE,
+                                   &initrd_dst, &dest_end, &allocation_high))
+        kern.printf("ATV layout: low initrd at %#llx (kernel workspace ends %#llx)\n",
+                    (unsigned long long)initrd_dst,
+                    (unsigned long long)dest_end);
+    else if (!atv_boot_layout(&header, uap->initramfs_size + FW_CPIO_SIZE,
+                              &initrd_dst, &dest_end, &allocation_high)) {
+        kern.printf("ATV layout: neither low nor high initrd layout fits\n");
+        return EINVAL;
+    }
     stage_low[0] = (dest_end + 0x3fff) & ~0x3fffULL;
     stage_high[0] = allocation_high;
     stage_low[1] = ATV_STAGE_FLOOR;
@@ -429,7 +437,9 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     int layout_ok = atv_valid_range(DM_TO_ID(image), setup_bytes, workspace) &&
         atv_valid_range(DM_TO_ID(bp), sizeof(*bp), workspace) &&
         atv_valid_range(DM_TO_ID(cmd_line), cmd_line_maxlen, workspace) &&
-        initrd_dst + initramfs_size <= dest_end;
+        (initrd_dst >= ATV_KERNEL_DEST
+             ? initrd_dst + initramfs_size <= dest_end
+             : initrd_dst + initramfs_size <= ATV_KERNEL_DEST);
     for (unsigned i = 0; layout_ok && i < copy_count; i++)
         layout_ok = atv_valid_range(copies[i].src, copies[i].len, workspace);
     if (!layout_ok) {
