@@ -13,8 +13,8 @@
 #include <stddef.h>
 #include <sys/stat.h>
 #include <orbis/libkernel.h>
-#include <orbis/SystemService.h>
 #include "payload-send.h"
+#include "ps4-orbis-reboot.h"
 #include "bundled-payload.h"
 #include "installer-ui.h"
 #include "launch-progress.h"
@@ -391,8 +391,8 @@ int atv_launch_with_progress(void){
    autoreboot_done=1;
    marker("Auto-reboot: 3 min after payload delivery (frozen handoff recovery)\n");
    log_payload_post_release();
-   int rrc=sceSystemServiceRequestReboot();
-   snprintf(line,sizeof(line),"sceSystemServiceRequestReboot rc=%d\n",rrc);
+   int rrc=atv_orbis_request_reboot();
+   snprintf(line,sizeof(line),"atv_orbis_request_reboot rc=%d\n",rrc);
    marker(line);
   }
   /* Hard cap if reboot syscall did not restart the console. */
