@@ -1366,9 +1366,6 @@ def bare(chunk: str, call: str) -> bool:
 changed = 0
 for call in (
 	"\t__native_tlb_flush_global(this_cpu_read(cpu_tlbstate.cr4));\n",
-	"\tidt_setup_early_handler();\n",
-	"\tcopy_bootdata(__va(real_mode_data));\n",
-	"\tinit_top_pgt[511] = early_top_pgt[511];\n",
 ):
 	if bare(chunk, call):
 		chunk = chunk.replace(call, mark + kexec_if + "\t\t" + call.lstrip(), 1)
@@ -1379,6 +1376,89 @@ if changed:
 	print("injected ps4 kexec head64 entry skip into head64.c")
 else:
 	raise SystemExit("b182: head64 entry skip anchors not found")
+PY
+}
+
+atv_kernel_ps4_b183_kexec_head64_unchain_present() {
+	grep -q 'ps4 kexec head64 unchain required' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b183_kexec_head64_unchain_required() {
+	atv_kernel_ps4_b183_kexec_head64_unchain_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec head64 unchain required */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+entry_mark = "/* ps4 kexec head64 entry skip */\n"
+kexec_if = r"\tif \(\(\(struct boot_params \*\)real_mode_data\)->hdr\.type_of_loader != 0xd0\)\n"
+required = (
+	"copy_bootdata(__va(real_mode_data));",
+	"idt_setup_early_handler();",
+	"init_top_pgt[511] = early_top_pgt[511];",
+)
+changed = 0
+for call in required:
+	pat = entry_mark + kexec_if + r"\t\t" + re.escape(call) + r"\n"
+	new, n = re.subn(pat, f"\t{call}\n", text)
+	if n:
+		text = new
+		changed += n
+if changed:
+	text = text.replace(
+		"asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+		mark + "asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+		1,
+	)
+	head.write_text(text)
+	print("injected ps4 kexec head64 unchain required (b183)")
+	raise SystemExit(0)
+for call in required:
+	guarded = kexec_if + r"\t\t" + re.escape(call)
+	if guarded in text:
+		raise SystemExit(
+			"b183: still skipping required init — reset kernel tree (ATV_KERNEL_FAST=0) and re-apply"
+		)
+head.write_text(text.replace(
+	"asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+	mark + "asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+	1,
+) if mark not in text else text)
+print("b183: required head64 init already bare on kexec path")
+PY
+}
+
+atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present() {
+	grep -q 'ps4 kexec skip cr4_init_shadow' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b183_kexec_skip_cr4_shadow() {
+	atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec skip cr4_init_shadow */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+call = "\tcr4_init_shadow();\n"
+if call not in text:
+	raise SystemExit("b183: cr4_init_shadow anchor not found")
+kexec_if = "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+text = text.replace(call, mark + kexec_if + "\t\tcr4_init_shadow();\n", 1)
+head.write_text(text)
+print("injected ps4 kexec skip cr4_init_shadow into head64.c")
 PY
 }
 
@@ -1835,6 +1915,8 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b181_kexec_trampoline_teardown
 	atv_kernel_inject_b181_restore_decompress_console
 	atv_kernel_inject_b182_kexec_head64_entry_skip
+	atv_kernel_inject_b183_kexec_head64_unchain_required
+	atv_kernel_inject_b183_kexec_skip_cr4_shadow
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -1897,6 +1979,8 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b181_kexec_trampoline_teardown_present || missing+=("b181 kexec skip trampoline teardown")
 	atv_kernel_ps4_b181_restore_decompress_console_present || missing+=("b181 kexec restore decompress console")
 	atv_kernel_ps4_b182_kexec_head64_entry_skip_present || missing+=("b182 kexec head64 entry skip")
+	atv_kernel_ps4_b183_kexec_head64_unchain_present || missing+=("b183 kexec head64 unchain required")
+	atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present || missing+=("b183 kexec skip cr4_init_shadow")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"
