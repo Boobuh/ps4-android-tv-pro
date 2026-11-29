@@ -1511,6 +1511,92 @@ else:
 PY
 }
 
+atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present() {
+	grep -q 'ps4 kexec restore cr4 tlb' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b185_kexec_restore_cr4_tlb() {
+	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+stamp = "/* ps4 kexec restore cr4 tlb */\n"
+text = head.read_text()
+if stamp in text:
+	raise SystemExit(0)
+kexec_if = (
+	r"\s*if \(\(\(struct boot_params \*\)real_mode_data\)->hdr\.type_of_loader != 0xd0\)\s*\n"
+)
+changed = 0
+for block_mark, call in (
+	("/* ps4 kexec skip cr4_init_shadow */\n", "cr4_init_shadow();"),
+	(
+		"/* ps4 kexec head64 entry skip */\n",
+		"__native_tlb_flush_global(this_cpu_read(cpu_tlbstate.cr4));",
+	),
+):
+	pat = re.escape(block_mark) + kexec_if + r"\s+" + re.escape(call) + r"\s*\n"
+	new, n = re.subn(pat, stamp + f"\t{call}\n", text, count=1)
+	if n:
+		text = new
+		changed += n
+if not changed and "ps4 kexec skip cr4_init_shadow" not in text:
+	if stamp not in text:
+		text = text.replace(
+			"asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+			stamp + "asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+			1,
+		)
+	changed = 1
+elif not changed:
+	raise SystemExit("b185: guarded cr4/tlb present but unwrap failed")
+if stamp not in text:
+	text = text.replace(
+		"asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+		stamp + "asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+		1,
+	)
+head.write_text(text)
+print("injected ps4 kexec restore cr4+tlb (b185)")
+PY
+}
+
+atv_kernel_ps4_b185_kexec_skip_platform_quirks_present() {
+	grep -q 'ps4 kexec skip platform quirks' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b185_kexec_skip_platform_quirks() {
+	atv_kernel_ps4_b185_kexec_skip_platform_quirks_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec skip platform quirks */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+call = "\tx86_early_init_platform_quirks();\n"
+if call not in text:
+	raise SystemExit("b185: x86_early_init_platform_quirks anchor missing")
+wrap = (
+	mark
+	+ "\tif (boot_params.hdr.type_of_loader != 0xd0)\n"
+	+ "\t\tx86_early_init_platform_quirks();\n"
+)
+text = text.replace(call, wrap, 1)
+head.write_text(text)
+print("injected ps4 kexec skip platform quirks (b185)")
+PY
+}
+
 atv_kernel_ps4_b181_restore_decompress_console_present() {
 	grep -q 'ps4 kexec restore decompress console' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
 }
@@ -1963,10 +2049,10 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b180_kexec_head64_harden
 	atv_kernel_inject_b181_kexec_trampoline_teardown
 	atv_kernel_inject_b181_restore_decompress_console
-	atv_kernel_inject_b182_kexec_head64_entry_skip
 	atv_kernel_inject_b183_kexec_head64_unchain_required
-	atv_kernel_inject_b183_kexec_skip_cr4_shadow
 	atv_kernel_inject_b184_kexec_restore_clear_bss
+	atv_kernel_inject_b185_kexec_restore_cr4_tlb
+	atv_kernel_inject_b185_kexec_skip_platform_quirks
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -2028,10 +2114,13 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b180_kexec_head64_harden_present || missing+=("b180 kexec head64 harden")
 	atv_kernel_ps4_b181_kexec_trampoline_teardown_present || missing+=("b181 kexec skip trampoline teardown")
 	atv_kernel_ps4_b181_restore_decompress_console_present || missing+=("b181 kexec restore decompress console")
-	atv_kernel_ps4_b182_kexec_head64_entry_skip_present || missing+=("b182 kexec head64 entry skip")
 	atv_kernel_ps4_b183_kexec_head64_unchain_present || missing+=("b183 kexec head64 unchain required")
-	atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present || missing+=("b183 kexec skip cr4_init_shadow")
+	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present \
+		|| atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present \
+		|| missing+=("b183/b185 kexec cr4+tlb path")
 	atv_kernel_ps4_b184_kexec_restore_clear_bss_present || missing+=("b184 kexec restore clear_bss")
+	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present || missing+=("b185 kexec restore cr4+tlb")
+	atv_kernel_ps4_b185_kexec_skip_platform_quirks_present || missing+=("b185 kexec skip platform quirks")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"
