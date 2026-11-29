@@ -88,7 +88,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b168 kexec-high-initrd | `0x29e4094f` / initrd `0x115d69d8` | **Loader:** prefer **high** initrd after kernel workspace (neocine layout); low initrd fallback only | **No** | **2026-11-29:** verify 5/5, **high** `initrd_pa=0x8600000`, kexec **9 rc=0** — **no** Linux logs (`tmp/ps4-android-tv-check-20261129-012954`) |
 | b169 kexec-no-kaslr-reloc | `0x414a35d7` / initrd `0x1c1ea69d` | **Decompress:** skip **`choose_random_location`** when `type_of_loader=0xd0`; **cmdline `panic=0`**; high initrd (b168 loader) | **No** | **2026-11-29:** verify 5/5, high `0x8600000`, kexec **9 rc=0** — no Linux logs (`tmp/ps4-android-tv-check-20261129-014527`) |
 | b170 kexec-decompress-min | `0x7e74acb2` / initrd `0x7e327b22` | **Decompress:** no VGA, skip **sanitize_boot_params** / **get_rsdp** / **handle_relocations** on kexec (`atv_kernel_inject_b170_*`); **loader:** b168 high-initrd preference unchanged | **No** | **2026-11-29 FTP** `tmp/ps4-android-tv-check-20261129-022146`: verify 5/5, high initrd, kexec OK — no bootstrap |
-| b171 kexec-skip-decompress-console | `0x4a7cf0e9` / initrd *(same family)* | **Decompress:** skip **`console_init`** + **`init_default_io_ops`** on kexec; installer UI ETA/speed fix; kexec pin `60e9cac4…` | **?** | **2026-11-29:** kernel **9847808** B, PKG built+FTP uploaded — **await console** |
+| b171 kexec-skip-decompress-console | `0x4a7cf0e9` / initrd *(same family)* | **Decompress:** skip **`console_init`** + **`init_default_io_ops`** on kexec; installer UI ETA/speed fix; kexec pin `60e9cac4…` | **?** | **2026-11-29:** PKG built+FTP — **superseded by b172** (same kexec skip; kernel rebuilt) |
+| b172 kernel-0002m-warnings | `0x06d68a98` / initrd *(rebuild)* | **b171** behavior + **`0002m`** (southbridge prototypes/formats, drop **`0002h`** `-Wno`); `CONFIG_DRM_AMDGPU_CIK=y` | **?** | **2026-11-29:** validate Docker build **9847808** B, CRC32 **`0x06d68a98`** — **ship PKG / await console** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -140,7 +141,7 @@ Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`typ
 | C | b168 | *(kernel same as B)*; loader prefers **high** initrd | high `0x8600000` | **No** |
 | D | b169 | Skip `choose_random_location()` on kexec | high | **No** |
 | E | b170 | Skip VGA, `sanitize_boot_params`, `get_rsdp_addr`, `handle_relocations` | high | **No** |
-| F | b171 | Skip `console_init`, `init_default_io_ops` on kexec | high | **Pending** |
+| F | b171 / b172 | Skip `console_init`, `init_default_io_ops` on kexec; b172 = kernel `0x06d68a98` | high | **Pending console** |
 
 Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
 
@@ -171,8 +172,9 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 6 | b168 | Kexec: high initrd first (was low-first b164–b167) | **Console tested** — high staging OK, no Linux logs |
 | 7 | b169 | Decompress: skip `choose_random_location` on kexec (`panic=0`) | **Console tested** — no Linux logs |
 | 8 | b170 | Decompress: skip VGA/sanitize/rsdp/relocs on kexec | **Console No** — ruled out |
-| 9 | b171 | Skip decompress `console_init` on kexec (MMIO hang hypothesis) | **Building/shipped** |
-| 10 | *(if b171 fails)* | UART @ `0xC890E000` or compare `kexec-e820.log` vs working ps4-linux-baikal | **Planned** |
+| 9 | b171 | Skip decompress `console_init` on kexec (MMIO hang hypothesis) | **Shipped** — kernel `0x4a7cf0e9`; see b172 rebuild |
+| 9b | b172 | b171 + `0002m` warning hygiene (no `-Wno` mask) | **Ready** — kernel `0x06d68a98`, validate build OK |
+| 10 | *(if b171/b172 fail)* | UART @ `0xC890E000` or compare `kexec-e820.log` vs working ps4-linux-baikal | **Planned** |
 | 10 | *(if b170 fails)* | Minimal initramfs A/B (high staging + tiny cpio) | **Deferred** — separates decompress from huge Android cpio |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
@@ -194,7 +196,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 
 **Root-cause read (b170):** Orbis/kexec path **validated**; death remains in **decompressed stub** (`extract_kernel`) before initramfs — next narrow target is **VGA/console MMIO** in stub (`console_init` after garbage `screen_info`), not loader staging.
 
-**Next console check:** **b171** → **`1.1-b171-kexec-skip-decompress-console`**. Success: **`bootstrap.log`** / **`pstore-last-boot.txt`**.
+**Next console check:** **b172** → **`1.1-b172-kernel-0002m-warnings`** (b171 kexec skip + kernel **`0x06d68a98`**). Success: **`bootstrap.log`** / **`pstore-last-boot.txt`**.
 
 ---
 

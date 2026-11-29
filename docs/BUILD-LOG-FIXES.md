@@ -9,8 +9,8 @@
 | `fatal: detected dubious ownership` | `/Users/Shared` ownership | `export PATH="$REPO/tools/bin:$PATH"` then `git status` |
 | `apic.h:341 struct msi_msg` / `calibrate.c` parens | Kernel gaps on crashniels | Patch `0002f` (apic + calibrate only; **no** `linux/msi.h` in `asm/irqdomain.h`) |
 | `arch_msi_msg_*` conflicting types in `early-quirks.c` | `0002f` included `<linux/msi.h>` in `asm/irqdomain.h` before `asm/msi.h` | Drop irqdomain hunk from `0002f` |
-| `bpcie_init_usb` / `icc_reboot` / `sc_devfn` unused | WIP crashniels southbridge | Patch `0002h` (`drivers/ps4` ccflags) |
-| `ps4_bridge` missing prototypes | v60 helpers without header | Patch `0002h` (`CFLAGS_ps4_bridge.o`) |
+| `ps4-bpcie-icc` / `apcie_*` missing prototypes, `ps4-apcie` dbg formats | crashniels WIP drivers | Patch `0002m` (headers + formats, `__maybe_unused` WIP) |
+| `.config: DRM_AMDGPU_CIK=m` invalid | Kconfig allows `y`/off only with `DRM_AMDGPU=m` | `CONFIG_DRM_AMDGPU_CIK=y` in `kernel/config` + fragment |
 | `irqdomain.h: pci_msi_domain_write_msg` / `bpcie_init_usb` u32 MMIO / `ps4-apcie` `%08x` BAR | crashniels WIP types | Patch `0002i` |
 | `.config: override: CMDLINE_BOOL` / `DRM_AMDGPU` / `PSTORE` | Base `kernel/config` disagrees with fragments | Align `releases/release-1.0/kernel/config` (`=m`, `CMDLINE_BOOL=y`, `PSTORE=y`) |
 | Installer ETA/speed wrong (huge MiB/s, ~0 min) | Lifetime average + verify memcmp counted as copy | `image-copy.c`: progress only on writes; `installer-ui.c`: EMA, 256 KiB samples, reset per phase |
@@ -22,7 +22,9 @@
 | `rm: cannot remove '/var/tmp/atv-crashniels-linux': Device or resource busy` | `ATV_KERNEL_RECLONE=1` + mounted volume | Do **not** `rm -rf` the mount; reset git in-place or remove volume while no container runs |
 | `corrupt patch` on `ps4-bpcie.c` slice | Truncated monolithic v60 split | Fixed hunk counts in `slices/0002-southbridge-v60/`; add `glue_write32` inline |
 | `ps4-bpcie-icc.c` patch does not apply | meerzulee ICC vs crashniels flow | Full ICC slice **optional**; use `0002k-bpcie-icc-diag-crashniels.patch` |
-| `corrupt patch` / silent skip on `0002m` | Hand patch vs moved line numbers | Use **`atv_kernel_inject_early_boot_diag`** (see `0002m-early-boot-diag.md`) |
+| `corrupt patch` / silent skip on `0002m` | Hand-edited unified diff | Regenerate with Docker: apply `0002f`+`0002i`, temp commit, edit, `git diff HEAD` (see script in chat / regen notes) |
+| `bpcie_create_irq_domain` conflicting types | Wrong prototype in `baikal.h` | `struct irq_domain *bpcie_create_irq_domain(struct bpcie_dev *, struct pci_dev *)` |
+| `icc_i2c_*` still missing prototype | Declarations only in `baikal.h` | Declare in **`aeolia.h`** (`icc/i2c.c` includes aeolia) |
 | `Runtime snapshot belongs to a different archive` | `runtime/manifest.json` stale vs assets | `scripts/lib/atv-runtime-preflight.sh` before docker release |
 | Optional patch vanished (b137 diag) | `optional` used to hide `--check` failures | Required patches use `git apply --check` first (`atv-kernel-patch-flow.sh`) |
 | v60 slice partially applied | Non-strict slice dir used to continue | Any slice `failed > 0` aborts (`atv-kernel-patch-flow.sh`) |

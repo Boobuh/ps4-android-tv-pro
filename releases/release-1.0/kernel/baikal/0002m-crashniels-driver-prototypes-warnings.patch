@@ -1,0 +1,136 @@
+diff --git a/drivers/ps4/aeolia.h b/drivers/ps4/aeolia.h
+index 9b66a572ef17..b723386ffc37 100644
+--- a/drivers/ps4/aeolia.h
++++ b/drivers/ps4/aeolia.h
+@@ -115,4 +115,20 @@ static inline int apcie_irqnum(struct apcie_dev *sc, int index)
+ int apcie_icc_cmd(u8 major, u16 minor, const void *data, u16 length,
+ 	    void *reply, u16 reply_length);
+ 
++struct abpcie_dev;
++
++int apcie_uart_init(struct apcie_dev *sc);
++void apcie_uart_remove(struct apcie_dev *sc);
++int apcie_icc_init(struct apcie_dev *sc);
++void apcie_icc_remove(struct apcie_dev *sc);
++void icc_reboot(void);
++void icc_pwrbutton_trigger(struct abpcie_dev *sc, int state);
++int icc_pwrbutton_init(struct abpcie_dev *sc);
++void icc_pwrbutton_remove(struct abpcie_dev *sc);
++
++struct i2c_adapter;
++u32 icc_i2c_functionality(struct i2c_adapter *adap);
++int icc_i2c_init(struct apcie_dev *sc);
++void icc_i2c_remove(struct apcie_dev *sc);
++
+ #endif
+diff --git a/drivers/ps4/baikal.h b/drivers/ps4/baikal.h
+index c7e34a18d350..84d86b9e5dd7 100644
+--- a/drivers/ps4/baikal.h
++++ b/drivers/ps4/baikal.h
+@@ -211,4 +211,13 @@ int bpcie_is_compatible_device(struct pci_dev *dev);
+ u32 glue_read32(struct bpcie_dev *sc, u32 offset);
+ void glue_write32(struct bpcie_dev *sc, u32 offset, u32 value);
+ 
++struct pci_dev;
++struct irq_domain;
++
++int bpcie_uart_init(struct bpcie_dev *sc);
++void bpcie_uart_remove(struct bpcie_dev *sc);
++int bpcie_icc_init(struct bpcie_dev *sc);
++void bpcie_icc_remove(struct bpcie_dev *sc);
++struct irq_domain *bpcie_create_irq_domain(struct bpcie_dev *sc, struct pci_dev *pdev);
++
+ #endif
+\ No newline at end of file
+diff --git a/drivers/ps4/ps4-apcie-icc.c b/drivers/ps4/ps4-apcie-icc.c
+index 0a345c0066c2..ebcb0d000747 100644
+--- a/drivers/ps4/ps4-apcie-icc.c
++++ b/drivers/ps4/ps4-apcie-icc.c
+@@ -285,7 +285,7 @@ int apcie_icc_cmd(u8 major, u16 minor, const void *data, u16 length,
+ }
+ EXPORT_SYMBOL_GPL(apcie_icc_cmd);
+ 
+-static void resetUsbPort(void)
++static void __maybe_unused resetUsbPort(void)
+ {
+ 	u8 off = 0, on = 1;
+ 	u8 resp[20];
+diff --git a/drivers/ps4/ps4-apcie.c b/drivers/ps4/ps4-apcie.c
+index dd275ec53abb..9358157d8026 100644
+--- a/drivers/ps4/ps4-apcie.c
++++ b/drivers/ps4/ps4-apcie.c
+@@ -68,20 +68,20 @@ static void apcie_config_msi(struct apcie_dev *sc, u32 func, u32 subfunc,
+ 
+ 	glue_clear_mask(sc, APCIE_REG_MSI_CONTROL, APCIE_REG_MSI_CONTROL_ENABLE);
+ 	/* Unknown */
+-	sc_dbg("glue_write32 to offset, value (%08x, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI(0x8), 0xffffffff);
++	sc_dbg("glue_write32 to offset, value (%p, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI(0x8), 0xffffffff);
+ 	glue_write32(sc, APCIE_REG_MSI(0x8), 0xffffffff);
+ 	/* Unknown */
+-	sc_dbg("glue_write32 to offset, value (%08x, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI(0xc + (func << 2)), 0xB7FFFF00 + func * 16);
++	sc_dbg("glue_write32 to offset, value (%p, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI(0xc + (func << 2)), 0xB7FFFF00 + func * 16);
+ 	glue_write32(sc, APCIE_REG_MSI(0xc + (func << 2)), 0xB7FFFF00 + func * 16);
+ 
+-	sc_dbg("glue_write32 to offset, value (%08x, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI_ADDR(func), addr);
++	sc_dbg("glue_write32 to offset, value (%p, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI_ADDR(func), addr);
+ 	glue_write32(sc, APCIE_REG_MSI_ADDR(func), addr);
+ 	/* Unknown */
+ 
+-	sc_dbg("glue_write32 to offset, value (%08x, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI(0xcc + (func << 2)), 0);
++	sc_dbg("glue_write32 to offset, value (%p, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI(0xcc + (func << 2)), 0);
+ 	glue_write32(sc, APCIE_REG_MSI(0xcc + (func << 2)), 0);
+ 
+-	sc_dbg("glue_write32 to offset, value (%08x, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI_DATA_HI(func),  data & 0xffe0);
++	sc_dbg("glue_write32 to offset, value (%p, %08x, %08x)\n", sc->bar4, APCIE_REG_MSI_DATA_HI(func),  data & 0xffe0);
+ 	glue_write32(sc, APCIE_REG_MSI_DATA_HI(func), data & 0xffe0);
+ 
+ 	if (func < 4) {
+@@ -98,7 +98,7 @@ static void apcie_config_msi(struct apcie_dev *sc, u32 func, u32 subfunc,
+ 		offset = 0xa0 + ((func - 5) << 4) + (subfunc << 2);
+ 	}
+ 
+-	sc_dbg("glue_write32 to offset, value (%08x, %08x, %08x)\n", sc->bar4,  APCIE_REG_MSI_DATA_LO(offset), data & 0x1f);
++	sc_dbg("glue_write32 to offset, value (%p, %08x, %08x)\n", sc->bar4,  APCIE_REG_MSI_DATA_LO(offset), data & 0x1f);
+ 	glue_write32(sc, APCIE_REG_MSI_DATA_LO(offset), data & 0x1f);
+ 
+ 	if (func == AEOLIA_FUNC_ID_PCIE)
+@@ -352,7 +352,7 @@ int apcie_assign_irqs(struct pci_dev *dev, int nvec)
+ 	info.desc = desc;
+ 	info.data = sc;
+ 
+-	dev_info(&dev->dev, "apcie_assign_irqs(%d) (%d)\n", nvec, info.hwirq);
++	dev_info(&dev->dev, "apcie_assign_irqs(%d) (%#lx)\n", nvec, (unsigned long)info.hwirq);
+ 
+ 	ret = irq_domain_alloc_irqs(sc->irqdomain, nvec, NUMA_NO_NODE, &info);
+ 	if (ret >= 0) {
+diff --git a/drivers/ps4/ps4-bpcie-icc.c b/drivers/ps4/ps4-bpcie-icc.c
+index f3788bd1dc9c..a05f65df3cfc 100644
+--- a/drivers/ps4/ps4-bpcie-icc.c
++++ b/drivers/ps4/ps4-bpcie-icc.c
+@@ -281,7 +281,7 @@ int bpcie_icc_cmd(u8 major, u16 minor, const void *data, u16 length,
+ }
+ EXPORT_SYMBOL_GPL(bpcie_icc_cmd);
+ 
+-static void bpcie_init_usb(struct bpcie_dev *sc, int usb_no) {
++static void __maybe_unused bpcie_init_usb(struct bpcie_dev *sc, int usb_no) {
+ 	u32 value_to_write;
+ 	void __iomem *addr;
+ 	u32 offset;
+@@ -306,7 +306,7 @@ static void bpcie_init_usb(struct bpcie_dev *sc, int usb_no) {
+ 	//TODO:
+ }
+ 
+-static void resetUsbPort(void)
++static void __maybe_unused resetUsbPort(void)
+ {
+ 	u8 off = 0, on = 1;
+ 	u8 resp[20];
+@@ -341,7 +341,7 @@ static void resetUsbPort(void)
+ 	}
+ }
+ 
+-static void resetBtWlan(void)
++static void __maybe_unused resetBtWlan(void)
+ {
+ 	u8 off = 2, on = 3;
+ 	u8 resp[20];
