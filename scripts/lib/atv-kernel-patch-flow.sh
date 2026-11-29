@@ -1317,7 +1317,6 @@ def bare(chunk: str, call: str) -> bool:
 changed = 0
 for call in (
 	"\treset_early_page_tables();\n",
-	"\tclear_bss();\n",
 	"\tclear_page(init_top_pgt);\n",
 ):
 	if bare(chunk, call):
@@ -1459,6 +1458,56 @@ kexec_if = "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 
 text = text.replace(call, mark + kexec_if + "\t\tcr4_init_shadow();\n", 1)
 head.write_text(text)
 print("injected ps4 kexec skip cr4_init_shadow into head64.c")
+PY
+}
+
+atv_kernel_ps4_b184_kexec_restore_clear_bss_present() {
+	grep -q 'ps4 kexec restore clear_bss' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b184_kexec_restore_clear_bss() {
+	atv_kernel_ps4_b184_kexec_restore_clear_bss_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec restore clear_bss */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+tramp = "/* ps4 kexec skip trampoline teardown */\n"
+start_fn = "asmlinkage __visible void __init __noreturn x86_64_start_kernel"
+end_fn = "void __init __noreturn x86_64_start_reservations"
+s = text.find(start_fn)
+e = text.find(end_fn, s)
+if s < 0 or e < 0:
+	raise SystemExit("b184: x86_64_start_kernel span not found")
+chunk = text[s:e]
+pat = (
+	tramp
+	+ r"\tif \(\(\(struct boot_params \*\)real_mode_data\)->hdr\.type_of_loader != 0xd0\)\n"
+	+ r"\t\tclear_bss\(\);\n"
+)
+new_chunk, n = re.subn(pat, mark + "\tclear_bss();\n", chunk, count=1)
+if n == 1:
+	text = text[:s] + new_chunk + text[e:]
+	head.write_text(text)
+	print("injected ps4 kexec restore clear_bss (b184 unwrap)")
+elif mark not in chunk and "\tclear_bss();\n" in chunk:
+	guarded = "type_of_loader != 0xd0)\n\t\tclear_bss();"
+	if guarded in chunk:
+		raise SystemExit("b184: clear_bss still guarded — fix b181 list first")
+	text = text[:s] + chunk.replace("\tclear_bss();\n", mark + "\tclear_bss();\n", 1) + text[e:]
+	head.write_text(text)
+	print("injected ps4 kexec restore clear_bss (b184 stamp)")
+elif mark in text:
+	raise SystemExit(0)
+else:
+	raise SystemExit("b184: clear_bss anchor missing in head64.c")
 PY
 }
 
@@ -1917,6 +1966,7 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b182_kexec_head64_entry_skip
 	atv_kernel_inject_b183_kexec_head64_unchain_required
 	atv_kernel_inject_b183_kexec_skip_cr4_shadow
+	atv_kernel_inject_b184_kexec_restore_clear_bss
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -1981,6 +2031,7 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b182_kexec_head64_entry_skip_present || missing+=("b182 kexec head64 entry skip")
 	atv_kernel_ps4_b183_kexec_head64_unchain_present || missing+=("b183 kexec head64 unchain required")
 	atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present || missing+=("b183 kexec skip cr4_init_shadow")
+	atv_kernel_ps4_b184_kexec_restore_clear_bss_present || missing+=("b184 kexec restore clear_bss")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

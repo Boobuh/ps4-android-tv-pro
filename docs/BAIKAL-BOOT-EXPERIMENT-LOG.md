@@ -37,6 +37,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b180 head64 SME/KASAN skip** | **2026-11-29 ~07:23** pull: kernel `0xf9d8ea2f`, verify 5/5 — **no** `bootstrap.log` |
 | **b181 trampoline + decompress console (partial inject)** | **2026-11-29 ~08:37** deep pull: kernel `0xcc33a46d`, verify 5/5 — **no** `bootstrap.log`; shipped image still ran `clear_bss`/`clear_page` |
 | **b182 skip copy_bootdata / IDT / top_pgt** | **2026-11-29 ~09:03** pull: kernel `0x94bd65ad`, initrd `0xc6c55582`, verify 5/5 — **no** `bootstrap.log` |
+| **b183 skip `cr4_init_shadow` + restore bootdata path** | **2026-11-29 ~09:25** pull: kernel `0xc4a726db`, initrd `0xd7045719`, verify 5/5 — **no** `bootstrap.log` |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
@@ -107,7 +108,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b180 head64-harden | `0xf9d8ea2f` / initrd `0x6bd71068` | **head64.c:** skip **`sme_*` / `kasan_early_init` / `sanitize_boot_params`** on kexec | **No** | **2026-11-29** pull: verify 5/5, no `bootstrap.log` |
 | b181 trampoline-console | `0xcc33a46d` / initrd `0x6bd71068` | **head64:** skip trampoline teardown on kexec; **misc.c:** restore decompress console | **No** | **2026-11-29** deep pull — inject only wrapped **`reset_early_page_tables`** (loop bug); **`clear_bss` / `clear_page` still ran** |
 | b182 head64-entry | `0x94bd65ad` / initrd `0xc6c55582` | Skip **TLB / IDT / `copy_bootdata` / top_pgt** on kexec | **No** | **2026-11-29 ~09:03** deep pull — verify 5/5, no `bootstrap.log` |
-| b183 bootdata-cr4 | `0xc4a726db` / initrd `0xd7045719` | b182 **TLB-only** skip; **restore** copy_bootdata/IDT/top_pgt; skip **`cr4_init_shadow`** on kexec | **?** | **2026-11-29** FTP |
+| b183 bootdata-cr4 | `0xc4a726db` / initrd `0xd7045719` | TLB-only skip + restore bootdata/IDT/top_pgt; skip **`cr4_init_shadow`** on kexec | **No** | **2026-11-29 ~09:25** deep pull |
+| b184 restore-bss | `0x98b58f3b` / initrd `0xf61a6988` | **Always `clear_bss()`** on kexec; trampoline skip = page tables only | **?** | **2026-11-29** FTP |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -168,7 +170,8 @@ Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`typ
 | L | b180 | **head64.c** skip **SME/KASAN/sanitize** on kexec entry | high | **No** |
 | M | b181 | Trampoline teardown + restore decompress console | high | **No** — partial inject |
 | N | b182 | Trampoline skip + skip IDT/copy_bootdata/TLB on kexec entry | high | **No** |
-| O | b183 | Restore required head64 init + skip `cr4_init_shadow` on kexec | high | **Shipped** |
+| O | b183 | Restore required head64 init + skip `cr4_init_shadow` on kexec | high | **No** |
+| P | b184 | **Restore `clear_bss`** on kexec (BSS must be zeroed) | high | **Shipped** |
 
 Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
 
@@ -209,7 +212,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 15 | b180 | head64 SME/KASAN/sanitize skip on kexec | **No** |
 | 16 | b181 | Skip trampoline teardown + restore decompress console on kexec | **No** — only `reset_early_page_tables` guarded |
 | 17 | b182 | Fix b181 + skip TLB/IDT/copy_bootdata/top_pgt stitch on kexec | **No** — deep pull ~09:03 |
-| 18 | b183 | Restore copy_bootdata/IDT/top_pgt; skip `cr4_init_shadow` on kexec | **Shipped** |
+| 18 | b183 | Restore copy_bootdata/IDT/top_pgt; skip `cr4_init_shadow` on kexec | **No** |
+| 19 | b184 | Restore `clear_bss()` on kexec trampoline skip path | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
 
@@ -226,11 +230,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b183** `1.1-b183-kexec-bootdata-cr4` — kernel **`0xc4a726db`**, initrd **`0xd7045719`**. Install PKG → open app once → one boot.
+**Latest ship:** **b184** `1.1-b184-kexec-restore-bss` — kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**. Install PKG → open app once → one boot.
 
-**Latest pull (2026-11-29 ~09:03):** **b182** — verify 5/5, kernel **`0x94bd65ad`**, initrd **`0xc6c55582`**, no `bootstrap.log`. **b182 ruled out** (skipping `copy_bootdata`/IDT/top_pgt likely left `boot_params`/handlers uninit).
+**Latest pull (2026-11-29 ~09:25):** **b183** — verify 5/5, kernel **`0xc4a726db`**, initrd **`0xd7045719`**, no `bootstrap.log`. **b183 ruled out** (CR4 skip not sufficient).
 
-**b183 hypothesis:** keep b181/b182 teardown + TLB skip; **always** run `copy_bootdata`, `idt_setup_early_handler`, `init_top_pgt[511]` on kexec; skip **`cr4_init_shadow`** (Orbis CR4 shadow may disagree with Linux bring-up).
+**b184 hypothesis:** b181 still **skipped `clear_bss()`** on kexec — uninitialized `.bss`/`.brk` after decompress overlap can triple-fault before `early_printk`. Zero BSS; only skip page-table teardown (`reset_early_page_tables`, `clear_page(init_top_pgt)`).
 
 **Prior pull (2026-11-29 05:02):** **b176** — no `bootstrap.log`; e820 preserve ruled out.
 
