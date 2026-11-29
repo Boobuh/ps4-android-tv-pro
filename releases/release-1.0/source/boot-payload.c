@@ -38,15 +38,42 @@ static unsigned long long clock_us(void){return sceKernelGetProcessTime();}
 static int (*mapmem)(void*,size_t,int,int,int,off_t,void**);
 static int (*unmapmem)(void*,size_t);
 static void copybytes(void*d,const void*s,size_t n){for(size_t i=0;i<n;i++)((unsigned char*)d)[i]=((const unsigned char*)s)[i];}
-static void u32_hex(char *d,size_t cap,unsigned v){static const char*h="0123456789abcdef";unsigned i=0;
- if(cap<11)return;for(i=0;i<8;i++)d[7-i]=h[v&15],v>>=4;d[8]=0;}
-static void u64_hex(char *d,size_t cap,unsigned long long v){static const char*h="0123456789abcdef";unsigned i=0;
- if(cap<19)return;for(i=0;i<16;i++)d[15-i]=h[v&15],v>>=4;d[16]=0;}
-static void dec_append(char *buf,size_t cap,size_t *pos,int v){
- char tmp[16];unsigned u=v<0?(unsigned)(-v):(unsigned)v;int i=0,t=0;
- if(v<0&&*pos+1<cap)buf[(*pos)++]='-';
- do{tmp[i++]=(char)('0'+(u%10));u/=10;}while(u&&i<(int)sizeof(tmp));
- while(i>0&&*pos+1<cap)buf[(*pos)++]=tmp[--i];
+static void u32_hex(char *d, size_t cap, unsigned v)
+{
+	static const char *h = "0123456789abcdef";
+	unsigned i;
+
+	if (cap < 11)
+		return;
+	for (i = 0; i < 8; i++)
+		d[7 - i] = h[v & 15], v >>= 4;
+	d[8] = 0;
+}
+static void u64_hex(char *d, size_t cap, unsigned long long v)
+{
+	static const char *h = "0123456789abcdef";
+	unsigned i;
+
+	if (cap < 19)
+		return;
+	for (i = 0; i < 16; i++)
+		d[15 - i] = h[v & 15], v >>= 4;
+	d[16] = 0;
+}
+static void dec_append(char *buf, size_t cap, size_t *pos, int v)
+{
+	char tmp[16];
+	unsigned u = v < 0 ? (unsigned)(-v) : (unsigned)v;
+	int i = 0;
+
+	if (v < 0 && *pos + 1 < cap)
+		buf[(*pos)++] = '-';
+	do {
+		tmp[i++] = (char)('0' + (u % 10));
+		u /= 10;
+	} while (u && i < (int)sizeof(tmp));
+	while (i > 0 && *pos + 1 < cap)
+		buf[(*pos)++] = tmp[--i];
 }
 static void str_append(char *buf,size_t cap,size_t *pos,const char *s){
  while(*s&&*pos+1<cap)buf[(*pos)++]=*s++;

@@ -3,7 +3,7 @@
 | Log symptom | Cause | Fix |
 |-------------|--------|-----|
 | `debconf: delaying package configuration, since apt-utils is not installed` | Plain `ubuntu:24.04` container | `bash scripts/macos-docker-ubuntu-build-image.sh` → `android-tv-build:24.04-v4` |
-| `AssertionError: PS4_13_52` | Strict kexec SHA pin vs gcc 13 blobs | Updated pin in `build-kexec.py` / `build-payload.py`; warnings only unless `ATV_KEXEC_STRICT_CONFIRMED=1` |
+| `AssertionError: PS4_13_52` | Strict kexec SHA pin vs gcc 13 blobs | Pin `60e9cac4…` in `build-kexec.py` / `build-payload.py`; strict only with `ATV_KEXEC_STRICT_CONFIRMED=1` |
 | `No usable version of libssl was found` / PkgTool `SIGABRT` | .NET PkgTool needs **libssl 1.1** on Ubuntu 24.04 | Baked into **v4** image + `android-tv-install-libssl11-docker.sh` fallback |
 | `mkdir /work/build: file exists` (Docker) | `build/` was a **symlink** to ps4-linux-pro | `android-tv-link-linux-pro-shared.sh` now links only `build/android-tv-*` subdirs |
 | `fatal: detected dubious ownership` | `/Users/Shared` ownership | `export PATH="$REPO/tools/bin:$PATH"` then `git status` |
@@ -11,6 +11,9 @@
 | `arch_msi_msg_*` conflicting types in `early-quirks.c` | `0002f` included `<linux/msi.h>` in `asm/irqdomain.h` before `asm/msi.h` | Drop irqdomain hunk from `0002f` |
 | `bpcie_init_usb` / `icc_reboot` / `sc_devfn` unused | WIP crashniels southbridge | Patch `0002h` (`drivers/ps4` ccflags) |
 | `ps4_bridge` missing prototypes | v60 helpers without header | Patch `0002h` (`CFLAGS_ps4_bridge.o`) |
+| `irqdomain.h: pci_msi_domain_write_msg` / `bpcie_init_usb` u32 MMIO / `ps4-apcie` `%08x` BAR | crashniels WIP types | Patch `0002i` |
+| `.config: override: CMDLINE_BOOL` / `DRM_AMDGPU` / `PSTORE` | Base `kernel/config` disagrees with fragments | Align `releases/release-1.0/kernel/config` (`=m`, `CMDLINE_BOOL=y`, `PSTORE=y`) |
+| Installer ETA/speed wrong (huge MiB/s, ~0 min) | Lifetime average + verify memcmp counted as copy | `image-copy.c`: progress only on writes; `installer-ui.c`: EMA, 256 KiB samples, reset per phase |
 | `.config: override: reassigning to symbol CMDLINE_BOOL` | Fragment duplicated kconfig keys | Merge in `android-tv-kernel-baikal-build.sh` (no duplicate BOOL) |
 | `ld: linux_thunk.o: missing .note.GNU-stack` | Assembly note missing | `linux_thunk.S` + `-Wa,--noexecstack` / `-Wl,--no-warn-rwx-segments` for kexec |
 | `ld: RWX permissions` on kexec/boot-payload | Intentional PIE loaders | Harmless; linker warned suppressed where supported |

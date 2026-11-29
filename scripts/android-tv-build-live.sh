@@ -76,7 +76,9 @@ ensure_payload_crcs() {
 	local rc=$?
 	set -e
 	if [[ "$rc" -ne 0 ]]; then
-		if [[ -d "$ROOT/build/android-tv-prepared/payload" ]]; then
+		if [[ "$(uname -s)" == Darwin ]]; then
+			echo "payload preflight: stale boot-inputs.h — Docker release will rebuild payload (host cannot compile Orbis payload)"
+		elif [[ -d "$ROOT/build/android-tv-prepared/payload" ]]; then
 			echo "Refreshing boot payload CRCs to match assets…"
 			bash "$ROOT/scripts/android-tv-payload-only-rebuild.sh"
 			atv_payload_assets_preflight "$ROOT"

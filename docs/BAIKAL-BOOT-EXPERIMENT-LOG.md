@@ -22,8 +22,50 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | Wrong Pro VRAM first | `vram_mb=4096`, `packed_vram=0x344c1000` |
 | Profile/cmdline roulette as root fix | Profile **0** neocine-like `bootargs.txt`; still no Linux logs (b151+) |
 | Orbis-only boot refresh | User had **b157** kernel on disk while newer PKG uploaded — fixed by **boot verify** + install once (b159+) |
+| **b166 decompress-only** (TDX/SEV/unaccepted-mem + `tdx_early_init` skip on kexec) | **2026-11-29** console: handoff OK, **still no** `bootstrap.log` |
+| **Cmdline `nokaslr` alone** | **b165+** on profile 0; KASLR bits in header may still matter |
+| **b167 decompress KASLR header clear** | **2026-11-29** console b167: kexec **9 rc=0** low initrd — **no** `bootstrap.log` |
+| **SME skip in head64 (b167 draft)** | No `sme_enable` anchor in this 6.15 tree — do not re-apply that inject path |
+| High initrd only / low initrd only as sole lever | **b164** low + **b168** high @ `0x8600000` both failed with good kexec |
+| **b167 KASLR header bits only** | Console tested — still no `bootstrap.log` |
+| **b169 `choose_random_location` skip only** | Console b169 — still no `bootstrap.log` |
+| **b170 decompress-min** (VGA/sanitize/RSDP/relocs skip) | **2026-11-29** FTP `022146`: verify 5/5, high `0x8600000`, kexec **9 rc=0**, kernel `0x7e74acb2` — **no** Linux logs |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
+
+### Narrowing map (what each failure eliminated)
+
+| Hypothesis bucket | Tried (builds) | Status |
+|-------------------|----------------|--------|
+| Orbis / PKG / stale `boot/` | b159 verify, boot-install CRC | **Ruled out** — kexec reaches stage 9 |
+| Initrd PA above header `initrd_addr_max` | b152–b157 guards, clamp in loader + bzImage | **Ruled out** as sole cause — still dies with valid CRC + `layout_ok=1` |
+| Initrd **low** vs **high** staging | b164 low `0x1800000`, b168 high `0x8600000` | **Ruled out** as sole lever — both hand off cleanly |
+| Cmdline / profile matrix | b151+, b165 `nokaslr`, b169 `panic=0` in assets | **Ruled out** as root fix on profile 0 |
+| MTRR trim vs kexec MTRRs | b161 skip trim | **No Linux logs** — not root alone |
+| pfn map / arena / cap `init_mem_mapping` | b162–b163, b165 `init_mem` no-shrink | **No Linux logs** |
+| **Decompress stub** early exits (TDX/SEV/EFI/KASLR) | b166–b167 | **Ruled out** — still no `bootstrap.log` |
+| **Decompress** `choose_random_location` | b169 | **Ruled out** — still no `bootstrap.log` |
+| **Decompress** VGA + sanitize + RSDP + relocs on kexec | b170 | **Ruled out** — console 2026-11-29 |
+| **Decompress** `console_init` / `init_default_io_ops` on kexec | b171 | **Open** — skip MMIO console path after Orbis handoff |
+| Physical **UART** on decompress markers | — | **Not run** — best next discriminator |
+
+**Working set:** treat failure as **x86 bring-up in the decompress / very early kernel window** (before any initramfs cpio), not GoldHEN, not `kexec_load`.
+
+---
+
+## Kexec vs kernel — where the bug lives
+
+| Question | Answer |
+|----------|--------|
+| Is **`kexec_load` / staging / CRC** broken? | **No** — `stage=9 rc=0`, `layout_ok=1`, `e820_entries=19`, kernel/initrd CRC lines match PKG. |
+| Is **`prepare_boot_params` / jump stub** proven wrong? | **Not yet** — death matches **pre-`bootstrap`**; UART would show whether hang is after `About to relocate and jump` vs in decompress (`docs/BAIKAL-BOOT-LOGGING.md`). |
+| Does **working Baikal Linux** use the same kexec contract? | **Yes** — [fail0verflow `linux_boot.c`](https://github.com/fail0verflow/ps4-kexec/blob/master/linux_boot.c): `hardware_subarch = X86_SUBARCH_PS4`, `type_of_loader = 0xd0`, ramdisk fields in `setup_header`. [rtyker/ps4-linux-baikal](https://github.com/rtyker/ps4-linux-baikal) boots Pro with **kernel 7.0** + `vram.txt` (4096 MB tested) from `/data/linux/boot/` — **not** Android TV **6.15** + multi‑GB initramfs. |
+| What did **Android TV add** on top of upstream kexec? | `ATV_KERNEL_DEST=0x06000000`, **low initrd @ `0x01800000`** (b164+), `initrd_addr_max` clamp in loader + bzImage post-process, `atv_e820_region_is_ram` layout gates, Baikal MSI teardown + GPU reset in `linux_boot.c` (`releases/release-1.0/loader-source/linux/ps4-kexec-common/`). |
+| **Low vs high initrd** implicate kexec staging? | **Weak** — both layouts reach **successful ARM**; failure is **after jump** (ruled out as sole lever). Neocine/PS4 Linux typically uses **high** initrd after kernel workspace; we use **low** for huge Android cpio — kernel patches b160+ also target **high** path in `setup.c`/`initramfs.c`. |
+
+**Practical split:** treat **Orbis kexec through stage 9** as **validated**. Next kexec-side experiments (only if b167 kernel inject fails): dump/compare **`kexec-e820.log`** vs a **working ps4-linux-baikal** boot on the same console; UART after `kexec: About to relocate`; optional **high-initrd + minimal initramfs** A/B to separate **staging** from **6.15 decompress**. Do **not** re-burn time on FW matrix or profile roulette.
+
+**ps4-linux-pro thread:** same symptom on Pro — GoldHEN OK, **6.15 `bzImage-baikal` + Android initramfs** dies before initramfs logging; fix track is **kernel/Gladius on 6.15**, not BinLoader (`docs/cursor-chats/PS4-ANDROID-TV-CURSOR-THREAD.md`).
 
 ---
 
@@ -41,7 +83,12 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b163 kexec-arena-map | `0x17293bb5` | **memblock_reserve** kexec kernel+initrd; **arena `init_mem_mapping` end** through initrd PA; **early_printk** + decompress subarch diag; cmdline `reset_devices` + `androidtv.hdmi_failsafe=45` | **?** | **2026-11-26 FTP:** PKG uploaded but console still **b162** (install not run) |
 | b164 low-initrd-staging | `0x17293bb5` / initrd `0x1d7a3ac8` | Kexec **initrd @ 0x01800000** + b163 kernel; package stamp gate | **No** | **2026-11-28:** verify 5/5, `initrd_staging=low`, kexec OK, still no bootstrap |
 | b165 kexec-subarch-relax | `0xa2721e64` / initrd `0x242ba40f` | **b165 `init_mem` no-shrink**; decompress **marker** (tree had no strict subarch gate to relax); cmdline **`nokaslr`** (dropped `reset_devices`) | **No** | **2026-11-28:** install OK, verify 5/5, kexec **9 rc=0** low initrd — **no** Linux logs |
-| b166 kexec-decompress-harden | `0xedbaa6d7` | **Decompress stub:** skip **TDX/SEV** + **EFI unaccepted-memory** when `type_of_loader=0xd0`; **head64:** skip `tdx_early_init` on kexec | **?** | **PKG uploaded** — install + test; kernel CRC change from b165 |
+| b166 kexec-decompress-harden | `0xedbaa6d7` | **Decompress stub:** skip **TDX/SEV** + **EFI unaccepted-memory** when `type_of_loader=0xd0`; **head64:** skip `tdx_early_init` on kexec | **No** | **2026-11-29:** verify 5/5, kexec **9 rc=0** low initrd `0x1800000`, kernel `0xedbaa6d7` — **no** Linux logs |
+| b167 kexec-kaslr-off | `0x29e4094f` / initrd `0x31bd6449` | **Decompress stub:** clear loadflags + **xloadflags KASLR bit** when `type_of_loader=0xd0` (`ATV kexec kaslr off`) | **No** | **2026-11-29 FTP:** verify 5/5, kexec **9 rc=0** low `0x1800000` — **no** Linux logs (`tmp/ps4-android-tv-check-20261129-005932`) |
+| b168 kexec-high-initrd | `0x29e4094f` / initrd `0x115d69d8` | **Loader:** prefer **high** initrd after kernel workspace (neocine layout); low initrd fallback only | **No** | **2026-11-29:** verify 5/5, **high** `initrd_pa=0x8600000`, kexec **9 rc=0** — **no** Linux logs (`tmp/ps4-android-tv-check-20261129-012954`) |
+| b169 kexec-no-kaslr-reloc | `0x414a35d7` / initrd `0x1c1ea69d` | **Decompress:** skip **`choose_random_location`** when `type_of_loader=0xd0`; **cmdline `panic=0`**; high initrd (b168 loader) | **No** | **2026-11-29:** verify 5/5, high `0x8600000`, kexec **9 rc=0** — no Linux logs (`tmp/ps4-android-tv-check-20261129-014527`) |
+| b170 kexec-decompress-min | `0x7e74acb2` / initrd `0x7e327b22` | **Decompress:** no VGA, skip **sanitize_boot_params** / **get_rsdp** / **handle_relocations** on kexec (`atv_kernel_inject_b170_*`); **loader:** b168 high-initrd preference unchanged | **No** | **2026-11-29 FTP** `tmp/ps4-android-tv-check-20261129-022146`: verify 5/5, high initrd, kexec OK — no bootstrap |
+| b171 kexec-skip-decompress-console | `0x4a7cf0e9` / initrd *(same family)* | **Decompress:** skip **`console_init`** + **`init_default_io_ops`** on kexec; installer UI ETA/speed fix; kexec pin `60e9cac4…` | **?** | **2026-11-29:** kernel **9847808** B, PKG built+FTP uploaded — **await console** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -74,6 +121,63 @@ Update this row when a new `ATV_BUILD_ID` ships (`releases/release-1.0/source/bu
 | Safe `init_mem_mapping` cap (b162) | Avoid mapping above low RAM on first pass |
 | ramoops `0x7efe8000` + `CONFIG_PSTORE` | Prior boot printk → `pstore-last-boot.txt` (needs kernel to run ramoops once) |
 | Compressed stub `ATV extract_kernel` strings | Pin pre-`start_kernel` (visible on **UART** only) |
+| b166 decompress harden (`misc.c` + head64 TDX skip) | Kexec path skips hypervisor/EFI mem paths — **ruled out as sole fix** |
+| b167 kaslr off in decompress (`misc.c`) | Clear KASLR bits in header on `type_of_loader==0xd0` — **ruled out** (console b167) |
+| b168 high-initrd loader (`kexec.c`) | Neocine-style initrd PA after kernel workspace — **ruled out as sole fix** (console b168) |
+| b169 skip `choose_random_location` + assets `panic=0` | **ruled out** (console b169); cmdline fragment still carries **`panic=30`** via `CONFIG_CMDLINE` |
+| b170 decompress min (`misc.c`) | Skip VGA / sanitize / RSDP / relocs on kexec — **shipped, console pending** |
+
+---
+
+## Decompress-stub chain (ordered — console-tested unless noted)
+
+Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`type_of_loader == 0xd0`). Staging: **low** through b167, **high** from b168+.
+
+| Step | Build | Inject / loader | Initrd staging | Console |
+|------|-------|-----------------|----------------|---------|
+| A | b166 | Skip TDX/SEV/unaccepted mem; head64 skip `tdx_early_init` | low | **No** Linux logs |
+| B | b167 | Clear KASLR loadflags / xloadflags in stub | low | **No** |
+| C | b168 | *(kernel same as B)*; loader prefers **high** initrd | high `0x8600000` | **No** |
+| D | b169 | Skip `choose_random_location()` on kexec | high | **No** |
+| E | b170 | Skip VGA, `sanitize_boot_params`, `get_rsdp_addr`, `handle_relocations` | high | **No** |
+| F | b171 | Skip `console_init`, `init_default_io_ops` on kexec | high | **Pending** |
+
+Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
+
+---
+
+## Build / repo hygiene (no console boot hypothesis)
+
+Tracked so we do not confuse **compile/release noise** with **Baikal boot** experiments.
+
+| Order | Date | Change | Boot impact |
+|-------|------|--------|-------------|
+| 1 | 2026-11-29 | Kexec CONFIRMED pin → `60e9cac4…` (gcc 13 Docker); remove release **WARNING** spam | **None** — same loader logic as built tree |
+| 2 | 2026-11-29 | `boot-payload.c` `-Wextra` cleanup (hex helpers, unused `t`) | **None** |
+| 3 | 2026-11-29 | `kernel/config`: `CMDLINE_BOOL`, `DRM_AMDGPU=m`, `PSTORE=y` vs fragments | **None** — quieter `olddefconfig` |
+| 4 | 2026-11-29 | Kernel patch **`0002i`** (irqdomain `msi_msg`, `bpcie_init_usb` MMIO type) + **`0002f`/`0002h`** in build script | **None** — compiler warnings only |
+
+---
+
+## Attempt order (recent — do not repeat without new evidence)
+
+| Order | Build | Hypothesis | Outcome |
+|-------|-------|------------|---------|
+| 1 | b164 | Low initrd staging @ 0x18MB | Kexec OK, no Linux logs |
+| 2 | b165 | `init_mem` no-shrink + subarch relax markers + `nokaslr` | Kexec OK, no Linux logs |
+| 3 | b166 | Decompress: skip TDX/SEV/unaccepted mem; head64 skip `tdx_early_init` | **Console tested** — kexec OK, no Linux logs |
+| 4 | b167 (draft) | Skip SME in head64 | **Abandoned** — symbols not in tree |
+| 5 | b167 | Decompress: force KASLR off in boot_params header on kexec | **Console tested** — no Linux logs |
+| 6 | b168 | Kexec: high initrd first (was low-first b164–b167) | **Console tested** — high staging OK, no Linux logs |
+| 7 | b169 | Decompress: skip `choose_random_location` on kexec (`panic=0`) | **Console tested** — no Linux logs |
+| 8 | b170 | Decompress: skip VGA/sanitize/rsdp/relocs on kexec | **Console No** — ruled out |
+| 9 | b171 | Skip decompress `console_init` on kexec (MMIO hang hypothesis) | **Building/shipped** |
+| 10 | *(if b171 fails)* | UART @ `0xC890E000` or compare `kexec-e820.log` vs working ps4-linux-baikal | **Planned** |
+| 10 | *(if b170 fails)* | Minimal initramfs A/B (high staging + tiny cpio) | **Deferred** — separates decompress from huge Android cpio |
+
+**Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
+
+**Agent rule:** after each new `ATV_BUILD_ID` or console FTP pull → update **ruled out**, **build table**, **attempt order**, and **latest pull** in this file (do not repeat ruled-out rows).
 
 ---
 
@@ -86,7 +190,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest pull (2026-11-28):** **b165** on HDD, kernel `0xa2721e64`, low initrd, kexec stage 9, **VERDICT: no initramfs logging** (`tmp/ps4-check-20261128-233357`).
+**Latest pull (2026-11-29 02:21):** **b170** on HDD, kernel **`0x7e74acb2`**, initrd **`0x7e327b22`**, **high** `initrd_pa=0x8600000`, kexec **9 rc=0**, payload **`51599a1e…`** — **VERDICT: no initramfs logging** (`tmp/ps4-android-tv-check-20261129-022146`).
+
+**Root-cause read (b170):** Orbis/kexec path **validated**; death remains in **decompressed stub** (`extract_kernel`) before initramfs — next narrow target is **VGA/console MMIO** in stub (`console_init` after garbage `screen_info`), not loader staging.
+
+**Next console check:** **b171** → **`1.1-b171-kexec-skip-decompress-console`**. Success: **`bootstrap.log`** / **`pstore-last-boot.txt`**.
 
 ---
 

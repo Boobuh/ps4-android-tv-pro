@@ -76,7 +76,7 @@ def kexec_confirmed_check(
     )
     if strict:
         raise AssertionError(fw)
-    # Non-strict: no exception (build-kexec prints WARNING)
+    # Non-strict: no exception (update CONFIRMED pin when loader changes deliberately)
 
 
 def per_fw_cache_hit(

@@ -252,14 +252,20 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     u64 initrd_dst, dest_end, allocation_high;
     if (!atv_valid_header(&header, uap->image_size))
         return EINVAL;
-    if (atv_boot_layout_low_initrd(&header, uap->initramfs_size + FW_CPIO_SIZE,
-                                   &initrd_dst, &dest_end, &allocation_high))
+    /* b168: prefer high initrd after kernel workspace (ps4-linux / neocine on Pro).
+     * Low @ 0x01800000 was for stale initrd_addr_max; header is 0x7fffffff now. */
+    if (atv_boot_layout(&header, uap->initramfs_size + FW_CPIO_SIZE,
+                        &initrd_dst, &dest_end, &allocation_high))
+        kern.printf("ATV layout: high initrd at %#llx (dest_end %#llx)\n",
+                    (unsigned long long)initrd_dst,
+                    (unsigned long long)dest_end);
+    else if (atv_boot_layout_low_initrd(&header, uap->initramfs_size + FW_CPIO_SIZE,
+                                        &initrd_dst, &dest_end, &allocation_high))
         kern.printf("ATV layout: low initrd at %#llx (kernel workspace ends %#llx)\n",
                     (unsigned long long)initrd_dst,
                     (unsigned long long)dest_end);
-    else if (!atv_boot_layout(&header, uap->initramfs_size + FW_CPIO_SIZE,
-                              &initrd_dst, &dest_end, &allocation_high)) {
-        kern.printf("ATV layout: neither low nor high initrd layout fits\n");
+    else {
+        kern.printf("ATV layout: neither high nor low initrd layout fits\n");
         return EINVAL;
     }
     stage_low[0] = (dest_end + 0x3fff) & ~0x3fffULL;

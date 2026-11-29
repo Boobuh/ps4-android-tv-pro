@@ -26,9 +26,10 @@ int ps4_copy_image(int source,int target,uint64_t expected,
  while(done<prefix){size_t want=prefix-done>COPY_BUFFER?COPY_BUFFER:(size_t)(prefix-done);
   if(read_exact(source,buffer,want)||read_exact(target,compare,want))goto end;
   if(memcmp(buffer,compare,want)){errno=EIO;goto end;}
-  done+=want;if(progress)progress(done,expected);
+  done+=want;
  }
- if(progress)progress(done,expected);
+ /* Prefix compare is not a disk write; updating progress there inflated MiB/s. */
+ if(prefix&&progress)progress(prefix,expected);
  while(done<expected){
   size_t want=expected-done>COPY_BUFFER?COPY_BUFFER:(size_t)(expected-done);
   if(read_exact(source,buffer,want))goto end;

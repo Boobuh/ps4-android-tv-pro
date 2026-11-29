@@ -29,7 +29,7 @@ Kexec places the Android initramfs at **`~0x86MB`** (`launcher.log` **Kexec layo
 
 1. **6.15 Baikal + Gladius** — v60 display/southbridge slices validated on **Slim**; **Pro `0x9924`** still unconfirmed upstream.
 2. **Early boot** — diag markers (`ATV early boot: start_kernel`, `setup_arch`, `bpcie_probe`) are in the shipped image; we need them on HDD via `bootstrap.log` (requires reaching `/init`) or UART.
-3. **Loader `prepare_boot_params` e820** — shared with upstream `ps4-linux-loader`; unlikely sole cause if map matches neocine, but compare with a **working** internal PS4 Linux kexec log if available.
+3. **Loader `prepare_boot_params` e820** — same algorithm family as [ps4-kexec `linux_boot.c`](https://github.com/fail0verflow/ps4-kexec/blob/master/linux_boot.c) plus ATV `initrd_addr_max` clamp and low-initrd layout. **Unlikely sole cause** while `layout_ok=1` and neocine boots on the same box; still compare `kexec-e820.log` to **ps4-linux-baikal** when available. See **Kexec vs kernel** in [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md).
 4. **No more profile sweeps** until `bootstrap.log` exists once.
 
 ## Console policy

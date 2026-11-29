@@ -1,0 +1,26 @@
+diff --git a/arch/x86/include/asm/irqdomain.h b/arch/x86/include/asm/irqdomain.h
+index 3ede443fb..b5dff85b1 100644
+--- a/arch/x86/include/asm/irqdomain.h
++++ b/arch/x86/include/asm/irqdomain.h
+@@ -14,6 +14,8 @@ extern int x86_fwspec_is_ioapic(struct irq_fwspec *fwspec);
+ extern int x86_fwspec_is_hpet(struct irq_fwspec *fwspec);
+ extern int x86_fwspec_is_aeolia(struct irq_fwspec *fwspec);
+ 
++struct msi_msg;
++
+ void pci_msi_domain_write_msg(struct irq_data *irq_data, struct msi_msg *msg);
+ 
+ extern struct irq_domain *x86_vector_domain;
+diff --git a/drivers/ps4/ps4-bpcie-icc.c b/drivers/ps4/ps4-bpcie-icc.c
+index 34acb7cf8..f3788bd1d 100644
+--- a/drivers/ps4/ps4-bpcie-icc.c
++++ b/drivers/ps4/ps4-bpcie-icc.c
+@@ -283,7 +283,7 @@ EXPORT_SYMBOL_GPL(bpcie_icc_cmd);
+ 
+ static void bpcie_init_usb(struct bpcie_dev *sc, int usb_no) {
+ 	u32 value_to_write;
+-	u32 addr;
++	void __iomem *addr;
+ 	u32 offset;
+ 
+ 	offset = usb_no ? 0x68 : 0x64;

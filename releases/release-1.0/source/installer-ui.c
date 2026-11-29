@@ -12,7 +12,13 @@
 #include <errno.h>
 #include "installer-artwork.h"
 #include "installer-slide.h"
+#include "build-id.h"
 #define WIDTH 1280
+/* PS4 internal HDD: ignore verify-skip spikes; need real written bytes per sample. */
+#define ATV_UI_MAX_RATE_BYTES_SEC ((double)(40 * 1048576))
+#define ATV_UI_MIN_RATE_BYTES ((uint64_t)(256 * 1024))
+#define ATV_UI_RATE_BLEND 0.80
+#define ATV_UI_RATE_STALE_SEC 3.0
 #define HEIGHT 720
 #define FRAME_BYTES (WIDTH*HEIGHT*4)
 #define MEMORY_BYTES (8*1024*1024)
@@ -73,7 +79,16 @@ static size_t fit_words(int scale,const char *s,int width,size_t limit){
 }
 static double seconds(void){struct timeval tv;gettimeofday(&tv,NULL);return tv.tv_sec+tv.tv_usec/1000000.;}
 static double started,last_draw,opened;
-static uint64_t initial_bytes;
+static double ema_rate,rate_sample_at,last_progress_at;
+static uint64_t initial_bytes,rate_sample_bytes;
+static void ui_reset_rate_estimate(void)
+{
+	ema_rate = 0;
+	rate_sample_at = 0;
+	rate_sample_bytes = done_bytes;
+	last_progress_at = 0;
+	started = 0;
+}
 static int splash_hidden;
 static void render(void){
  if(video<0)return;
@@ -130,15 +145,22 @@ static void render(void){
  if(total_bytes)snprintf(detail,sizeof(detail),"%.2f / %.2f GiB processed",(double)done_bytes/1073741824.,(double)total_bytes/1073741824.);
  else snprintf(detail,sizeof(detail),"%s",boot_mode?boot_detail:"Keep your PS4 switched on during setup.");
  text(64,648,2,detail,0xffa6bed9);
- if(started&&total_bytes&&done_bytes<total_bytes){
-  double elapsed=seconds()-started;
-  if(elapsed>2&&done_bytes){double rate=(done_bytes-initial_bytes)/elapsed;
-   if(rate<=0)rate=1;
-   snprintf(detail,sizeof(detail),"%.1f MiB/s  |  ~%.0f min remaining",rate/1048576.,(total_bytes-done_bytes)/rate/60.);
+ {
+  double now=seconds();
+  if(started&&total_bytes&&done_bytes<total_bytes&&ema_rate>0&&
+     now-last_progress_at<ATV_UI_RATE_STALE_SEC){
+   double rem=(double)(total_bytes-done_bytes)/ema_rate;
+   const char *eta;
+   char eta_buf[32];
+   if(rem<75.)eta="< 1 min left";
+   else if(rem<7200.){snprintf(eta_buf,sizeof(eta_buf),"~%.0f min left",rem/60.);eta=eta_buf;}
+   else eta="> 2 hr left";
+   snprintf(detail,sizeof(detail),"%.1f MiB/s  |  %s",ema_rate/1048576.,eta);
    text(480,648,2,detail,0xffa6bed9);
   }
  }
- snprintf(detail,sizeof(detail),"%d GiB  /  1.1",EDITION_GIB);text(1030,648,2,detail,0xffa6bed9);
+ snprintf(detail,sizeof(detail),"%d GiB  |  %s",EDITION_GIB,ATV_BUILD_ID);
+ text(1030,648,2,detail,0xffa6bed9);
  flip:;
  int id=++frame_id;
  int rc=sceVideoOutSubmitFlip(video,buffer_index,ORBIS_VIDEO_OUT_FLIP_VSYNC,id);
@@ -154,6 +176,7 @@ int installer_ui_init(void){
  if(video>=0)return 0;
  buffer_index=frame_id=boot_mode=splash_hidden=failed=0;
  done_bytes=total_bytes=initial_bytes=0;started=last_draw=0;displayed_percent=-1;
+ ui_reset_rate_estimate();
  opened=seconds();
  video=sceVideoOutOpen(ORBIS_VIDEO_USER_MAIN,ORBIS_VIDEO_OUT_BUS_MAIN,0,NULL);
  log_result("open VideoOut",video);if(video<0)return -1;
@@ -172,11 +195,49 @@ int installer_ui_init(void){
  render();return 0;
 failed:sceVideoOutClose(video);video=-1;return -1;
 }
-void installer_ui_status(const char *message){snprintf(status,sizeof(status),"%s",message);render();}
-void installer_ui_progress(uint64_t written,uint64_t total){
- if(!started){started=seconds();initial_bytes=written;}done_bytes=written;total_bytes=total;int percent=total?(int)(written*100/total):0;
- if(percent!=displayed_percent||seconds()-last_draw>=1){displayed_percent=percent;last_draw=seconds();
-  render();}
+void installer_ui_status(const char *message)
+{
+	snprintf(status,sizeof(status),"%s",message);
+	ui_reset_rate_estimate();
+	render();
+}
+void installer_ui_progress(uint64_t written,uint64_t total)
+{
+	double now=seconds();
+	last_progress_at=now;
+	if(!started){
+		started=now;
+		initial_bytes=written;
+		rate_sample_at=now;
+		rate_sample_bytes=written;
+	}
+	if(total_bytes&&written>done_bytes&&written-done_bytes>total/50u){
+		/* Whole-file verify callbacks jump progress in one frame. */
+		ema_rate=0;
+		rate_sample_at=now;
+		rate_sample_bytes=written;
+	}
+	if(rate_sample_at>0&&written>rate_sample_bytes){
+		double dt=now-rate_sample_at;
+		uint64_t dbytes=written-rate_sample_bytes;
+		if(dt>=0.5&&dt<=8.&&dbytes>=ATV_UI_MIN_RATE_BYTES){
+			double inst=(double)dbytes/dt;
+			if(inst>0&&inst<=ATV_UI_MAX_RATE_BYTES_SEC){
+				if(ema_rate<=0)ema_rate=inst;
+				else ema_rate=ATV_UI_RATE_BLEND*ema_rate+(1.-ATV_UI_RATE_BLEND)*inst;
+			}
+			rate_sample_at=now;
+			rate_sample_bytes=written;
+		}
+	}
+	done_bytes=written;
+	total_bytes=total;
+	int percent=total?(int)(written*100/total):0;
+	if(percent!=displayed_percent||now-last_draw>=1){
+		displayed_percent=percent;
+		last_draw=now;
+		render();
+	}
 }
 void installer_ui_boot_status(const char *message,const char *detail){
  if(!boot_mode){

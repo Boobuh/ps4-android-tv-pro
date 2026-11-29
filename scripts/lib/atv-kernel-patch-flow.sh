@@ -1035,6 +1035,233 @@ if head.is_file():
 PY
 }
 
+atv_kernel_ps4_b167_kexec_kaslr_present() {
+	grep -q 'ps4 kexec kaslr off' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b167_kexec_kaslr_off() {
+	atv_kernel_ps4_b167_kexec_kaslr_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec kaslr off */\n"
+text = misc.read_text()
+text = text.replace(
+	"boot_params_ptr->hdr.loadflags &= ~LOADED_HIGH;",
+	"boot_params_ptr->hdr.loadflags &= ~0x01;",
+)
+text = text.replace(
+	"boot_params_ptr->hdr.xloadflags &= ~XLF_KASLR;",
+	"boot_params_ptr->hdr.xloadflags &= ~(1U << 11);",
+)
+if mark in text and "~(1U << 11)" in text:
+	misc.write_text(text)
+	raise SystemExit(0)
+needles = (
+	"boot_params_ptr = rmode;\n",
+	"\tboot_params_ptr = rmode;\n",
+)
+ins = (
+	mark
+	+ "\tif (boot_params_ptr->hdr.type_of_loader == 0xd0) {\n"
+	"\t\tboot_params_ptr->hdr.loadflags &= ~0x01;\n"
+	"\t\tboot_params_ptr->hdr.xloadflags &= ~(1U << 11);\n"
+	"\t\tdebug_putstr(\"ATV kexec kaslr off\\n\");\n"
+	"\t}\n"
+)
+for needle in needles:
+	if needle in text:
+		misc.write_text(text.replace(needle, needle + ins, 1))
+		print("injected ps4 kexec kaslr off into misc.c")
+		raise SystemExit(0)
+raise SystemExit("b167: boot_params_ptr = rmode anchor not found in misc.c")
+PY
+}
+
+atv_kernel_ps4_b169_kexec_no_kaslr_reloc_present() {
+	grep -q 'ps4 kexec skip choose_random_location' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_ps4_b170_kexec_decompress_min_present() {
+	grep -q 'ps4 kexec decompress min' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_ps4_b171_kexec_skip_console_init_present() {
+	grep -q 'ps4 kexec skip console_init' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b171_kexec_skip_console_init() {
+	atv_kernel_ps4_b171_kexec_skip_console_init_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec skip console_init */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+changed = 0
+for needle, wrap in (
+	("\tinit_default_io_ops();\n", "init_default_io_ops"),
+	("\tconsole_init();\n", "console_init"),
+):
+	if needle not in text:
+		continue
+	text = text.replace(
+		needle,
+		mark
+		+ f"\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		f"\t\t{wrap}();\n",
+		1,
+	)
+	changed += 1
+if changed:
+	misc.write_text(text)
+	print("injected ps4 kexec skip console_init into misc.c")
+else:
+	raise SystemExit("b171: console_init anchors not found in misc.c")
+PY
+}
+
+atv_kernel_inject_b170_kexec_decompress_min() {
+	atv_kernel_ps4_b170_kexec_decompress_min_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec decompress min */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+changed = 0
+
+# No VGA/MMIO in decompress on PS4 kexec (Orbis leaves garbage screen_info).
+vid = (
+	"\tif (boot_params_ptr->screen_info.orig_video_mode == 7) {\n"
+	"\t\tvidmem = (char *) 0xb0000;\n"
+	"\t\tvidport = 0x3b4;\n"
+	"\t} else {\n"
+	"\t\tvidmem = (char *) 0xb8000;\n"
+	"\t\tvidport = 0x3d4;\n"
+	"\t}\n"
+	"\n"
+	"\tlines = boot_params_ptr->screen_info.orig_video_lines;\n"
+	"\tcols = boot_params_ptr->screen_info.orig_video_cols;\n"
+)
+if vid in text and "kexec decompress min" not in text:
+	text = text.replace(
+		vid,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader == 0xd0) {\n"
+		"\t\tlines = cols = 0;\n"
+		"\t} else {\n"
+		+ vid
+		+ "\t}\n",
+		1,
+	)
+	changed += 1
+
+san = "\tsanitize_boot_params(boot_params_ptr);\n"
+if san in text:
+	text = text.replace(
+		san,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tsanitize_boot_params(boot_params_ptr);\n",
+		1,
+	)
+	changed += 1
+
+rsdp = "\tboot_params_ptr->acpi_rsdp_addr = get_rsdp_addr();\n"
+if rsdp in text:
+	text = text.replace(
+		rsdp,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader == 0xd0)\n"
+		"\t\tboot_params_ptr->acpi_rsdp_addr = 0;\n"
+		"\telse\n"
+		"\t\tboot_params_ptr->acpi_rsdp_addr = get_rsdp_addr();\n",
+		1,
+	)
+	changed += 1
+
+# handle_relocations() — kexec gather already placed the image at 0x06000000.
+hre = re.search(
+	r"static void handle_relocations\(void \*output, unsigned long output_len,\s*\n"
+	r"\t\t\t\t\t unsigned long virt_addr\)\s*\n"
+	r"\{\n",
+	text,
+)
+if hre and "kexec skip handle_relocations" not in text:
+	insert = (
+		mark
+		+ "\tif (boot_params_ptr && boot_params_ptr->hdr.type_of_loader == 0xd0) {\n"
+		'\t\tdebug_putstr("ATV kexec skip handle_relocations\\n");\n'
+		"\t\treturn;\n"
+		"\t}\n\n"
+	)
+	text = text[: hre.end()] + insert + text[hre.end() :]
+	changed += 1
+
+if changed:
+	misc.write_text(text)
+	print("injected ps4 kexec decompress min into misc.c")
+else:
+	raise SystemExit("b170: no anchors in misc.c")
+PY
+}
+
+atv_kernel_inject_b169_kexec_no_kaslr_reloc() {
+	atv_kernel_ps4_b169_kexec_no_kaslr_reloc_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec skip choose_random_location */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+import re
+pat = re.compile(
+	r"\tchoose_random_location\(\(unsigned long\)input_data, input_len,\s*\n"
+	r"[\t ]+\(unsigned long \*\)&output,\s*\n"
+	r"[\t ]+needed_size,\s*\n"
+	r"[\t ]+&virt_addr\);\n",
+	re.M,
+)
+m = pat.search(text)
+if not m:
+	raise SystemExit("b169: choose_random_location call not found in misc.c")
+needle = m.group(0)
+replacement = (
+	mark
+	+ "\tif (boot_params_ptr->hdr.type_of_loader == 0xd0) {\n"
+	"\t\tvirt_addr = LOAD_PHYSICAL_ADDR;\n"
+	'\t\tdebug_putstr("ATV kexec skip choose_random_location\\n");\n'
+	"\t} else {\n"
+	+ needle
+	+ "\t}\n"
+)
+text = text.replace(needle, replacement, 1)
+misc.write_text(text)
+print("injected ps4 kexec skip choose_random_location into misc.c")
+PY
+}
+
 atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_ps4_kexec_memblock_reserve
 	atv_kernel_inject_ps4_init_mem_arena_end
@@ -1042,6 +1269,10 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_compressed_subarch_diag
 	atv_kernel_inject_b165_kexec_decompress
 	atv_kernel_inject_b166_kexec_decompress_harden
+	atv_kernel_inject_b167_kexec_kaslr_off
+	atv_kernel_inject_b169_kexec_no_kaslr_reloc
+	atv_kernel_inject_b170_kexec_decompress_min
+	atv_kernel_inject_b171_kexec_skip_console_init
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -1087,6 +1318,10 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b165_init_mem_present || missing+=("b165 ps4 init_mem no-shrink")
 	atv_kernel_ps4_kexec_subarch_relax_present || missing+=("b165 kexec subarch relax")
 	atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")
+	atv_kernel_ps4_b167_kexec_kaslr_present || missing+=("b167 kexec kaslr off")
+	atv_kernel_ps4_b169_kexec_no_kaslr_reloc_present || missing+=("b169 kexec no choose_random_location")
+	atv_kernel_ps4_b170_kexec_decompress_min_present || missing+=("b170 kexec decompress min")
+	atv_kernel_ps4_b171_kexec_skip_console_init_present || missing+=("b171 kexec skip console_init")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

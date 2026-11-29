@@ -84,13 +84,15 @@ baikal_icc_reboot_fixed() {
 apply_crashniels_warning_fixes() {
   atv_kernel_apply_patch "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch"
   atv_kernel_apply_patch "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"
+  atv_kernel_apply_patch "$REL/kernel/baikal/0002i-crashniels-irq-apcie-warnings.patch"
 }
 
 apply_crashniels_warning_fixes_fast() {
   # Patch stamp hit: still apply warning slices if missing (e.g. after adding 0002h).
   local h
   for h in "$REL/kernel/baikal/0002f-crashniels-kernel-warnings.patch" \
-    "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch"; do
+    "$REL/kernel/baikal/0002h-crashniels-southbridge-warnings.patch" \
+    "$REL/kernel/baikal/0002i-crashniels-irq-apcie-warnings.patch"; do
     atv_patch_already_in_tree "$h" || atv_kernel_apply_patch "$h"
   done
 }

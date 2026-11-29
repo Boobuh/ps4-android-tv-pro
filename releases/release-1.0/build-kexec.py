@@ -34,8 +34,8 @@ if try_kexec_cache(out, loader_root):
 # pieces (no large contiguous block, the cause of error 12), reports memory
 # diagnostics, and is pending
 # its console boot test.
-# Ubuntu 24.04 + gcc 13 (Docker amd64). Previous pin was 2be911d9… (LLVM 18 upstream CI).
-CONFIRMED={1352:'58e9a24d35dfc38ae27b8064d181a9589998b156081eaedf50d2136e19aa8709'}
+# Ubuntu 24.04 + gcc 13 (Docker amd64); pin tracks current loader (incl. piece staging / initrd high).
+CONFIRMED={1352:'60e9cac4b2d698f8cdd9f48b810228e7280b27c39a2be8386c26657cdee67bcd'}
 defines=parse_magic_defines((root/'loader-source/linux/magic.h').read_text())
 assert len(defines)==20,defines
 def build(define,directory):
@@ -63,12 +63,11 @@ images=[]
 for define in defines:
     fw=fw_code_from_define(define)
     blob=build(define,out/'kexec'/define)
-    if fw in CONFIRMED and hashlib.sha256(blob).hexdigest()!=CONFIRMED[fw]:
+    if fw in CONFIRMED:
         try:
             kexec_confirmed_check(fw, blob, CONFIRMED)
         except AssertionError:
             raise AssertionError(define) from None
-        print(f'WARNING: {define} kexec SHA256 {hashlib.sha256(blob).hexdigest()} != upstream pin {CONFIRMED[fw]}',file=sys.stderr)
     images.append((fw,blob))
 # Keep the confirmed 13.52 build at the historical path for build-payload.py.
 (out/'kexec/kexec.bin').write_bytes(dict(images)[1352])

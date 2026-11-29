@@ -49,6 +49,12 @@ flowchart LR
 
 - **Cause:** Bad `boot_params`, wrong `hardware_subarch`, corrupt bzImage, or MTRR/e820 mismatch → triple fault **before any printk**.
 - **Mitigations:** Kexec sets `X86_SUBARCH_PS4`; e820 map in `prepare_boot_params`; early boot inject markers (`ATV early boot: …`) + **pstore** for *next* boot if Linux runs once.
+- **Tried b166 (ruled out as sole fix):** skip TDX/SEV/unaccepted-memory in decompress + skip `tdx_early_init` on kexec — handoff OK, still no logs.
+- **Tried b167 (ruled out):** KASLR header bits in decompress — handoff OK, still no logs.
+- **Tried b169 (ruled out):** skip `choose_random_location()` on kexec — still no logs (`0x414a35d7`).
+- **Tried b168 loader (ruled out as sole fix):** high initrd @ `0x8600000` before jump — handoff OK, still no logs (same kernel family as b167).
+- **Tried b170 (ruled out):** skip VGA / sanitize / RSDP / relocs on kexec (`0x7e74acb2`) — console 2026-11-29, no `bootstrap.log`.
+- **Trying b171:** skip `console_init` + `init_default_io_ops` on kexec (`0xd0`) — stub must not touch VGA MMIO after Orbis handoff.
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 

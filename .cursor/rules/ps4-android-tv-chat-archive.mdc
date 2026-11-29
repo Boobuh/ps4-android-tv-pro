@@ -13,8 +13,9 @@ Long-running Android TV / Baikal Pro decisions are under **`docs/cursor-chats/`*
 
 When the user refers to white LED, black screen, or earlier PKG/kernel work:
 
-1. Read **`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`** (build table + ruled-out list).
-2. Grep **`docs/cursor-chats/PS4-ANDROID-TV-CURSOR-THREAD.md`** if the experiment log is stale.
+1. Read **`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`** (build table + **ruled-out** + **attempt order**).
+2. After every new **`ATV_BUILD_ID`** or console FTP pull: **append/update that log** (do not repeat ruled-out experiments).
+3. Grep **`docs/cursor-chats/PS4-ANDROID-TV-CURSOR-THREAD.md`** if the experiment log is stale.
 
 **Share screenshots (Android TV title ATVX13001):** plain JPEG on FTP at  
 `user/av_contents/photo/NPXS20001/ATVX13001/<shard>/YYYYMMDD_HHMMSS_*.jpg`  

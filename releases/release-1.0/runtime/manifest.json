@@ -1,5 +1,5 @@
 {
-  "initramfs_sha256": "6321cacc429da8d050d1cbd249e59f4ec227177e99b60d5f197abcedd5ebd297",
+  "initramfs_sha256": "706268fc6277d364c6969479098d886ec2e2661d56837f9fe4732fdb5bb1e821",
   "text_files": {
     "init": "3831895e4fd4875b392acf9794f4076d89f1d4069dd89ccb8cd309d0c86b0d8c",
     "usr/sbin/androidtv-ps4-start": "2e6e6ad952296d2e73360ab17eaad82d36ef2babf59a580a39338810b3f28ba3",

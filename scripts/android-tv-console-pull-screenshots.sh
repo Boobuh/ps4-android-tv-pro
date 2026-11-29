@@ -30,7 +30,11 @@ def list_dir(ftp, path):
         parts = line.split()
         if len(parts) < 9 or not line.startswith("-"):
             continue
-        out_items.append((parts[-1], int(parts[4])))
+        try:
+            size = int(parts[4])
+        except (ValueError, IndexError):
+            size = 0
+        out_items.append((parts[-1], size))
     return out_items
 
 def walk(ftp, path, depth=0, max_depth=3):
@@ -55,7 +59,7 @@ for root in (
 ):
     walk(ftp, root, 0, 2)
 
-for size, remote in sorted({r[2]: r[1] for r in manifest if r[0] == "FOUND"}.items(), key=lambda x: -x[1]):
+for remote, size in sorted({r[2]: r[1] for r in manifest if r[0] == "FOUND"}.items(), key=lambda x: -x[1]):
     local = out / remote.strip("/").replace("/", "__")
     try:
         with open(local, "wb") as f:
