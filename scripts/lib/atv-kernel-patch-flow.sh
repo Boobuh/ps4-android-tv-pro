@@ -1094,7 +1094,561 @@ atv_kernel_ps4_b171_kexec_skip_console_init_present() {
 	grep -q 'ps4 kexec skip console_init' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
 }
 
+atv_kernel_ps4_b175_kexec_decompress_fixup_present() {
+	grep -q 'ps4 kexec decompress debug' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_ps4_b177_kexec_skip_verify_cpu_present() {
+	grep -q 'ps4 kexec skip verify_cpu' "$DEPS/arch/x86/boot/compressed/head_64.S" 2>/dev/null
+}
+
+atv_kernel_ps4_b178_kexec_skip_load_ucode_present() {
+	grep -q 'ps4 kexec skip load_ucode' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_ps4_0002n_driver_warnings_present() {
+	grep -q 'ATV ps4 driver warning cleanup' "$DEPS/drivers/ps4/ps4-bpcie.c" 2>/dev/null
+}
+
+atv_kernel_inject_0002n_ps4_driver_warnings() {
+	atv_kernel_ps4_0002n_driver_warnings_present && return 0
+	python3 - "$DEPS" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+deps = Path(sys.argv[1])
+mark = "/* ATV ps4 driver warning cleanup */\n"
+
+baikal = deps / "drivers/ps4/baikal.h"
+text = baikal.read_text()
+if mark not in text and "sc_devfn" in text:
+    text = text.replace("\tunsigned int sc_devfn;\n", mark)
+    baikal.write_text(text)
+
+apcie = deps / "drivers/ps4/ps4-apcie.c"
+text = apcie.read_text()
+if mark not in text:
+    text = text.replace(
+        "\tstruct irq_cfg *cfg = irqd_cfg(data);\n",
+        mark + "\t(void)irqd_cfg(data);\n",
+        1,
+    )
+    text = text.replace("\tint i, base = 0;\n", "", 1)
+    old = (
+        "\tif ((ret = apcie_icc_init(sc)) < 0)\n"
+        "\t\tgoto remove_glue;\n\n"
+        "\tapcie_initialized = true;\n"
+        "\treturn 0;\n\n"
+        "remove_uart:\n"
+        "\tapcie_uart_remove(sc);\n"
+        "remove_glue:\n"
+    )
+    new = (
+        "\tif ((ret = apcie_icc_init(sc)) < 0)\n"
+        "\t\tgoto remove_glue;\n\n"
+        "\tapcie_initialized = true;\n"
+        "\treturn 0;\n\n"
+        "remove_glue:\n"
+    )
+    if old in text:
+        text = text.replace(old, new, 1)
+    apcie.write_text(text)
+
+icc_a = deps / "drivers/ps4/ps4-apcie-icc.c"
+text = icc_a.read_text()
+for fn, val in (("resetUsbPort", "0, on = 1"), ("resetBtWlan", "2, on = 3")):
+    needle = f"\tu8 off = {val};\n"
+    tag = f"ATV apcie-icc {fn}"
+    if needle in text and tag not in text:
+        text = text.replace(
+            needle,
+            f"/* {tag} */\n" + needle + "\t(void)off;\n\t(void)on;\n",
+            1,
+        )
+icc_a.write_text(text)
+
+bpcie = deps / "drivers/ps4/ps4-bpcie.c"
+text = bpcie.read_text()
+if "//this code equals msi_mask = 0;" in text:
+    dead_unmask = re.compile(
+        r"\treturn;\n\tstruct bpcie_dev \*sc = data->chip_data;\n.*?"
+        r"//this code equals msi_mask = 0;\n\}",
+        re.S,
+    )
+    text, n1 = dead_unmask.subn("\treturn;\n}", text, count=1)
+    dead_mask = re.compile(
+        r"\treturn;\n\tstruct bpcie_dev \*sc = data->chip_data;\n.*?"
+        r"//this code equals msi_mask = 0xFFFFFFFF;\n\}",
+        re.S,
+    )
+    text, n2 = dead_mask.subn("\treturn;\n}", text, count=1)
+    if n1 != 1 or n2 != 1:
+        raise SystemExit(f"0002n: bpcie dead-code strip failed unmask={n1} mask={n2}")
+
+if "#if 0 /* ATV: unused bpcie_irq_msi_compose_msg */" not in text:
+    text = text.replace(
+        "static void bpcie_irq_msi_compose_msg(struct irq_data *data,\n",
+        mark
+        + "#if 0 /* ATV: unused bpcie_irq_msi_compose_msg */\n"
+        "static void bpcie_irq_msi_compose_msg(struct irq_data *data,\n",
+        1,
+    )
+    text = text.replace(
+        "}\n\nstatic void bpcie_msi_unmask(struct irq_data *data)",
+        "}\n#endif\n\nstatic void bpcie_msi_unmask(struct irq_data *data)",
+        1,
+    )
+for sig in (
+    "static u8 get_subfunc(unsigned long hwirq) {\n",
+    "static u8 get_subfunc(unsigned int hwirq) {\n",
+):
+    if sig in text and "/* ATV: unused get_subfunc */" not in text:
+        text = text.replace(sig, "/* ATV: unused get_subfunc */\n#if 0\n" + sig, 1)
+        text = text.replace(
+            "}\n\nstatic void bpcie_msi_write_msg",
+            "}\n#endif\n\nstatic void bpcie_msi_write_msg",
+            1,
+        )
+        break
+if "/* ATV: unused bpcie_msi_calc_mask */" not in text:
+    text = text.replace(
+        "static void bpcie_msi_calc_mask(struct irq_data *data) {",
+        "/* ATV: unused bpcie_msi_calc_mask */\n#if 0\nstatic void bpcie_msi_calc_mask(struct irq_data *data) {",
+        1,
+    )
+    text = text.replace(
+        "}\n\nstatic struct irq_chip bpcie_msi_controller",
+        "}\n#endif\n\nstatic struct irq_chip bpcie_msi_controller",
+        1,
+    )
+old = (
+    "remove_uart:\n"
+    "\tbpcie_uart_remove(sc);\n"
+    "remove_glue:\n"
+    "\tbpcie_glue_remove(sc);\n"
+)
+new = (
+    "remove_uart:\n"
+    "\tbpcie_uart_remove(sc);\n"
+    "\tbpcie_glue_remove(sc);\n"
+)
+if old in text:
+    text = text.replace(old, new, 1)
+bpcie.write_text(text)
+
+icc_b = deps / "drivers/ps4/ps4-bpcie-icc.c"
+text = icc_b.read_text()
+for fn, val in (("resetUsbPort", "0, on = 1"), ("resetBtWlan", "2, on = 3")):
+    needle = f"\tu8 off = {val};\n"
+    tag = f"ATV bpcie-icc {fn}"
+    if needle in text and tag not in text:
+        text = text.replace(
+            needle,
+            f"/* {tag} */\n" + needle + "\t(void)off;\n\t(void)on;\n",
+            1,
+        )
+if "ATV bpcie-icc drop duplicate icc_reboot" not in text:
+    text = re.sub(
+        r"\nstatic void icc_reboot\(void\)\n\{\n"
+        r"\tuint8_t command\[\] = \{\n"
+        r"\t\t0, 1, 2, 0, 1, 0\n"
+        r"\t\};\n"
+        r"\tif \(bpcie_status\(\) != 1\)\n"
+        r"\t\treturn;\n"
+        r"\tbpcie_icc_cmd\(4, 1, command, sizeof\(command\), NULL, 0\);\n"
+        r"\tmdelay\(3000\);\n"
+        r"\tWARN_ON\(1\);\n"
+        r"\}\n",
+        "\n/* ATV bpcie-icc drop duplicate icc_reboot (ps4.c uses apcie icc_reboot) */\n",
+        text,
+        count=1,
+    )
+    icc_b.write_text(text)
+
+print("injected 0002n ps4 driver warning cleanup")
+PY
+}
+
+atv_kernel_ps4_b179_kexec_skip_decompress_validate_present() {
+	grep -q 'ps4 kexec skip decompress validate' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_ps4_b180_kexec_head64_harden_present() {
+	grep -q 'ps4 kexec head64 harden' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_ps4_b181_kexec_trampoline_teardown_present() {
+	grep -q 'ps4 kexec skip trampoline teardown' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_ps4_b182_kexec_head64_entry_skip_present() {
+	grep -q 'ps4 kexec head64 entry skip' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b181_kexec_trampoline_teardown() {
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec skip trampoline teardown */\n"
+text = head.read_text()
+start_fn = "asmlinkage __visible void __init __noreturn x86_64_start_kernel"
+end_fn = "void __init __noreturn x86_64_start_reservations"
+s = text.find(start_fn)
+e = text.find(end_fn, s)
+if s < 0 or e < 0:
+	raise SystemExit("b181: x86_64_start_kernel span not found in head64.c")
+chunk = text[s:e]
+kexec_if = "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+
+
+def bare(chunk: str, call: str) -> bool:
+	stripped = call.lstrip()
+	if call not in chunk:
+		return False
+	guarded = f"type_of_loader != 0xd0)\n\t\t{stripped}"
+	return guarded not in chunk
+
+
+changed = 0
+for call in (
+	"\treset_early_page_tables();\n",
+	"\tclear_bss();\n",
+	"\tclear_page(init_top_pgt);\n",
+):
+	if bare(chunk, call):
+		chunk = chunk.replace(call, mark + kexec_if + "\t\t" + call.lstrip(), 1)
+		changed += 1
+text = text[:s] + chunk + text[e:]
+if changed:
+	head.write_text(text)
+	print("injected ps4 kexec skip trampoline teardown into head64.c")
+elif mark in text:
+	raise SystemExit(0)
+else:
+	raise SystemExit("b181: trampoline teardown anchors not found in head64.c")
+PY
+}
+
+atv_kernel_inject_b182_kexec_head64_entry_skip() {
+	atv_kernel_ps4_b182_kexec_head64_entry_skip_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec head64 entry skip */\n"
+text = head.read_text()
+start_fn = "asmlinkage __visible void __init __noreturn x86_64_start_kernel"
+end_fn = "void __init __noreturn x86_64_start_reservations"
+s = text.find(start_fn)
+e = text.find(end_fn, s)
+if s < 0 or e < 0:
+	raise SystemExit("b182: x86_64_start_kernel span not found in head64.c")
+chunk = text[s:e]
+kexec_if = "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+
+
+def bare(chunk: str, call: str) -> bool:
+	stripped = call.lstrip()
+	if call not in chunk:
+		return False
+	guarded = f"type_of_loader != 0xd0)\n\t\t{stripped}"
+	return guarded not in chunk
+
+
+changed = 0
+for call in (
+	"\t__native_tlb_flush_global(this_cpu_read(cpu_tlbstate.cr4));\n",
+	"\tidt_setup_early_handler();\n",
+	"\tcopy_bootdata(__va(real_mode_data));\n",
+	"\tinit_top_pgt[511] = early_top_pgt[511];\n",
+):
+	if bare(chunk, call):
+		chunk = chunk.replace(call, mark + kexec_if + "\t\t" + call.lstrip(), 1)
+		changed += 1
+text = text[:s] + chunk + text[e:]
+if changed:
+	head.write_text(text)
+	print("injected ps4 kexec head64 entry skip into head64.c")
+else:
+	raise SystemExit("b182: head64 entry skip anchors not found")
+PY
+}
+
+atv_kernel_ps4_b181_restore_decompress_console_present() {
+	grep -q 'ps4 kexec restore decompress console' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b181_restore_decompress_console() {
+	atv_kernel_ps4_b181_restore_decompress_console_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec restore decompress console */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+skip = re.compile(
+	r"/\* ps4 kexec skip console_init \*/\n"
+	r"\tif \(boot_params_ptr->hdr.type_of_loader != 0xd0\)\n"
+	r"\t\t(init_default_io_ops|console_init)\(\);\n",
+)
+new, n = skip.subn("", text)
+if n < 1:
+	raise SystemExit("b181: no kexec console_init skip blocks in misc.c")
+anchor = (
+	"/* ps4 kexec decompress harden */\n"
+	"\tif (boot_params_ptr->hdr.type_of_loader != 0xd0) {\n"
+	"\t\tearly_tdx_detect();\n"
+	"\t\tearly_sev_detect();\n"
+	"\t}\n\n\n"
+)
+insert = anchor + mark + "\tinit_default_io_ops();\n\tconsole_init();\n\n"
+if anchor not in new:
+	raise SystemExit("b181: early_tdx anchor not found in misc.c")
+if "\tinit_default_io_ops();\n" not in new:
+	new = new.replace(anchor, insert, 1)
+else:
+	new = new.replace(anchor, anchor + mark, 1)
+misc.write_text(new)
+print("injected ps4 kexec restore decompress console into misc.c")
+PY
+}
+
+atv_kernel_inject_b180_kexec_head64_harden() {
+	atv_kernel_ps4_b180_kexec_head64_harden_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec head64 harden */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+kexec_if = "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+changed = 0
+for call in ("\tsme_early_init();\n", "\tkasan_early_init();\n"):
+	if call in text:
+		text = text.replace(
+			call,
+			mark + kexec_if + "\t\t" + call.lstrip(),
+			1,
+		)
+		changed += 1
+smap = "\tsme_map_bootdata(real_mode_data);\n"
+if smap in text:
+	text = text.replace(
+		smap,
+		mark + kexec_if + "\t\tsme_map_bootdata(real_mode_data);\n",
+		1,
+	)
+	changed += 1
+unmap = "\tsme_unmap_bootdata(real_mode_data);\n"
+if unmap in text:
+	text = text.replace(
+		unmap,
+		mark + kexec_if + "\t\tsme_unmap_bootdata(real_mode_data);\n",
+		1,
+	)
+	changed += 1
+san = "\tsanitize_boot_params(&boot_params);\n"
+if san in text:
+	text = text.replace(
+		san,
+		mark + "\tif (boot_params.hdr.type_of_loader != 0xd0)\n" + "\t\tsanitize_boot_params(&boot_params);\n",
+		1,
+	)
+	changed += 1
+if changed:
+	head.write_text(text)
+	print("injected ps4 kexec head64 harden into head64.c")
+else:
+	raise SystemExit("b180: no head64 harden anchors")
+PY
+}
+
+atv_kernel_inject_b179_kexec_skip_decompress_validate() {
+	atv_kernel_ps4_b179_kexec_skip_decompress_validate_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec skip decompress validate */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+anchor = "\t/* Validate memory location choices. */\n"
+if anchor not in text:
+	raise SystemExit("b179: validate anchor not found in misc.c")
+validation = (
+	anchor
+	+ "\tif ((unsigned long)output & (MIN_KERNEL_ALIGN - 1))\n"
+	+ '\t\terror("Destination physical address inappropriately aligned");\n'
+	+ "\tif (virt_addr & (MIN_KERNEL_ALIGN - 1))\n"
+	+ '\t\terror("Destination virtual address inappropriately aligned");\n'
+)
+idx = text.find(validation)
+if idx < 0:
+	raise SystemExit("b179: validation block prefix not found in misc.c")
+# Find end: last #endif before "Decompressing Linux"
+start = idx
+end_marker = '\tdebug_putstr("\\nDecompressing Linux... ");\n'
+end = text.find(end_marker, start)
+if end < 0:
+	raise SystemExit("b179: Decompressing Linux anchor not found")
+block = text[start:end]
+if "CONFIG_RELOCATABLE" not in block:
+	raise SystemExit("b179: unexpected validation block shape")
+indented = "".join("\t" + line if line.strip() else line for line in block.splitlines(keepends=True))
+wrapped = (
+	mark
+	+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0) {\n"
+	+ indented
+	+ "\t} else {\n"
+	+ '\t\tdebug_putstr("ATV kexec skip decompress validate\\n");\n'
+	+ "\t}\n\n"
+)
+misc.write_text(text[:start] + wrapped + text[end:])
+print("injected ps4 kexec skip decompress validate into misc.c")
+PY
+}
+
+atv_kernel_inject_b178_kexec_skip_load_ucode() {
+	atv_kernel_ps4_b178_kexec_skip_load_ucode_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec skip load_ucode_bsp */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+needles = (
+	"\tload_ucode_bsp();\n",
+	"\n\tload_ucode_bsp();\n",
+)
+for needle in needles:
+	if needle in text:
+		repl = (
+			mark
+			+ "\tif (boot_params.hdr.type_of_loader != 0xd0)\n"
+			+ "\t\tload_ucode_bsp();\n"
+		)
+		head.write_text(text.replace(needle, repl, 1))
+		print("injected ps4 kexec skip load_ucode_bsp into head64.c")
+		raise SystemExit(0)
+raise SystemExit("b178: load_ucode_bsp not found in head64.c")
+PY
+}
+
+atv_kernel_inject_b177_kexec_skip_verify_cpu() {
+	atv_kernel_ps4_b177_kexec_skip_verify_cpu_present && return 0
+	local head_asm="$DEPS/arch/x86/boot/compressed/head_64.S"
+	[[ -f "$head_asm" ]] || return 0
+	python3 - "$head_asm" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "\t/* ps4 kexec skip verify_cpu */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+needle = (
+	"\t/* Make sure cpu supports long mode. */\n"
+	"\tcall\tverify_cpu\n"
+)
+skip = (
+	mark
+	+ "\tcmpb\t$0xd0, 0x201(%esi)\t/* hdr.type_of_loader (kexec=0xd0) */\n"
+	+ "\tje\t.Lps4_kexec_skip_verify_cpu\n"
+)
+tail = (
+	"\t.Lps4_kexec_skip_verify_cpu:\n"
+)
+if needle not in text:
+	raise SystemExit("b177: verify_cpu block not found in head_64.S")
+text = text.replace(needle, skip + needle, 1)
+if ".Lps4_kexec_skip_verify_cpu:" not in text:
+	text = text.replace(
+		"\tjnz\t.Lno_longmode\n",
+		"\tjnz\t.Lno_longmode\n" + tail,
+		1,
+	)
+head.write_text(text)
+print("injected ps4 kexec skip verify_cpu into head_64.S")
+PY
+}
+
+atv_kernel_inject_b175_kexec_decompress_fixup() {
+	atv_kernel_ps4_b175_kexec_decompress_fixup_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec decompress debug */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+changed = 0
+
+# b173: skipping console_init left debug_putstr without a backend — restore console_init
+# when b170 already zeroed VGA fields for type_of_loader==0xd0.
+old_ci = (
+	mark
+	+ "/* ps4 kexec skip console_init */\n"
+	+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+	+ "\t\tconsole_init();\n"
+)
+if old_ci in text:
+	text = text.replace(old_ci, mark + "\tconsole_init();\n", 1)
+	changed += 1
+
+enc = "\tparse_mem_encrypt(&boot_params_ptr->hdr);\n"
+if enc in text and "type_of_loader != 0xd0" not in text[text.find(enc) - 120 : text.find(enc)]:
+	text = text.replace(
+		enc,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tparse_mem_encrypt(&boot_params_ptr->hdr);\n",
+		1,
+	)
+	changed += 1
+
+if changed:
+	misc.write_text(text)
+	print("injected ps4 kexec decompress fixup (b175) into misc.c")
+else:
+	raise SystemExit("b175: no decompress fixup anchors in misc.c")
+PY
+}
+
 atv_kernel_inject_b171_kexec_skip_console_init() {
+	atv_kernel_ps4_b181_restore_decompress_console_present && return 0
 	atv_kernel_ps4_b171_kexec_skip_console_init_present && return 0
 	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
 	[[ -f "$misc" ]] || return 0
@@ -1273,6 +1827,14 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b169_kexec_no_kaslr_reloc
 	atv_kernel_inject_b170_kexec_decompress_min
 	atv_kernel_inject_b171_kexec_skip_console_init
+	atv_kernel_inject_b175_kexec_decompress_fixup
+	atv_kernel_inject_b177_kexec_skip_verify_cpu
+	atv_kernel_inject_b178_kexec_skip_load_ucode
+	atv_kernel_inject_b179_kexec_skip_decompress_validate
+	atv_kernel_inject_b180_kexec_head64_harden
+	atv_kernel_inject_b181_kexec_trampoline_teardown
+	atv_kernel_inject_b181_restore_decompress_console
+	atv_kernel_inject_b182_kexec_head64_entry_skip
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -1286,6 +1848,7 @@ atv_kernel_inject_ps4_post_initrd_hooks() {
 	atv_kernel_inject_initramfs_diag
 	atv_kernel_inject_setup_arch_done
 	atv_kernel_inject_b162_early_boot_path
+	atv_kernel_inject_0002n_ps4_driver_warnings
 	atv_kernel_inject_b163_kexec_arena
 }
 
@@ -1308,6 +1871,7 @@ atv_kernel_assert_baikal_policy() {
 	grep -q 'ps4_bridge_mode_fixup' "$DEPS/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c" 2>/dev/null \
 		|| missing+=("ps4_bridge v60 (0002e)")
 	atv_kernel_early_boot_diag_present || missing+=("early boot diag inject")
+	atv_kernel_ps4_0002n_driver_warnings_present || missing+=("0002n ps4 driver warning cleanup")
 	atv_kernel_ps4_initrd_fixup_present || missing+=("PS4 initrd direct-map (setup.c)")
 	atv_kernel_ps4_mtrr_skip_present || missing+=("PS4 mtrr_trim skip (setup.c)")
 	atv_kernel_initramfs_diag_present || missing+=("initramfs unpack diag")
@@ -1321,7 +1885,18 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b167_kexec_kaslr_present || missing+=("b167 kexec kaslr off")
 	atv_kernel_ps4_b169_kexec_no_kaslr_reloc_present || missing+=("b169 kexec no choose_random_location")
 	atv_kernel_ps4_b170_kexec_decompress_min_present || missing+=("b170 kexec decompress min")
-	atv_kernel_ps4_b171_kexec_skip_console_init_present || missing+=("b171 kexec skip console_init")
+	if ! atv_kernel_ps4_b181_restore_decompress_console_present \
+		&& ! atv_kernel_ps4_b171_kexec_skip_console_init_present; then
+		missing+=("b171/b181 kexec decompress console")
+	fi
+	atv_kernel_ps4_b175_kexec_decompress_fixup_present || missing+=("b175 kexec decompress fixup")
+	atv_kernel_ps4_b177_kexec_skip_verify_cpu_present || missing+=("b177 kexec skip verify_cpu")
+	atv_kernel_ps4_b178_kexec_skip_load_ucode_present || missing+=("b178 kexec skip load_ucode_bsp")
+	atv_kernel_ps4_b179_kexec_skip_decompress_validate_present || missing+=("b179 kexec skip decompress validate")
+	atv_kernel_ps4_b180_kexec_head64_harden_present || missing+=("b180 kexec head64 harden")
+	atv_kernel_ps4_b181_kexec_trampoline_teardown_present || missing+=("b181 kexec skip trampoline teardown")
+	atv_kernel_ps4_b181_restore_decompress_console_present || missing+=("b181 kexec restore decompress console")
+	atv_kernel_ps4_b182_kexec_head64_entry_skip_present || missing+=("b182 kexec head64 entry skip")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

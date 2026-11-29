@@ -30,6 +30,13 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b167 KASLR header bits only** | Console tested — still no `bootstrap.log` |
 | **b169 `choose_random_location` skip only** | Console b169 — still no `bootstrap.log` |
 | **b170 decompress-min** (VGA/sanitize/RSDP/relocs skip) | **2026-11-29** FTP `022146`: verify 5/5, high `0x8600000`, kexec **9 rc=0**, kernel `0x7e74acb2` — **no** Linux logs |
+| **b176 loader e820 preserve** | **2026-11-29** FTP `050212`: kernel `0x6c01e78d`, kexec **9 rc=0** — **no** `bootstrap.log` |
+| **b177 head_64.S verify_cpu skip** | **2026-11-29** deep pull: kernel `0x6af94902`, initrd `0xb99f1948`, verify 5/5, kexec **9 rc=0** — **no** `bootstrap.log` |
+| **b178 probe initramfs (~7 MB)** | **2026-11-29 ~06:32** deep pull: kernel `0xaf27d97a`, initrd `0xf7a5834d`, verify 5/5 — **no** `bootstrap.log` → **not** huge-initrd-only; death is **pre-`/init`** |
+| **b179 skip decompress validate** | **2026-11-29** post-install pull: kernel `0xd9c54f60`, initrd `0x6bd71068`, verify 5/5 — **no** `bootstrap.log` |
+| **b180 head64 SME/KASAN skip** | **2026-11-29 ~07:23** pull: kernel `0xf9d8ea2f`, verify 5/5 — **no** `bootstrap.log` |
+| **b181 trampoline + decompress console (partial inject)** | **2026-11-29 ~08:37** deep pull: kernel `0xcc33a46d`, verify 5/5 — **no** `bootstrap.log`; shipped image still ran `clear_bss`/`clear_page` |
+| **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
 
@@ -90,6 +97,15 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b170 kexec-decompress-min | `0x7e74acb2` / initrd `0x7e327b22` | **Decompress:** no VGA, skip **sanitize_boot_params** / **get_rsdp** / **handle_relocations** on kexec (`atv_kernel_inject_b170_*`); **loader:** b168 high-initrd preference unchanged | **No** | **2026-11-29 FTP** `tmp/ps4-android-tv-check-20261129-022146`: verify 5/5, high initrd, kexec OK — no bootstrap |
 | b171 kexec-skip-decompress-console | `0x4a7cf0e9` / initrd `0x86b7ebea` | **Decompress:** skip **`console_init`** + **`init_default_io_ops`** on kexec; installer UI ETA/speed fix; kexec pin `60e9cac4…` | **No** | **2026-11-29 FTP:** kexec **9 rc=0**, high initrd — **no** Linux logs (console still on b171; b172 not installed yet) |
 | b172 kernel-0002m-warnings | `0x06d68a98` / initrd *(PKG rebuild)* | **b171** skip + **`0002m`** + **3 min Orbis autoreboot** (`reboot RB_AUTOBOOT`) | **?** | **2026-11-29:** PKG **`Android-TV-for-PS4.pkg`** built+FTP (`fcd5b2d7…`) — **install via Package Installer** |
+| b173 payload-fail-reboot | `0x06d68a98` | Orbis autoreboot → payload fail-reboot only | **No** | **2026-11-29 FTP:** installed; kexec **9 rc=0**, no Linux logs (`034630`) |
+| b175 kexec-decompress-fixup | `0x0cb27a89` | Restore `console_init` on kexec; skip `parse_mem_encrypt`; loader **wiped e820** (bug); `ramoops`+`panic=30` | **No** | **2026-11-29 04:31 FTP** `043155`: verify 5/5, kexec **9 rc=0**, high `0x8600000` — no `bootstrap.log` |
+| b176 kexec-preserve-e820 | `0x6c01e78d` / initrd `0x83357939` | Remove b175 **`memset(bp_lo,0,hdr)`** — keeps `e820_map` at jump | **No** | **2026-11-29 05:02 FTP** `050212`: verify 5/5, kexec **9 rc=0** — no `bootstrap.log` |
+| b177 xmb-art-snd0 | `0x6af94902` / initrd `0xb99f1948` | **head_64.S:** skip **`verify_cpu`** on kexec (`0xd0`); **snd0.at9**; legacy pic1/pic0 metadata | **No** | **2026-11-29 ~06:05 deep pull** — verify 5/5, kexec OK — **no** `bootstrap.log` |
+| b178 probe-initramfs | `0xaf27d97a` / initrd `0xf7a5834d` (~7 MB) | **head64:** skip **`load_ucode_bsp`** on kexec; **probe** `runtime-probe/init` | **No** | **2026-11-29 ~06:32 deep pull** — ruled out Android initramfs size |
+| b179 decompress-validate | `0xd9c54f60` / initrd `0x6bd71068` | **misc.c:** skip **`extract_kernel` alignment/size `error()`** checks on kexec; full initramfs restored | **No** | **2026-11-29** console after install |
+| b180 head64-harden | `0xf9d8ea2f` / initrd `0x6bd71068` | **head64.c:** skip **`sme_*` / `kasan_early_init` / `sanitize_boot_params`** on kexec | **No** | **2026-11-29** pull: verify 5/5, no `bootstrap.log` |
+| b181 trampoline-console | `0xcc33a46d` / initrd `0x6bd71068` | **head64:** skip trampoline teardown on kexec; **misc.c:** restore decompress console | **No** | **2026-11-29** deep pull — inject only wrapped **`reset_early_page_tables`** (loop bug); **`clear_bss` / `clear_page` still ran** |
+| b182 head64-entry | `0x94bd65ad` / initrd `0xc6c55582` | **Fix b181** inject loop; skip **TLB flush / IDT / `copy_bootdata` / top_pgt stitch** on kexec (`0xd0`) | **?** | **2026-11-29** FTP |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -141,7 +157,15 @@ Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`typ
 | C | b168 | *(kernel same as B)*; loader prefers **high** initrd | high `0x8600000` | **No** |
 | D | b169 | Skip `choose_random_location()` on kexec | high | **No** |
 | E | b170 | Skip VGA, `sanitize_boot_params`, `get_rsdp_addr`, `handle_relocations` | high | **No** |
-| F | b171 / b172 | Skip `console_init`, `init_default_io_ops` on kexec; b172 = kernel `0x06d68a98` | high | **Pending console** |
+| F | b171–b173 | Skip `console_init` on kexec (MMIO hypothesis) | high | **No** — same death on **b173** |
+| G | b175 | Restore `console_init`; skip `parse_mem_encrypt`; loader **full pre-hdr memset** (e820 bug) | high | **No** — console 043155 |
+| H | b176 | Loader **keep e820** (drop pre-hdr memset) | high | **No** — console 050212 |
+| I | b177 | compressed **`head_64.S`** skip **`verify_cpu`** when `type_of_loader==0xd0` | high | **No** — deep pull 2026-11-29 |
+| J | b178 | **head64** skip **`load_ucode_bsp`** + **probe initramfs** (~7 MB) | high | **No** — pre-`/init` |
+| K | b179 | **misc.c** skip decompress **validate** on kexec (`0xd0`) | high | **No** |
+| L | b180 | **head64.c** skip **SME/KASAN/sanitize** on kexec entry | high | **No** |
+| M | b181 | Trampoline teardown + restore decompress console | high | **No** — partial inject |
+| N | b182 | **Complete** trampoline skip + skip IDT/copy_bootdata/TLB on kexec entry | high | **Shipped** |
 
 Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
 
@@ -172,10 +196,16 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 6 | b168 | Kexec: high initrd first (was low-first b164–b167) | **Console tested** — high staging OK, no Linux logs |
 | 7 | b169 | Decompress: skip `choose_random_location` on kexec (`panic=0`) | **Console tested** — no Linux logs |
 | 8 | b170 | Decompress: skip VGA/sanitize/rsdp/relocs on kexec | **Console No** — ruled out |
-| 9 | b171 | Skip decompress `console_init` on kexec (MMIO hang hypothesis) | **Shipped** — kernel `0x4a7cf0e9`; see b172 rebuild |
-| 9b | b172 | b171 + `0002m` warning hygiene (no `-Wno` mask) | **Ready** — kernel `0x06d68a98`, validate build OK |
-| 10 | *(if b171/b172 fail)* | UART @ `0xC890E000` or compare `kexec-e820.log` vs working ps4-linux-baikal | **Planned** |
-| 10 | *(if b170 fails)* | Minimal initramfs A/B (high staging + tiny cpio) | **Deferred** — separates decompress from huge Android cpio |
+| 9 | b171 | Skip decompress `console_init` on kexec (MMIO hang hypothesis) | **Ruled out** — b173 still no `bootstrap.log` |
+| 9b | b172–b173 | `0002m` + payload fail-reboot | **Shipped** — handoff OK, early kernel hang |
+| 10 | b175 | b171 partial undo + loader pre-hdr memset | **No** — wiped e820 at jump |
+| 11 | b176 | Preserve e820 in `bp_lo`; screen_info scrub only | **No** — deep pull |
+| 12 | b177 | `head_64.S` skip `verify_cpu` on kexec | **No** — ruled out |
+| 13 | b178 | Probe initramfs + skip `load_ucode_bsp` | **No** — tiny cpio still no `bootstrap.log` |
+| 14 | b179 | Skip `extract_kernel` validate on kexec | **No** |
+| 15 | b180 | head64 SME/KASAN/sanitize skip on kexec | **No** |
+| 16 | b181 | Skip trampoline teardown + restore decompress console on kexec | **No** — only `reset_early_page_tables` guarded |
+| 17 | b182 | Fix b181 + skip TLB/IDT/copy_bootdata/top_pgt stitch on kexec | **Shipped** — pending console |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
 
@@ -192,7 +222,17 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest pull (2026-11-29 03:19):** **b171** on HDD (`package-build-id` match), kernel **`0x4a7cf0e9`**, initrd **`0x86b7ebea`**, **high** `initrd_pa=0x8600000`, kexec **stage=9 rc=0** `layout_ok=1` — launcher stops after handoff release (no post-release stages 8–11 in log); **no** `bootstrap.log` / `progress.log` (`tmp/ps4-android-tv-check-20261129-031907`).
+**Latest ship:** **b182** `1.1-b182-kexec-head64-entry` on FTP — kernel **`0x94bd65ad`**, initrd **`0xc6c55582`**. Install PKG → open app once → one boot.
+
+**Latest pull (2026-11-29 ~08:37):** **b181** installed — verify 5/5, kexec OK, kernel **`0xcc33a46d`**, initrd **`0x6bd71068`**, **`layout_ok=1`**, no `bootstrap.log`. **b181 ruled out** (trampoline hypothesis incomplete in shipped image).
+
+**b182 hypothesis (no UART):** b181 inject bug left **`clear_bss` / `clear_page(init_top_pgt)`** executing on kexec. Additionally skip **`__native_tlb_flush_global`**, **`idt_setup_early_handler`**, redundant **`copy_bootdata`**, and **`init_top_pgt[511]`** stitch — Orbis/decompress already established boot_params and page tables.
+
+**Prior pull (2026-11-29 05:02):** **b176** — no `bootstrap.log`; e820 preserve ruled out.
+
+**Prior pull (04:31):** b175 — e820 memset bug identified; **b176** loader fix.
+
+**Prior pull (2026-11-29 03:19):** `tmp/ps4-android-tv-check-20261129-031907` (identical verdict).
 
 **Prior pull (2026-11-29 02:21):** **b170** — **VERDICT: no initramfs logging** (`tmp/ps4-android-tv-check-20261129-022146`).
 
