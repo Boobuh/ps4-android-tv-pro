@@ -25,6 +25,7 @@
 | `corrupt patch` / silent skip on `0002m` | Hand-edited unified diff | Regenerate with Docker: apply `0002f`+`0002i`, temp commit, edit, `git diff HEAD` (see script in chat / regen notes) |
 | `bpcie_create_irq_domain` conflicting types | Wrong prototype in `baikal.h` | `struct irq_domain *bpcie_create_irq_domain(struct bpcie_dev *, struct pci_dev *)` |
 | `icc_i2c_*` still missing prototype | Declarations only in `baikal.h` | Declare in **`aeolia.h`** (`icc/i2c.c` includes aeolia) |
+| Manual power button after frozen boot | Launcher loop still running on Orbis | **`boot-stage.c`:** `sceSystemServiceRequestReboot()` **3 min** after payload OK (5 min hard fail) |
 | `Runtime snapshot belongs to a different archive` | `runtime/manifest.json` stale vs assets | `scripts/lib/atv-runtime-preflight.sh` before docker release |
 | Optional patch vanished (b137 diag) | `optional` used to hide `--check` failures | Required patches use `git apply --check` first (`atv-kernel-patch-flow.sh`) |
 | v60 slice partially applied | Non-strict slice dir used to continue | Any slice `failed > 0` aborts (`atv-kernel-patch-flow.sh`) |

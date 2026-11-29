@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <sys/stat.h>
 #include <orbis/libkernel.h>
+#include <orbis/SystemService.h>
 #include "payload-send.h"
 #include "bundled-payload.h"
 #include "installer-ui.h"
@@ -24,6 +25,9 @@
 #define ROOT "/user/app/ps4-android"
 #endif
 extern int ps4_as_root(void (*fn)(void *),void *arg);
+/* After kexec the console often hangs until power-cycle; reboot Orbis ~3 min post-delivery. */
+#define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (180ULL * 1000000ULL)
+#define ATV_LAUNCH_HARD_TIMEOUT_US (300ULL * 1000000ULL)
 static int logfd=-1,controlfd=-1,resultfd=-1,access_error;
 static struct atv_launch_control control;
 static int regular_file(int fd){struct stat st;return fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode);}
@@ -312,7 +316,7 @@ int atv_launch_with_progress(void){
  char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm Linux boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
  unsigned long long started=sceKernelGetProcessTime(),last_draw=0;
- int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0;
+ int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0,autoreboot_done=0;
  for(;;){
   unsigned long long now=sceKernelGetProcessTime();
   struct atv_launch_status status;
@@ -383,8 +387,16 @@ int atv_launch_with_progress(void){
    installer_ui_boot_extras(screen_extras);
    last_draw=now;
   }
-  /* A timeout is a failure guard, never a condition for starting Linux. */
-  if(now-started>300000000ULL){log_payload_post_release();return fail("Android TV startup did not complete",ETIMEDOUT);}
+  if(!autoreboot_done&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
+   autoreboot_done=1;
+   marker("Auto-reboot: 3 min after payload delivery (frozen handoff recovery)\n");
+   log_payload_post_release();
+   int rrc=sceSystemServiceRequestReboot();
+   snprintf(line,sizeof(line),"sceSystemServiceRequestReboot rc=%d\n",rrc);
+   marker(line);
+  }
+  /* Hard cap if reboot syscall did not restart the console. */
+  if(now-started>ATV_LAUNCH_HARD_TIMEOUT_US){log_payload_post_release();return fail("Android TV startup did not complete",ETIMEDOUT);}
   sceKernelUsleep(50000);
  }
 }

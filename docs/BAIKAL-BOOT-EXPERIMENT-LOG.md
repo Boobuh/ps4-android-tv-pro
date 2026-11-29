@@ -88,7 +88,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b168 kexec-high-initrd | `0x29e4094f` / initrd `0x115d69d8` | **Loader:** prefer **high** initrd after kernel workspace (neocine layout); low initrd fallback only | **No** | **2026-11-29:** verify 5/5, **high** `initrd_pa=0x8600000`, kexec **9 rc=0** — **no** Linux logs (`tmp/ps4-android-tv-check-20261129-012954`) |
 | b169 kexec-no-kaslr-reloc | `0x414a35d7` / initrd `0x1c1ea69d` | **Decompress:** skip **`choose_random_location`** when `type_of_loader=0xd0`; **cmdline `panic=0`**; high initrd (b168 loader) | **No** | **2026-11-29:** verify 5/5, high `0x8600000`, kexec **9 rc=0** — no Linux logs (`tmp/ps4-android-tv-check-20261129-014527`) |
 | b170 kexec-decompress-min | `0x7e74acb2` / initrd `0x7e327b22` | **Decompress:** no VGA, skip **sanitize_boot_params** / **get_rsdp** / **handle_relocations** on kexec (`atv_kernel_inject_b170_*`); **loader:** b168 high-initrd preference unchanged | **No** | **2026-11-29 FTP** `tmp/ps4-android-tv-check-20261129-022146`: verify 5/5, high initrd, kexec OK — no bootstrap |
-| b171 kexec-skip-decompress-console | `0x4a7cf0e9` / initrd *(same family)* | **Decompress:** skip **`console_init`** + **`init_default_io_ops`** on kexec; installer UI ETA/speed fix; kexec pin `60e9cac4…` | **?** | **2026-11-29:** PKG built+FTP — **superseded by b172** (same kexec skip; kernel rebuilt) |
+| b171 kexec-skip-decompress-console | `0x4a7cf0e9` / initrd `0x86b7ebea` | **Decompress:** skip **`console_init`** + **`init_default_io_ops`** on kexec; installer UI ETA/speed fix; kexec pin `60e9cac4…` | **No** | **2026-11-29 FTP:** kexec **9 rc=0**, high initrd — **no** Linux logs (console still on b171; b172 not installed yet) |
 | b172 kernel-0002m-warnings | `0x06d68a98` / initrd *(rebuild)* | **b171** behavior + **`0002m`** (southbridge prototypes/formats, drop **`0002h`** `-Wno`); `CONFIG_DRM_AMDGPU_CIK=y` | **?** | **2026-11-29:** validate Docker build **9847808** B, CRC32 **`0x06d68a98`** — **ship PKG / await console** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
@@ -192,7 +192,9 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest pull (2026-11-29 02:21):** **b170** on HDD, kernel **`0x7e74acb2`**, initrd **`0x7e327b22`**, **high** `initrd_pa=0x8600000`, kexec **9 rc=0**, payload **`51599a1e…`** — **VERDICT: no initramfs logging** (`tmp/ps4-android-tv-check-20261129-022146`).
+**Latest pull (2026-11-29 03:19):** **b171** on HDD (`package-build-id` match), kernel **`0x4a7cf0e9`**, initrd **`0x86b7ebea`**, **high** `initrd_pa=0x8600000`, kexec **stage=9 rc=0** `layout_ok=1` — launcher stops after handoff release (no post-release stages 8–11 in log); **no** `bootstrap.log` / `progress.log` (`tmp/ps4-android-tv-check-20261129-031907`).
+
+**Prior pull (2026-11-29 02:21):** **b170** — **VERDICT: no initramfs logging** (`tmp/ps4-android-tv-check-20261129-022146`).
 
 **Root-cause read (b170):** Orbis/kexec path **validated**; death remains in **decompressed stub** (`extract_kernel`) before initramfs — next narrow target is **VGA/console MMIO** in stub (`console_init` after garbage `screen_info`), not loader staging.
 
