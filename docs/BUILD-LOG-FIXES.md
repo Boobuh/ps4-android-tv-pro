@@ -17,6 +17,7 @@
 | `.config: override: reassigning to symbol CMDLINE_BOOL` | Fragment duplicated kconfig keys | Merge in `android-tv-kernel-baikal-build.sh` (no duplicate BOOL) |
 | `ld: linux_thunk.o: missing .note.GNU-stack` | Assembly note missing | `linux_thunk.S` + `-Wa,--noexecstack` / `-Wl,--no-warn-rwx-segments` for kexec |
 | `ld: RWX permissions` on kexec/boot-payload | Intentional PIE loaders | Harmless; linker warned suppressed where supported |
+| `ld: section .bss type changed to PROGBITS` | `BYTE(0)`/`LONG` pad after NOBITS `.bss` for raw BIN | Fold `.bss` into already-PROGBITS `.data` in `helpers/linker.x` + `kexec.ld` |
 | `ipt_ECN.c` / `xt_CONNMARK` / dirty git after `reset --hard` on Mac | **Case-insensitive** `/Users/Shared` kernel git tree | Docker: **`ATV_KERNEL_DOCKER_TREE=1`** (default) — clone+build under `/var/tmp` in container |
 | `corrupt ps4-bpcie.c` / `bpcie_msi_unmask` duplicated | Half-applied v60 slices on Docker volume | `git reset --hard && clean -fdx` in volume (see `atv-kernel-crashniels-tree.sh`); `docker volume rm -f atv-kernel-src` if still bad |
 | `rm: cannot remove '/var/tmp/atv-crashniels-linux': Device or resource busy` | `ATV_KERNEL_RECLONE=1` + mounted volume | Do **not** `rm -rf` the mount; reset git in-place or remove volume while no container runs |
@@ -25,7 +26,7 @@
 | `corrupt patch` / silent skip on `0002m` | Hand-edited unified diff | Regenerate with Docker: apply `0002f`+`0002i`, temp commit, edit, `git diff HEAD` (see script in chat / regen notes) |
 | `bpcie_create_irq_domain` conflicting types | Wrong prototype in `baikal.h` | `struct irq_domain *bpcie_create_irq_domain(struct bpcie_dev *, struct pci_dev *)` |
 | `icc_i2c_*` still missing prototype | Declarations only in `baikal.h` | Declare in **`aeolia.h`** (`icc/i2c.c` includes aeolia) |
-| Manual power button after frozen boot | Launcher loop still running on Orbis | **`boot-stage.c`:** `sceSystemServiceRequestReboot()` **3 min** after payload OK (5 min hard fail) |
+| Manual power button after kexec prep fails | Orbis app gone after handoff | **`boot-payload.c`:** `sceKernelReboot` when **`out.rc!=0`** (no reboot on stage-11 success) |
 | `Runtime snapshot belongs to a different archive` | `runtime/manifest.json` stale vs assets | `scripts/lib/atv-runtime-preflight.sh` before docker release |
 | Optional patch vanished (b137 diag) | `optional` used to hide `--check` failures | Required patches use `git apply --check` first (`atv-kernel-patch-flow.sh`) |
 | v60 slice partially applied | Non-strict slice dir used to continue | Any slice `failed > 0` aborts (`atv-kernel-patch-flow.sh`) |

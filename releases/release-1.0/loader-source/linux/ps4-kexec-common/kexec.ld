@@ -17,9 +17,16 @@ SECTIONS {
     _start = .;
     .init : { *(.init) *(.init.*) }
     .text : { *(.text) *(.text.*) }
-    .data : { *(.data) *(.data.*) }
     .rodata : { *(.rodata) *(.rodata.*) }
-    .bss : { *(.bss) *(.bss.*) *(COMMON)}
-    .footer : { LONG(0xdeadbeef) } /* make sure .bss is padded out in raw binary */
+    /*
+     * Raw kexec.bin must cover BSS (objcopy -O binary). Fold .bss into the
+     * already-PROGBITS .data section with a pad marker so ld does not warn
+     * about a dedicated .bss NOBITS→PROGBITS type change.
+     */
+    .data : {
+        *(.data) *(.data.*)
+        *(.bss) *(.bss.*) *(COMMON)
+        LONG(0xdeadbeef)
+    }
     _end = .;
 }
