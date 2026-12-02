@@ -1597,6 +1597,142 @@ print("injected ps4 kexec skip platform quirks (b185)")
 PY
 }
 
+atv_kernel_ps4_b186_kexec_skip_decompress_console_present() {
+	grep -q 'ps4 kexec b186 skip decompress console' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b186_kexec_skip_decompress_console() {
+	atv_kernel_ps4_b186_kexec_skip_decompress_console_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec b186 skip decompress console */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+old = (
+	"/* ps4 kexec restore decompress console */\n"
+	"\tinit_default_io_ops();\n"
+	"\tconsole_init();\n\n"
+)
+new = (
+	mark
+	+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0) {\n"
+	"\t\tinit_default_io_ops();\n"
+	"\t\tconsole_init();\n"
+	"\t}\n\n"
+)
+if old not in text:
+	raise SystemExit("b186: b181 restore decompress console block not found")
+misc.write_text(text.replace(old, new, 1))
+print("injected ps4 kexec b186 skip decompress console")
+PY
+}
+
+atv_kernel_ps4_b186_restore_platform_quirks_present() {
+	grep -q 'ps4 kexec restore platform quirks' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b186_restore_platform_quirks() {
+	atv_kernel_ps4_b186_restore_platform_quirks_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+stamp = "/* ps4 kexec restore platform quirks */\n"
+text = head.read_text()
+if stamp in text:
+	raise SystemExit(0)
+pat = (
+	"/\\* ps4 kexec skip platform quirks \\*/\n"
+	"\tif \\(boot_params\\.hdr\\.type_of_loader != 0xd0\\)\n"
+	"\t\\tx86_early_init_platform_quirks\\(\\);\n"
+)
+new, n = re.subn(pat, stamp + "\tx86_early_init_platform_quirks();\n", text, count=1)
+if n != 1:
+	if "ps4 kexec skip platform quirks" not in text:
+		text = text.replace(
+			"void __init __noreturn x86_64_start_reservations",
+			stamp + "void __init __noreturn x86_64_start_reservations",
+			1,
+		)
+		head.write_text(text)
+		raise SystemExit(0)
+	raise SystemExit("b186: platform quirks unwrap failed")
+head.write_text(new)
+print("injected ps4 kexec restore platform quirks (b186)")
+PY
+}
+
+atv_kernel_ps4_b186_kexec_guard_head64_printk_present() {
+	grep -q 'ps4 kexec guard head64 printk' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b186_kexec_guard_head64_printk() {
+	atv_kernel_ps4_b186_kexec_guard_head64_printk_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec guard head64 printk */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+kexec_if = "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+changed = 0
+enter = '\n\tprintk(KERN_ALERT "ATV early boot: x86_64_start_kernel enter\\n");\n'
+if enter in text:
+	text = text.replace(
+		enter,
+		"\n"
+		+ mark
+		+ kexec_if
+		+ '\t\tprintk(KERN_ALERT "ATV early boot: x86_64_start_kernel enter\\n");\n',
+		1,
+	)
+	changed += 1
+res_marker = (
+	'\tprintk(KERN_ALERT "ATV early boot: before start_kernel subarch=%u\\n",\n'
+	"\t       boot_params.hdr.hardware_subarch);\n"
+)
+if res_marker in text:
+	text = text.replace(
+		res_marker,
+		mark
+		+ "\tif (boot_params.hdr.type_of_loader != 0xd0)\n"
+		+ "\t\tprintk(KERN_ALERT \"ATV early boot: before start_kernel subarch=%u\\n\",\n"
+		+ "\t\t       boot_params.hdr.hardware_subarch);\n",
+		1,
+	)
+	changed += 1
+if changed:
+	head.write_text(text)
+	print("injected ps4 kexec guard head64 printk (b186)")
+elif "ATV early boot: x86_64_start_kernel enter" in text:
+	head.write_text(
+		text.replace(
+			"asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+			mark + "asmlinkage __visible void __init __noreturn x86_64_start_kernel",
+			1,
+		)
+	)
+	raise SystemExit(0)
+else:
+	raise SystemExit("b186: head64 printk anchors missing")
+PY
+}
+
 atv_kernel_ps4_b181_restore_decompress_console_present() {
 	grep -q 'ps4 kexec restore decompress console' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
 }
@@ -2053,6 +2189,9 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b184_kexec_restore_clear_bss
 	atv_kernel_inject_b185_kexec_restore_cr4_tlb
 	atv_kernel_inject_b185_kexec_skip_platform_quirks
+	atv_kernel_inject_b186_kexec_skip_decompress_console
+	atv_kernel_inject_b186_restore_platform_quirks
+	atv_kernel_inject_b186_kexec_guard_head64_printk
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -2120,7 +2259,13 @@ atv_kernel_assert_baikal_policy() {
 		|| missing+=("b183/b185 kexec cr4+tlb path")
 	atv_kernel_ps4_b184_kexec_restore_clear_bss_present || missing+=("b184 kexec restore clear_bss")
 	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present || missing+=("b185 kexec restore cr4+tlb")
-	atv_kernel_ps4_b185_kexec_skip_platform_quirks_present || missing+=("b185 kexec skip platform quirks")
+	atv_kernel_ps4_b186_restore_platform_quirks_present \
+		|| atv_kernel_ps4_b185_kexec_skip_platform_quirks_present \
+		|| missing+=("b185/b186 platform quirks path")
+	atv_kernel_ps4_b186_kexec_skip_decompress_console_present \
+		|| atv_kernel_ps4_b181_restore_decompress_console_present \
+		|| missing+=("b181/b186 decompress console path")
+	atv_kernel_ps4_b186_kexec_guard_head64_printk_present || missing+=("b186 kexec guard head64 printk")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

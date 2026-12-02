@@ -111,7 +111,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b182 head64-entry | `0x94bd65ad` / initrd `0xc6c55582` | Skip **TLB / IDT / `copy_bootdata` / top_pgt** on kexec | **No** | **2026-11-29 ~09:03** deep pull — verify 5/5, no `bootstrap.log` |
 | b183 bootdata-cr4 | `0xc4a726db` / initrd `0xd7045719` | TLB-only skip + restore bootdata/IDT/top_pgt; skip **`cr4_init_shadow`** on kexec | **No** | **2026-11-29 ~09:25** deep pull |
 | b184 restore-bss | `0x98b58f3b` / initrd `0xf61a6988` | **Always `clear_bss()`** on kexec; trampoline skip = page tables only | **No** | **2026-11-29 ~09:41** deep pull |
-| b185 cr4-tlb-quirks | `0xdf7bdb22` / initrd `0xc40a0d31` | Restore CR4+TLB on kexec; skip **`x86_early_init_platform_quirks`** | **?** | **2026-11-29** FTP |
+| b185 cr4-tlb-quirks | `0xdf7bdb22` / initrd `0xc40a0d31` | Restore CR4+TLB on kexec; skip **`x86_early_init_platform_quirks`** | **?** | FTP only — console still on **b184** when last pull succeeded |
+| b186 console-quirks | `0x3494635a` / initrd `0x83589b59` | Skip **decompress console** on kexec; **restore platform quirks**; **guard head64 printk** on kexec | **?** | **2025-12-02** FTP |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -174,7 +175,8 @@ Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`typ
 | N | b182 | Trampoline skip + skip IDT/copy_bootdata/TLB on kexec entry | high | **No** |
 | O | b183 | Restore required head64 init + skip `cr4_init_shadow` on kexec | high | **No** |
 | P | b184 | **Restore `clear_bss`** on kexec (BSS must be zeroed) | high | **No** |
-| Q | b185 | **Restore CR4+TLB**; skip **platform quirks** on kexec | high | **Shipped** |
+| Q | b185 | **Restore CR4+TLB**; skip **platform quirks** on kexec | high | **Untested** on console |
+| R | b186 | Decompress **no console** on kexec; restore quirks; guard head64 printk | high | **Shipped** |
 
 Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
 
@@ -217,7 +219,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 17 | b182 | Fix b181 + skip TLB/IDT/copy_bootdata/top_pgt stitch on kexec | **No** — deep pull ~09:03 |
 | 18 | b183 | Restore copy_bootdata/IDT/top_pgt; skip `cr4_init_shadow` on kexec | **No** |
 | 19 | b184 | Restore `clear_bss()` on kexec trampoline skip path | **No** |
-| 20 | b185 | Restore cr4/TLB; skip `x86_early_init_platform_quirks` on kexec | **Shipped** |
+| 20 | b185 | Restore cr4/TLB; skip `x86_early_init_platform_quirks` on kexec | **Untested** |
+| 21 | b186 | No decompress console on kexec; restore quirks; guard head64 printk | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
 
@@ -234,7 +237,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b185** `1.1-b185-kexec-cr4-tlb-quirks` — kernel **`0xdf7bdb22`**, initrd **`0xc40a0d31`**. Install PKG → open app once → one boot.
+**Latest ship:** **b186** `1.1-b186-kexec-console-quirks` — kernel **`0x3494635a`**, initrd **`0x83589b59`**. Install PKG → open app once → one boot.
+
+**External (Dec 2025 / web):** No public fix for **6.15 crashniels + Android TV + Baikal kexec pre-`/init`**. Working Baikal paths use **7.0+** ([rtyker/ps4-linux-baikal](https://github.com/rtyker/ps4-linux-baikal), Nov 2025); **feeRnt 6.15.4** targets **Aeolia/Belize** only. [Android TV 1.1](https://github.com/odiecay/android-tv-ps4) still lists Baikal black screen as open.
+
+**Latest pull (~2025-12-02):** FTP host **unreachable** (`10.0.1.23:2121`); last cached verdict **b184** `0x98b58f3b`, no `bootstrap.log`.
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 
