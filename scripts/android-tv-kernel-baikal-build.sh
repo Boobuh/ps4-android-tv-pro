@@ -310,6 +310,16 @@ if ! grep -q 'panic=30' "$REL/kernel/baikal-cmdline.fragment" || \
   grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config"
   exit 1
 fi
+# b188 postmortem: builtin CMDLINE must not enable UART earlycon (appended on x86).
+if grep '^CONFIG_CMDLINE=' "$REL/kernel/baikal-cmdline.fragment" "$BUILD_ROOT/.config" 2>/dev/null | grep -Eq 'earlycon=|earlyprintk|C890E000'; then
+  echo "ERROR: CONFIG_CMDLINE must not contain earlycon/earlyprintk/C890E000 (b188 white-LED hang)"
+  grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config" || true
+  exit 1
+fi
+if grep -E 'earlycon=|earlyprintk|C890E000' "$REL/kernel/baikal/bootargs.baikal.txt" 2>/dev/null | grep -v '^[[:space:]]*#' | grep -q .; then
+  echo "ERROR: bootargs.baikal.txt must not contain earlycon/earlyprintk/C890E000"
+  exit 1
+fi
 if ! grep -q '^CONFIG_DRM_AMDGPU=m' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_DRM_AMDGPU must be module (=m), not built-in"
   exit 1

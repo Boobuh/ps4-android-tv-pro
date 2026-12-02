@@ -32,5 +32,10 @@ if docker volume inspect atv-kernel-out >/dev/null 2>&1; then
 fi
 
 echo "WARN: no atv-kernel-out volume — raw bzImage string search often false-negative (compressed vmlinux)."
-strings "$BZ" | grep -q 'earlyprintk' && echo "OK bzImage: earlyprintk (weak check)" || echo "FAIL: no earlyprintk in bzImage"
+# b188: builtin earlycon string must be absent (x86 appends CONFIG_CMDLINE).
+if strings "$BZ" | grep -Eq 'earlycon=uart8250|C890E000'; then
+  echo "FAIL: bzImage still embeds earlycon/UART MMIO (b188)"
+  exit 1
+fi
+echo "OK bzImage: no earlycon=uart8250 / C890E000 string"
 exit 0

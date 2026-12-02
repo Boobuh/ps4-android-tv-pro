@@ -40,6 +40,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b183 skip `cr4_init_shadow` + restore bootdata path** | **2026-11-29 ~09:25** pull: kernel `0xc4a726db`, initrd `0xd7045719`, verify 5/5 — **no** `bootstrap.log` |
 | **b184 restore `clear_bss` on kexec** | **2026-11-29 ~09:41** pull: kernel `0x98b58f3b`, initrd `0xf61a6988`, verify 5/5 — **no** `bootstrap.log` |
 | **b186 skip decompress console + guard printk** | **2025-12-02** deep pull: kernel `0x3494635a`, initrd `0x83589b59`, verify 5/5 — **no** `bootstrap.log`; white LED / no HDMI |
+| **b187 skip head64 early_printk + bootargs earlycon only** | **2026-12-02** deep pull: kernel `0x92cd036a`, initrd `0x1d38ffdb`, kexec **9 rc=0**, verify 5/5 — **no** `bootstrap.log`; white LED / no HDMI. **Incomplete:** `baikal-cmdline.fragment` still had `earlycon=…0xC890E000` |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
@@ -114,7 +115,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b184 restore-bss | `0x98b58f3b` / initrd `0xf61a6988` | **Always `clear_bss()`** on kexec; trampoline skip = page tables only | **No** | **2026-11-29 ~09:41** deep pull |
 | b185 cr4-tlb-quirks | `0xdf7bdb22` / initrd `0xc40a0d31` | Restore CR4+TLB on kexec; skip **`x86_early_init_platform_quirks`** | **?** | FTP only — console still on **b184** when last pull succeeded |
 | b186 console-quirks | `0x3494635a` / initrd `0x83589b59` | Skip decompress console; restore quirks; guard head64 printk | **No** | **2025-12-02** deep pull — white LED, no HDMI |
-| b187 no-earlyprintk | `0x92cd036a` / initrd `0x1d38ffdb` / bootargs `0x465f75c8` | Skip **`early_printk`** on kexec; restore **`clear_page(init_top_pgt)`**; drop **earlycon/earlyprintk** from bootargs | **?** | **2025-12-02** FTP |
+| b187 no-earlyprintk | `0x92cd036a` / initrd `0x1d38ffdb` / bootargs `0x465f75c8` | Skip **`early_printk`** on kexec; restore **`clear_page`**; drop earlycon from **bootargs only** | **No** | **2026-12-02** deep pull — ruled out (builtin CMDLINE still had earlycon) |
+| b188 no-builtin-earlycon | `0x273ca34c` / initrd `0x5431b617` / bootargs `0x465f75c8` | Strip **`earlycon`/`earlyprintk`** from **`baikal-cmdline.fragment`** + profile UART macros; build/verify guards | **?** | **2026-12-02** ship |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -179,7 +181,8 @@ Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`typ
 | P | b184 | **Restore `clear_bss`** on kexec (BSS must be zeroed) | high | **No** |
 | Q | b185 | **Restore CR4+TLB**; skip **platform quirks** on kexec | high | **Untested** on console |
 | R | b186 | Decompress **no console** on kexec; restore quirks; guard head64 printk | high | **No** |
-| S | b187 | Skip **early_printk** + restore **clear_page**; drop earlycon from bootargs | high | **Shipped** |
+| S | b187 | Skip **early_printk** + restore **clear_page**; drop earlycon from bootargs | high | **No** — incomplete (builtin CMDLINE) |
+| T | b188 | Strip **earlycon/earlyprintk** from **`CONFIG_CMDLINE`** fragment (x86 append) | high | **Shipped** |
 
 Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
 
@@ -224,9 +227,10 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 19 | b184 | Restore `clear_bss()` on kexec trampoline skip path | **No** |
 | 20 | b185 | Restore cr4/TLB; skip `x86_early_init_platform_quirks` on kexec | **Untested** |
 | 21 | b186 | No decompress console on kexec; restore quirks; guard head64 printk | **No** — white LED |
-| 22 | b187 | Skip early_printk; restore clear_page; drop earlycon bootargs | **Shipped** |
+| 22 | b187 | Skip early_printk; restore clear_page; drop earlycon bootargs | **No** — ruled out 2026-12-02 |
+| 23 | b188 | Strip earlycon from **builtin** `CONFIG_CMDLINE` (postmortem of b187) | **Shipped** |
 
-**Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
+**Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
 **Agent rule:** after each new `ATV_BUILD_ID` or console FTP pull → update **ruled out**, **build table**, **attempt order**, and **latest pull** in this file (do not repeat ruled-out rows).
 
@@ -241,11 +245,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b187** `1.1-b187-kexec-no-earlyprintk` — kernel **`0x92cd036a`**, initrd **`0x1d38ffdb`**, bootargs **`0x465f75c8`** (no earlycon). Install PKG → open app once → one boot.
+**Latest ship:** **b188** `1.1-b188-no-builtin-earlycon` — kernel **`0x273ca34c`**, initrd **`0x5431b617`**, bootargs **`0x465f75c8`**. Builtin `CONFIG_CMDLINE` verified without earlycon. Install PKG → open app once → one boot.
 
-**Latest pull (2025-12-02 ~14:39):** **b186** — verify 5/5, kernel **`0x3494635a`**, initrd **`0x83589b59`**, kexec **9 rc=0**, **no** `bootstrap.log`. White LED / no HDMI. **b186 ruled out.**
+**Latest pull (2026-12-02 ~15:17):** **b187** — verify 5/5, kernel **`0x92cd036a`**, initrd **`0x1d38ffdb`**, kexec **9 rc=0** `initrd_pa=0x8600000`, **no** `bootstrap.log`. White LED / no HDMI. **b187 ruled out.**
 
-**b187 hypothesis:** First C stmt in `x86_64_start_kernel` was unguarded **`early_printk`** while bootargs had **`earlycon=uart8250,mmio32,0xC890E000`** — UART MMIO before Baikal southbridge → bus hang (white LED). Also restore **`clear_page(init_top_pgt)`** (still skipped since b181).
+**b187 postmortem / b188 root cause:** Console bzImage still contained string **`earlyprintk`** / builtin cmdline still had **`earlycon=uart8250,mmio32,0xC890E000,9600n8 earlyprintk`** in `baikal-cmdline.fragment`. On x86 this builtin string is **appended** to the bootloader cmdline, so clearing `bootargs.baikal.txt` alone never stopped `parse_early_param` from mapping UART MMIO before southbridge → white LED hang. **Fix:** remove those tokens from `CONFIG_CMDLINE`, empty `ATV_CMDLINE_UART` in profiles, reject reintroduction in kernel build + bzImage verify.
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 

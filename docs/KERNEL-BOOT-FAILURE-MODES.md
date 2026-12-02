@@ -45,6 +45,11 @@ flowchart LR
 - **Cause:** Kernel workspace at `0x06000000` overlaps staging buffers.
 - **Mitigations:** `atv_boot_layout` / `layout_ok` in kexec; **b157** refuses ARM if `layout_ok=0` (`ATV_RC_LAYOUT_INVALID`).
 
+### 3b. Builtin `CONFIG_CMDLINE` earlycon (proven class — b187 incomplete / b188)
+
+- **Cause:** `baikal-cmdline.fragment` had `earlycon=uart8250,mmio32,0xC890E000` + `earlyprintk`. x86 **appends** builtin cmdline → `parse_early_param` maps UART MMIO before Baikal southbridge → **white LED / no HDMI**. Clearing **bootargs.txt only** (b187) does not fix this.
+- **Mitigations:** **b188** strips those tokens from the fragment + profile UART macros; kernel build + bzImage verify reject reintroduction.
+
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 
 - **Cause:** Bad `boot_params`, wrong `hardware_subarch`, corrupt bzImage, or MTRR/e820 mismatch → triple fault **before any printk**.

@@ -1,3 +1,28 @@
+atv_boot_inputs_sync_from_assets() {
+	local root="${1:?repo root}"
+	bash "${root}/scripts/android-tv-sync-boot-inputs.sh"
+}
+
+# b188 postmortem: builtin/bootargs must not enable Baikal UART earlycon.
+atv_baikal_no_earlycon_preflight() {
+	local root="${1:?repo root}"
+	local frag="${root}/releases/release-1.0/kernel/baikal-cmdline.fragment"
+	local bootargs="${root}/releases/release-1.0/kernel/baikal/bootargs.baikal.txt"
+	local assets_args="${root}/build/android-tv-assets/bootargs.txt"
+	if grep '^CONFIG_CMDLINE=' "$frag" 2>/dev/null | grep -Eq 'earlycon=|earlyprintk|C890E000'; then
+		echo "ERROR: baikal-cmdline.fragment CONFIG_CMDLINE has earlycon/earlyprintk (b188)" >&2
+		return 1
+	fi
+	for f in "$bootargs" "$assets_args"; do
+		[[ -f "$f" ]] || continue
+		if grep -E 'earlycon=|earlyprintk|C890E000' "$f" | grep -v '^[[:space:]]*#' | grep -q .; then
+			echo "ERROR: $f still enables UART earlycon (b188)" >&2
+			return 1
+		fi
+	done
+	echo "baikal earlycon preflight: OK"
+}
+
 # Ensure packaged boot payload CRCs match android-tv-assets (Baikal kernel + initrd).
 atv_payload_assets_preflight() {
 	local root="${1:?repo root}"

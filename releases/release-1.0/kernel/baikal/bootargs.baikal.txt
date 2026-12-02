@@ -1,4 +1,4 @@
 # Appended after CONFIG_CMDLINE at kexec. Synced to build/android-tv-assets/bootargs.txt on release.
 # b158: match ps4-linux Baikal neocine; GPU modules loaded from initramfs after southbridge is up.
-# b187: drop earlycon/earlyprintk — UART @ 0xC890E000 before southbridge can white-LED hang.
+# b187/b188: no earlycon/earlyprintk here; b188 also strips them from baikal-cmdline.fragment.
 panic=30 reboot=b nokaslr pci=nocrs intremap=off iommu=off rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60 drm.edid_firmware=edid/1920x1080.bin fbcon=nodefer modprobe.blacklist=amdgpu,drm_kms_helper clocksource=tsc net.ifnames=0 console=tty0 loglevel=7 ignore_loglevel printk.time=1 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000

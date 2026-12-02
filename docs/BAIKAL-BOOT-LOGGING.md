@@ -36,7 +36,7 @@ bash scripts/android-tv-console-pull-screenshots.sh
 
 ## Serial (optional, best for pre-init)
 
-Built-in cmdline includes `console=uart8250,mmio32,0xC890E000,9600n8` and `earlyprintk`.
+**b188+:** built-in `CONFIG_CMDLINE` must **not** include `earlycon` / `earlyprintk` / `0xC890E000` (white-LED hang before southbridge). Physical UART is optional after `/init` only.
 
 1. USB–UART adapter 3.3 V (FTDI / CP2102), **9600 8N1**.
 2. Baikal southbridge UART — same MMIO as neocine/ps4-linux (`0xC890E000`); pinout is board-specific (Pro service diagrams / meerzulee PS4 Linux notes).

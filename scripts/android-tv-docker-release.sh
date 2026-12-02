@@ -20,7 +20,10 @@ REL="${ROOT}/releases/release-1.0"
 [[ -f "$ASSETS/bzImage-baikal" ]] || { echo "Missing $ASSETS/bzImage-baikal"; exit 1; }
 # shellcheck source=lib/atv-runtime-preflight.sh
 source "$ROOT/scripts/lib/atv-runtime-preflight.sh"
+# shellcheck source=lib/atv-payload-preflight.sh
+source "$ROOT/scripts/lib/atv-payload-preflight.sh"
 atv_runtime_preflight "$ROOT"
+atv_baikal_no_earlycon_preflight "$ROOT"
 
 mkdir -p "$(dirname "$LOG")"
 ATV_RELEASE_INCREMENTAL="${ATV_RELEASE_INCREMENTAL:-1}"
@@ -32,12 +35,14 @@ exec docker run --rm --platform linux/amd64 --user root \
   -e ATV_DOCKER_PREBAKED=1 \
   -e "ATV_RELEASE_INCREMENTAL=${ATV_RELEASE_INCREMENTAL}" \
   -e "ATV_SKIP_INITRAMFS_REPACK=${ATV_SKIP_INITRAMFS_REPACK:-}" \
+  -e "ATV_INITRAMFS_PROBE=${ATV_INITRAMFS_PROBE:-}" \
   "$ATV_DOCKER_UBUNTU_IMAGE" bash -lc "
 set -e
 source /work/scripts/lib/docker-incontainer-bootstrap.sh
 if ! docker_build_deps_ready; then
   docker_apt_install git python3 python3-pip python3-pil cpio xz-utils \
-    clang-18 lld-18 gcc make binutils ca-certificates libssl3 openssl libicu74
+    clang-18 lld-18 gcc make binutils ca-certificates libssl3 openssl libicu74 \
+    timidity freepats unzip curl wine64 wine32:i386
   update-alternatives --install /usr/bin/clang clang /usr/bin/clang-18 100
   update-alternatives --install /usr/bin/ld.lld ld.lld /usr/bin/ld.lld-18 100
 fi
@@ -62,6 +67,9 @@ if [[ \"\${ATV_SKIP_INITRAMFS_REPACK:-}\" != 1 ]]; then
   bash /work/scripts/android-tv-repack-initramfs.sh
 else
   echo \"ATV_SKIP_INITRAMFS_REPACK=1 — using existing initramfs in assets\"
+fi
+if [[ \"\${ATV_INITRAMFS_PROBE:-}\" == 1 ]]; then
+  bash /work/scripts/android-tv-build-probe-initramfs.sh
 fi
 
 if [[ \"\${ATV_RELEASE_INCREMENTAL:-}\" == 1 ]] && [[ -d /work/build/android-tv-package ]]; then

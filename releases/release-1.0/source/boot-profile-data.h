@@ -4,7 +4,8 @@
 #define ATV_BOOT_PROFILE_COUNT 6
 #define ATV_BOOT_PROFILE_TAG " androidtv.boot_profile="
 
-#define ATV_CMDLINE_UART " console=uart8250,mmio32,0xC890E000,9600n8 earlyprintk"
+/* b188: do not touch Baikal UART MMIO before southbridge (white-LED hang). Re-add only with physical UART after /init. */
+#define ATV_CMDLINE_UART ""
 
 /* Same cmdline family as downloads/ps4-linux-baikal/bootargs.txt (neocine / PS4 Linux internal). */
 #define ATV_CMDLINE_NEOCINE \

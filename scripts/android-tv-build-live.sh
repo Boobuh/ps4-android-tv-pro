@@ -51,6 +51,9 @@ run_kernel() {
 	python3 -c "import zlib; d=open('$KERNEL_ART','rb').read(); print(f'CRC32 0x{zlib.crc32(d):08x}')"
 }
 
+# shellcheck source=lib/atv-payload-preflight.sh
+source "$ROOT/scripts/lib/atv-payload-preflight.sh" 2>/dev/null || true
+
 sync_assets() {
 	[[ -f "$KERNEL_ART" ]] || { echo "Missing $KERNEL_ART — run kernel stage first" >&2; exit 1; }
 	mkdir -p "$ASSETS"
@@ -66,22 +69,26 @@ sync_assets() {
 	fi
 	python3 -c "import zlib; d=open('$ASSETS/bzImage-baikal','rb').read(); open('$(dirname "$KERNEL_ART")/.kernel-baikal-crc','w').write(f'0x{zlib.crc32(d):08x}\n')"
 	echo "Synced → $ASSETS/bzImage-baikal ($(wc -c <"$ASSETS/bzImage-baikal") bytes)"
+	atv_boot_inputs_sync_from_assets "$ROOT"
 }
 
 ensure_payload_crcs() {
 	# shellcheck source=lib/atv-payload-preflight.sh
 	source "$ROOT/scripts/lib/atv-payload-preflight.sh"
+	atv_boot_inputs_sync_from_assets "$ROOT"
 	set +e
+	atv_baikal_no_earlycon_preflight "$ROOT"
 	atv_payload_assets_preflight "$ROOT"
 	local rc=$?
 	set -e
 	if [[ "$rc" -ne 0 ]]; then
 		if [[ "$(uname -s)" == Darwin ]]; then
-			echo "payload preflight: stale boot-inputs.h — Docker release will rebuild payload (host cannot compile Orbis payload)"
+			echo "payload preflight: still stale after sync — Docker release will rebuild boot-payload.bin" >&2
 		elif [[ -d "$ROOT/build/android-tv-prepared/payload" ]]; then
 			echo "Refreshing boot payload CRCs to match assets…"
 			bash "$ROOT/scripts/android-tv-payload-only-rebuild.sh"
-			atv_payload_assets_preflight "$ROOT"
+			atv_baikal_no_earlycon_preflight "$ROOT"
+	atv_payload_assets_preflight "$ROOT"
 		else
 			echo "payload preflight: boot-inputs.h stale — full release will regenerate CRCs"
 		fi

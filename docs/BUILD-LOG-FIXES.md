@@ -18,6 +18,7 @@
 | `ld: linux_thunk.o: missing .note.GNU-stack` | Assembly note missing | `linux_thunk.S` + `-Wa,--noexecstack` / `-Wl,--no-warn-rwx-segments` for kexec |
 | `ld: RWX permissions` on kexec/boot-payload | Intentional PIE loaders | Harmless; linker warned suppressed where supported |
 | `ld: section .bss type changed to PROGBITS` | `BYTE(0)`/`LONG` pad after NOBITS `.bss` for raw BIN | Fold `.bss` into already-PROGBITS `.data` in `helpers/linker.x` + `kexec.ld` |
+| White LED after b187 (earlycon dropped from `bootargs` only) | x86 **appends** `CONFIG_CMDLINE` → `earlycon=uart8250,…0xC890E000` still ran | **b188:** strip earlycon/earlyprintk from `baikal-cmdline.fragment` + profile UART macros; build rejects reintroduction |
 | `ipt_ECN.c` / `xt_CONNMARK` / dirty git after `reset --hard` on Mac | **Case-insensitive** `/Users/Shared` kernel git tree | Docker: **`ATV_KERNEL_DOCKER_TREE=1`** (default) — clone+build under `/var/tmp` in container |
 | `corrupt ps4-bpcie.c` / `bpcie_msi_unmask` duplicated | Half-applied v60 slices on Docker volume | `git reset --hard && clean -fdx` in volume (see `atv-kernel-crashniels-tree.sh`); `docker volume rm -f atv-kernel-src` if still bad |
 | `rm: cannot remove '/var/tmp/atv-crashniels-linux': Device or resource busy` | `ATV_KERNEL_RECLONE=1` + mounted volume | Do **not** `rm -rf` the mount; reset git in-place or remove volume while no container runs |
