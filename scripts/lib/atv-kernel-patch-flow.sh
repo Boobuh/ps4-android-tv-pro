@@ -1315,9 +1315,9 @@ def bare(chunk: str, call: str) -> bool:
 
 
 changed = 0
+# b187: only skip reset_early_page_tables — clear_page(init_top_pgt) must run (see b187).
 for call in (
 	"\treset_early_page_tables();\n",
-	"\tclear_page(init_top_pgt);\n",
 ):
 	if bare(chunk, call):
 		chunk = chunk.replace(call, mark + kexec_if + "\t\t" + call.lstrip(), 1)
@@ -1508,6 +1508,78 @@ elif mark in text:
 	raise SystemExit(0)
 else:
 	raise SystemExit("b184: clear_bss anchor missing in head64.c")
+PY
+}
+
+atv_kernel_ps4_b187_kexec_restore_clear_page_present() {
+	grep -q 'ps4 kexec restore clear_page' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b187_kexec_restore_clear_page() {
+	atv_kernel_ps4_b187_kexec_restore_clear_page_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec restore clear_page */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+tramp = "/* ps4 kexec skip trampoline teardown */\n"
+pat = (
+	tramp
+	+ r"\tif \(\(\(struct boot_params \*\)real_mode_data\)->hdr\.type_of_loader != 0xd0\)\n"
+	+ r"\t\tclear_page\(init_top_pgt\);\n"
+)
+new, n = re.subn(pat, mark + "\tclear_page(init_top_pgt);\n", text, count=1)
+if n == 1:
+	head.write_text(new)
+	print("injected ps4 kexec restore clear_page (b187 unwrap)")
+	raise SystemExit(0)
+if "\tclear_page(init_top_pgt);\n" in text:
+	text = text.replace(
+		"\tclear_page(init_top_pgt);\n",
+		mark + "\tclear_page(init_top_pgt);\n",
+		1,
+	)
+	head.write_text(text)
+	print("injected ps4 kexec restore clear_page (b187 stamp)")
+	raise SystemExit(0)
+raise SystemExit("b187: clear_page(init_top_pgt) not found")
+PY
+}
+
+atv_kernel_ps4_b187_kexec_skip_early_printk_present() {
+	grep -q 'ps4 kexec skip early_printk' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b187_kexec_skip_early_printk() {
+	atv_kernel_ps4_b187_kexec_skip_early_printk_present && return 0
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$head" ]] || return 0
+	python3 - "$head" <<'PY'
+import sys
+from pathlib import Path
+
+head = Path(sys.argv[1])
+mark = "/* ps4 kexec skip early_printk */\n"
+text = head.read_text()
+if mark in text:
+	raise SystemExit(0)
+needle = '\tearly_printk("ATV early boot: x86_64_start_kernel\\n");\n'
+if needle not in text:
+	raise SystemExit("b187: early_printk marker not found in head64.c")
+wrap = (
+	mark
+	+ "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader != 0xd0)\n"
+	+ '\t\tearly_printk("ATV early boot: x86_64_start_kernel\\n");\n'
+)
+head.write_text(text.replace(needle, wrap, 1))
+print("injected ps4 kexec skip early_printk (b187)")
 PY
 }
 
@@ -2192,6 +2264,8 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b186_kexec_skip_decompress_console
 	atv_kernel_inject_b186_restore_platform_quirks
 	atv_kernel_inject_b186_kexec_guard_head64_printk
+	atv_kernel_inject_b187_kexec_restore_clear_page
+	atv_kernel_inject_b187_kexec_skip_early_printk
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -2266,6 +2340,8 @@ atv_kernel_assert_baikal_policy() {
 		|| atv_kernel_ps4_b181_restore_decompress_console_present \
 		|| missing+=("b181/b186 decompress console path")
 	atv_kernel_ps4_b186_kexec_guard_head64_printk_present || missing+=("b186 kexec guard head64 printk")
+	atv_kernel_ps4_b187_kexec_restore_clear_page_present || missing+=("b187 kexec restore clear_page")
+	atv_kernel_ps4_b187_kexec_skip_early_printk_present || missing+=("b187 kexec skip early_printk")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

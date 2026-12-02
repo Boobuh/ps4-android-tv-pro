@@ -39,6 +39,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b182 skip copy_bootdata / IDT / top_pgt** | **2026-11-29 ~09:03** pull: kernel `0x94bd65ad`, initrd `0xc6c55582`, verify 5/5 — **no** `bootstrap.log` |
 | **b183 skip `cr4_init_shadow` + restore bootdata path** | **2026-11-29 ~09:25** pull: kernel `0xc4a726db`, initrd `0xd7045719`, verify 5/5 — **no** `bootstrap.log` |
 | **b184 restore `clear_bss` on kexec** | **2026-11-29 ~09:41** pull: kernel `0x98b58f3b`, initrd `0xf61a6988`, verify 5/5 — **no** `bootstrap.log` |
+| **b186 skip decompress console + guard printk** | **2025-12-02** deep pull: kernel `0x3494635a`, initrd `0x83589b59`, verify 5/5 — **no** `bootstrap.log`; white LED / no HDMI |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
@@ -112,7 +113,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b183 bootdata-cr4 | `0xc4a726db` / initrd `0xd7045719` | TLB-only skip + restore bootdata/IDT/top_pgt; skip **`cr4_init_shadow`** on kexec | **No** | **2026-11-29 ~09:25** deep pull |
 | b184 restore-bss | `0x98b58f3b` / initrd `0xf61a6988` | **Always `clear_bss()`** on kexec; trampoline skip = page tables only | **No** | **2026-11-29 ~09:41** deep pull |
 | b185 cr4-tlb-quirks | `0xdf7bdb22` / initrd `0xc40a0d31` | Restore CR4+TLB on kexec; skip **`x86_early_init_platform_quirks`** | **?** | FTP only — console still on **b184** when last pull succeeded |
-| b186 console-quirks | `0x3494635a` / initrd `0x83589b59` | Skip **decompress console** on kexec; **restore platform quirks**; **guard head64 printk** on kexec | **?** | **2025-12-02** FTP |
+| b186 console-quirks | `0x3494635a` / initrd `0x83589b59` | Skip decompress console; restore quirks; guard head64 printk | **No** | **2025-12-02** deep pull — white LED, no HDMI |
+| b187 no-earlyprintk | `0x92cd036a` / initrd `0x1d38ffdb` / bootargs `0x465f75c8` | Skip **`early_printk`** on kexec; restore **`clear_page(init_top_pgt)`**; drop **earlycon/earlyprintk** from bootargs | **?** | **2025-12-02** FTP |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -176,7 +178,8 @@ Single-axis experiments on **`arch/x86/boot/compressed/misc.c`** / handoff (`typ
 | O | b183 | Restore required head64 init + skip `cr4_init_shadow` on kexec | high | **No** |
 | P | b184 | **Restore `clear_bss`** on kexec (BSS must be zeroed) | high | **No** |
 | Q | b185 | **Restore CR4+TLB**; skip **platform quirks** on kexec | high | **Untested** on console |
-| R | b186 | Decompress **no console** on kexec; restore quirks; guard head64 printk | high | **Shipped** |
+| R | b186 | Decompress **no console** on kexec; restore quirks; guard head64 printk | high | **No** |
+| S | b187 | Skip **early_printk** + restore **clear_page**; drop earlycon from bootargs | high | **Shipped** |
 
 Do **not** re-run A–D without a **new** anchor (e.g. UART shows a later failure class).
 
@@ -220,7 +223,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 18 | b183 | Restore copy_bootdata/IDT/top_pgt; skip `cr4_init_shadow` on kexec | **No** |
 | 19 | b184 | Restore `clear_bss()` on kexec trampoline skip path | **No** |
 | 20 | b185 | Restore cr4/TLB; skip `x86_early_init_platform_quirks` on kexec | **Untested** |
-| 21 | b186 | No decompress console on kexec; restore quirks; guard head64 printk | **Shipped** |
+| 21 | b186 | No decompress console on kexec; restore quirks; guard head64 printk | **No** — white LED |
+| 22 | b187 | Skip early_printk; restore clear_page; drop earlycon bootargs | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines.
 
@@ -237,11 +241,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b186** `1.1-b186-kexec-console-quirks` — kernel **`0x3494635a`**, initrd **`0x83589b59`**. Install PKG → open app once → one boot.
+**Latest ship:** **b187** `1.1-b187-kexec-no-earlyprintk` — kernel **`0x92cd036a`**, initrd **`0x1d38ffdb`**, bootargs **`0x465f75c8`** (no earlycon). Install PKG → open app once → one boot.
 
-**External (Dec 2025 / web):** No public fix for **6.15 crashniels + Android TV + Baikal kexec pre-`/init`**. Working Baikal paths use **7.0+** ([rtyker/ps4-linux-baikal](https://github.com/rtyker/ps4-linux-baikal), Nov 2025); **feeRnt 6.15.4** targets **Aeolia/Belize** only. [Android TV 1.1](https://github.com/odiecay/android-tv-ps4) still lists Baikal black screen as open.
+**Latest pull (2025-12-02 ~14:39):** **b186** — verify 5/5, kernel **`0x3494635a`**, initrd **`0x83589b59`**, kexec **9 rc=0**, **no** `bootstrap.log`. White LED / no HDMI. **b186 ruled out.**
 
-**Latest pull (~2025-12-02):** FTP host **unreachable** (`10.0.1.23:2121`); last cached verdict **b184** `0x98b58f3b`, no `bootstrap.log`.
+**b187 hypothesis:** First C stmt in `x86_64_start_kernel` was unguarded **`early_printk`** while bootargs had **`earlycon=uart8250,mmio32,0xC890E000`** — UART MMIO before Baikal southbridge → bus hang (white LED). Also restore **`clear_page(init_top_pgt)`** (still skipped since b181).
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 
