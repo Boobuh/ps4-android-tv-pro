@@ -11,6 +11,7 @@
 #define ATV_BOOT_REPORT_MAGIC 0x41545631U
 /* Physical scratch in ACPI NVS / ramoops window — soft reboot may preserve it. */
 #define ATV_EARLY_SCRATCH_PA 0x7efe8000ULL
+#define ATV_EARLY_SCRATCH_QUIESCE 0x41545630U /* 'ATV0' — before Baikal GPU/VRAM MMIO */
 #define ATV_EARLY_SCRATCH_THUNK   0x41545631U /* 'ATV1' — linux_thunk before lretq */
 #define ATV_EARLY_SCRATCH_EXTRACT 0x41545632U /* 'ATV2' — extract_kernel entered */
 #define ATV_EARLY_SCRATCH_START   0x41545633U /* 'ATV3' — x86_64_start_kernel */

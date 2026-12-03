@@ -45,6 +45,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b189 uart no-op + HPET poke + GPU udelay** | **2026-12-03** deep pull: kernel `0xbdbcc5a8`, initrd `0x78dbe9ab`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. **Suspect:** Baikal HPET MMIO zeroing (tihmstar leaves it disabled) |
 | **b190 no Baikal HPET poke** | **2026-12-03** deep pull: stamp **b190**, kernel `0xbdbcc5a8`, initrd `0x885e6aa4`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. HPET-alone **ruled out** |
 | **b191 skip quirks + eeply GPU** | **2026-12-03** deep pull: stamp **b191**, kernel `0x5281bb77`, initrd `0x8c9a6a32`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. quirks-skip + eeply **ruled out** as sole fix |
+| **b192 acpi=off + scratch** | **2026-12-03** deep pull: stamp **b192**, kernel `0xb08ddaec`, verify 5/5, kexec **9/state=2**, **stage=11**, scratch **`0x08c330c2` (not ATV1/2/3)** — **no** `bootstrap.log`. acpi=off **ruled out**; hang likely **pre-thunk GPU/VRAM MMIO** |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
@@ -124,7 +125,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b189 kexec-no-baikal-uart | `0xbdbcc5a8` / initrd `0x78dbe9ab` / bootargs `0x1faaca07` | Kexec **uart no-op on Baikal**; fail0verflow GPU softreset+udelay; Baikal HPET stop; `console=null`; `video=@60D` | **No** | **2026-12-03** deep pull — ruled out (HPET poke suspect) |
 | b190 no-baikal-hpet-poke | `0xbdbcc5a8` (same bzImage as b189) / bootargs `0x1faaca07` | **Revert Baikal HPET MMIO** (tihmstar leaves it off); keep uart no-op + GPU softreset | **No** | **2026-12-03** deep pull — HPET-alone ruled out |
 | b191 skip-platform-quirks | `0x5281bb77` / initrd `0x8c9a6a32` / bootargs `0x1faaca07` | **Keep** kexec skip of `x86_early_init_platform_quirks`; restore **tihmstar/eeply** GPU softreset | **No** | **2026-12-03** deep pull — ruled out as sole fix |
-| b192 acpi-off-scratch | `0xb08ddaec` / initrd `0x638e45f9` / bootargs `0xda3893d7` | **`acpi=off`** (isolate early ACPI/SCI); early-boot scratch ATV1/2/3 + FTP `early-boot-scratch.log`; soft autoreboot 3 min | **?** | **2026-12-03** ship |
+| b192 acpi-off-scratch | `0xb08ddaec` / initrd `0x638e45f9` / bootargs `0xda3893d7` | **`acpi=off`** + early-boot scratch ATV1/2/3 + soft autoreboot | **No** | **2026-12-03** pull — scratch not ATV*; stage=11 |
+| b193 skip-baikal-gpu-mmio | *(same kernel as b192)* | **Skip** Baikal `configure_vram`/GPU softreset/pin MMIO; stamp **ATV0** before that window | **?** | **2026-12-03** ship — loader-only |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -240,7 +242,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 24 | b189 | Kexec Baikal UART no-op + GPU reset udelay + HPET + HDMI@60D | **No** — ruled out 2026-12-03 |
 | 25 | b190 | Revert Baikal HPET poke only (uart no-op kept) | **No** — ruled out 2026-12-03 |
 | 26 | b191 | Skip platform quirks on kexec + eeply GPU softreset | **No** — ruled out 2026-12-03 |
-| 27 | b192 | `acpi=off` + early-boot scratch markers + soft autoreboot | **Shipped** |
+| 27 | b192 | `acpi=off` + early-boot scratch markers + soft autoreboot | **No** — ruled out 2026-12-03 (scratch≠ATV*) |
+| 28 | b193 | Skip Baikal GPU/VRAM MMIO in quiesce; ATV0 scratch | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -257,11 +260,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b192** `1.1-b192-acpi-off-scratch` — `acpi=off`; early-boot scratch ATV1/2/3; soft autoreboot. Install PKG → open once → if soft reboot returns, FTP `early-boot-scratch.log` (**prefer soft reboot over power-cycle** so scratch survives).
+**Latest ship:** **b193** `1.1-b193-skip-baikal-gpu-mmio` — skip Baikal GPU/VRAM MMIO in quiesce; ATV0 scratch. Same kernel as b192. Install → open once → pull `early-boot-scratch.log`.
 
-**Latest pull (2026-12-03 ~16:47):** **b191** — stamp match, verify 5/5, kernel **`0x5281bb77`**, initrd **`0x8c9a6a32`**, kexec **9 rc=0 state=2**, **no** `bootstrap.log`. White LED / no HDMI. **b191 ruled out.**
+**Latest pull (2026-12-03 ~18:38):** **b192** — stamp match, verify 5/5, kernel **`0xb08ddaec`**, kexec **9/state=2**, launcher **stage=11**, scratch **`0x08c330c2` ≠ ATV1/2/3**, **no** `bootstrap.log`. **b192 ruled out.**
 
-**b191 postmortem / b192 root cause:** Quirks-skip + eeply softreset did not change pre-`/init` death. Next lever: **`acpi=off`** to isolate early ACPI/SCI path (ps4.c documents 6.x ACPI SCI failures that break ATOM/HDMI). Also ship **early-boot scratch** at `0x7efe8000` (ATV1=thunk, ATV2=extract_kernel, ATV3=start_kernel) dumped on next soft reboot to `logs/early-boot-scratch.log` — power-cycle clears it. **HDMI note:** `amdgpu` still blacklisted until `/init`; on-screen logs need bootstrap first.
+**b192 postmortem / b193 root cause:** `acpi=off` did not help. Scratch never reached ATV1 while Orbis still completed stage 11 / ARM → hang is **after hook arm, before thunk ATV1**, i.e. **`configure_vram` / GPU softreset / pin MMIO** in `cpu_quiesce_gate` (Gladius bus hang). **Fix:** skip that MMIO on Baikal; stamp **ATV0** entering that window. If next scratch is **ATV1+**, jump happened; if **ATV0**, still dying later in quiesce; if garbage again after soft reboot, power-cycle wiped RAM.
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 

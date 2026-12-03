@@ -71,6 +71,12 @@ flowchart LR
 
 - **Cause:** Possible early ACPI/SCI path hang on Pro (ps4.c SCI notes); still no UART.
 - **Mitigations:** **b192** `acpi=off`; early-boot scratch at `0x7efe8000` (ATV1 thunk / ATV2 extract / ATV3 start_kernel) → `logs/early-boot-scratch.log` after soft reboot.
+- **Console:** **b192** stage=11, scratch `0x08c330c2` (not ATV*) — acpi=off **ruled out**; locus points **pre-thunk**.
+
+### 3g. Baikal quiesce GPU/VRAM MMIO (b193)
+
+- **Cause:** After ARM (`state=2`, stage=11) hang before thunk ATV1 → `configure_vram` / eeply softreset / pin MMIO on Gladius can bus-hang.
+- **Mitigations:** **b193** skip that MMIO on Baikal; stamp ATV0 before the skipped window.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 

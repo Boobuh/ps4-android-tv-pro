@@ -15,6 +15,7 @@
 #include "kernel.h"
 #include "uart.h"
 #include "acpi.h"
+#include "boot-control.h"
 #include "../sb_detect.h"
 
 extern u8 sb_id;
@@ -509,53 +510,48 @@ static void cpu_quiesce_gate(void *arg)
         *(volatile u64 *)PA_TO_DM(0xd0382160) = 0;
     }
 
-    uart_write_str("kexec: Reconfiguring VRAM...\n");
-
-    configure_vram();
-
-    uart_write_str("kexec: Resetting GPU...\n");
-
     /*
-     * b191: restore tihmstar/eeply Baikal softreset (0x30005 + CP_INT_CNTL).
-     * b189 switched to fail0verflow 0x10003+udelay (Aeolia-era); working Baikal
-     * kexec (tihmstar 7.02) uses eeply. Loader baseline for Gladius HDMI handoff.
+     * b192 console: early-boot-scratch was NOT ATV1/2/3 (got leftover 0x08c330c2)
+     * while kexec reached stage 11 / state=2 → hang is likely in this quiesce
+     * GPU/VRAM MMIO window before linux_thunk writes ATV1. b193: on Baikal leave
+     * Orbis Gladius/HDMI alone (no configure_vram / softreset / pin poke).
      */
-    *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; // Halt CP blocks
-    *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; // Halt MEC
-    *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; // Halt SDMA0
-    *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; // Halt SDMA1
-    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
-    *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000; // CP_INT_CNTL_RING0 (eeply)
-    *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005; // Softreset GFX/CP/RLC (eeply)
-    *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
-    *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140; // Softreset SDMA/GRBM
-    *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+    *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = ATV_EARLY_SCRATCH_QUIESCE;
 
-    // Enable audio output
-    *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
-    *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
-    *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
-    *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
-    *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
-    *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
-    *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
-    *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
+    if (sb_id != SB_BAIKAL) {
+        uart_write_str("kexec: Reconfiguring VRAM...\n");
+        configure_vram();
 
-//     // Set pin caps of pin 2 to vendor defined, to hide it
-//     *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x101;
-//     *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0xf00000;
-//     *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x120;
-//     *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0xf00000;
-//     // Set pin caps of pin 3 to !HDMI
-//     *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x121;
-//     *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x10;
-    // Set pin configuration default
-    *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
-    *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
-    *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
-    *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
-    *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
-    *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
+        uart_write_str("kexec: Resetting GPU...\n");
+        *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; // Halt CP blocks
+        *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; // Halt MEC
+        *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; // Halt SDMA0
+        *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; // Halt SDMA1
+        *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
+        *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000; // CP_INT_CNTL_RING0
+        *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
+        *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
+        *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
+        *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+
+        *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
+        *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
+        *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
+        *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
+        *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
+        *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
+        *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
+        *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
+        *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
+        *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
+        *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
+        *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
+        *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
+        *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
+    } else {
+        kern.printf("kexec: Baikal — skipping configure_vram/GPU softreset (b193)\n");
+        uart_write_str("kexec: Baikal skip GPU MMIO\n");
+    }
 
     uart_write_str("kexec: About to relocate and jump to kernel\n");
 

@@ -214,7 +214,8 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
         *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = 0;
         if (!uap->initramfs || uap->initramfs_size < 32)
             return EINVAL;
-        decode = scratch == ATV_EARLY_SCRATCH_THUNK ? "ATV1_thunk_before_jump" :
+        decode = scratch == ATV_EARLY_SCRATCH_QUIESCE ? "ATV0_before_gpu_mmio" :
+                 scratch == ATV_EARLY_SCRATCH_THUNK ? "ATV1_thunk_before_jump" :
                  scratch == ATV_EARLY_SCRATCH_EXTRACT ? "ATV2_extract_kernel" :
                  scratch == ATV_EARLY_SCRATCH_START ? "ATV3_x86_64_start_kernel" :
                  scratch ? "unknown_nonzero" : "zero";
@@ -234,7 +235,7 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
             stack[pos++] = *p;
         for (p = decode; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
-        for (p = "\nnote=0=cleared/power-cycle; ATV1=thunk; ATV2=extract; ATV3=start_kernel\n";
+        for (p = "\nnote=0=cleared/power-cycle; ATV0=pre-gpu; ATV1=thunk; ATV2=extract; ATV3=start_kernel\n";
              *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         stack[pos] = 0;
