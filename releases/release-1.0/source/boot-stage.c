@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <orbis/libkernel.h>
 #include "payload-send.h"
+#include "ps4-orbis-reboot.h"
 #include "bundled-payload.h"
 #include "installer-ui.h"
 #include "launch-progress.h"
@@ -24,7 +25,8 @@
 #define ROOT "/user/app/ps4-android"
 #endif
 extern int ps4_as_root(void (*fn)(void *),void *arg);
-/* Frozen post-handoff recovery is handled in boot-payload.c (warm reboot on rc!=0). */
+/* b192: soft reboot ~3 min after payload so early-boot scratch can survive (no power-cycle). */
+#define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (180ULL * 1000000ULL)
 #define ATV_LAUNCH_HARD_TIMEOUT_US (300ULL * 1000000ULL)
 static int logfd=-1,controlfd=-1,resultfd=-1,access_error;
 static struct atv_launch_control control;
@@ -314,7 +316,7 @@ int atv_launch_with_progress(void){
  char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm Linux boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
  unsigned long long started=sceKernelGetProcessTime(),last_draw=0;
- int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0;
+ int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0,autoreboot_done=0;
  for(;;){
   unsigned long long now=sceKernelGetProcessTime();
   struct atv_launch_status status;
@@ -385,7 +387,15 @@ int atv_launch_with_progress(void){
    installer_ui_boot_extras(screen_extras);
    last_draw=now;
   }
-  /* Hard cap if the payload never reports completion (should not reboot on Linux hang). */
+  if(!autoreboot_done&&released&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
+   autoreboot_done=1;
+   marker("Auto-reboot: 3 min after payload (preserve early-boot scratch; avoid power-cycle)\n");
+   log_payload_post_release();
+   int rrc=atv_orbis_request_reboot();
+   snprintf(line,sizeof(line),"atv_orbis_request_reboot rc=%d\n",rrc);
+   marker(line);
+  }
+  /* Hard cap if the payload never reports completion. */
   if(now-started>ATV_LAUNCH_HARD_TIMEOUT_US){log_payload_post_release();return fail("Android TV startup did not complete",ETIMEDOUT);}
   sceKernelUsleep(50000);
  }

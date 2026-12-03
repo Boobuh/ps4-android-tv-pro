@@ -2,6 +2,8 @@
 """Build the 32 GiB first-release candidate using explicit, operator-supplied toolchain inputs."""
 from pathlib import Path
 import argparse,os,subprocess,shutil,hashlib,json
+
+from PIL import Image
 p=argparse.ArgumentParser()
 for arg in ['sdk','template','objects','runtime','assets','build','output','probe-build','probe-linker']:p.add_argument('--'+arg,type=Path,required=True)
 a=p.parse_args();root=Path(__file__).resolve().parent;b=a.build.resolve();b.mkdir(parents=True,exist_ok=True);out=a.output.resolve();out.mkdir(parents=True,exist_ok=True);sdk=a.sdk.resolve();tools=sdk/'bin/linux';src=root/'source';cid='IV0000-ATVX13001_00-PS4ANDROIDTV0000'
@@ -22,7 +24,24 @@ assert {x.name for x in a.assets.iterdir()}==expected_assets,'Unexpected package
 metadata_hashes={name:digest(root/name) for name in ['image-metadata.h','bundled-apps.h','bundled-apps.json','bundled-apps-image.json','runtime-inputs.json']}
 assert (a.assets/'data-gib.txt').read_text()=='32\n'
 for directory in ['sce_sys','sce_module']:shutil.copytree(a.template/directory,b/directory,dirs_exist_ok=True)
-shutil.copy2(root/'artwork/icon0.png',b/'sce_sys/icon0.png');shutil.copy2(root/'artwork/pic1.png',b/'sce_sys/pic1.png')
+art=root/'artwork'
+# sce_sys/pic1 (PKG metadata only on PS4 — library tile is icon0; open splash is pic0 + installer slides).
+menu_pic=art/'pic1.png'
+menu_env=dict(os.environ)
+if os.environ.get('ATV_REFRESH_MENU_ART')=='1':
+	subprocess.run(['python3',str(art/'build-menu-assets.py')],check=True,env=menu_env)
+assert menu_pic.is_file(),'Missing artwork/pic1.png'
+shutil.copy2(root/'artwork/icon0.png',b/'sce_sys/icon0.png')
+Image.open(menu_pic).convert('RGBA').save(b/'sce_sys/pic1.png',format='PNG',optimize=True)
+pic0=art/'pic0.png'
+if not pic0.is_file():
+ subprocess.run(['python3',str(art/'build-menu-assets.py')],check=True,env=menu_env)
+if pic0.is_file():
+ Image.open(pic0).convert('RGBA').save(b/'sce_sys/pic0.png',format='PNG',optimize=True)
+snd0=root/'artwork/snd0.at9'
+if not snd0.is_file() and os.environ.get('ATV_SKIP_SND0')!='1':
+ subprocess.run(['bash',str(root.parent.parent/'scripts/android-tv-encode-snd0.sh')],check=True,env=menu_env)
+if snd0.is_file():shutil.copy2(snd0,b/'sce_sys/snd0.at9')
 shutil.copy2(root/'image-metadata.h',b/'image-metadata.h')
 shutil.copy2(root/'bundled-apps.h',b/'bundled-apps.h')
 if (b/'assets').resolve()!=a.assets.resolve():
@@ -67,7 +86,6 @@ assert 'installer_slides' not in boot_symbols
 assert (b/'launcher.elf').stat().st_size<2*1024*1024, 'Slideshow must not be embedded in the launcher'
 # Package approved artwork as raw pixels. Read directly into VideoOut buffers;
 # no decoded heap image or executable-resident slide array remains at boot.
-from PIL import Image
 (b/'artwork').mkdir(exist_ok=True)
 artwork_hashes={}
 for i in range(4):
@@ -95,6 +113,8 @@ for i in range(count):
 assert fields['CONTENT_ID'].decode()==cid, 'PKG/SFO content ID mismatch'
 assert fields['TITLE_ID'].decode()==cid.split('-')[1].split('_')[0], 'PKG/SFO title ID mismatch'
 files=['eboot.bin','sce_sys/about/right.sprx','sce_sys/param.sfo','sce_sys/icon0.png','sce_sys/pic1.png','sce_module/libc.prx','sce_module/libSceFios2.prx']+['assets/'+x.name for x in sorted((b/'assets').iterdir())]
+if (b/'sce_sys/pic0.png').is_file():files.insert(files.index('sce_sys/icon0.png')+1,'sce_sys/pic0.png')
+if (b/'sce_sys/snd0.at9').is_file():files.insert(files.index('sce_sys/pic1.png')+1,'sce_sys/snd0.at9')
 files += ['artwork/'+name for name in artwork_hashes]
 run([tools/'create-gp4','-out','pkg.gp4','--content-id='+cid,'--files',' '.join(files)])
 # create-gp4 ships a fixed directory template. Add every actual parent so new

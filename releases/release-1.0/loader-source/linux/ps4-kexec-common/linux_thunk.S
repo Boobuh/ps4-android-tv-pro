@@ -62,6 +62,11 @@ jmp_to_linux:
     jmp 1b
 2:
 
+    # b192: mark that the gather stub finished and is about to jump.
+    # Soft Orbis reboot may preserve this word at the ramoops PA.
+    mov eax, 0x41545631             # ATV_EARLY_SCRATCH_THUNK ('ATV1')
+    mov dword ptr [0x7efe8000], eax
+
     # make a tiny stack - we just need it for the lretq.
     # what we jump to will not use this stack
     lea rsp, [rip + jmp_to_linux_end + 0x200]

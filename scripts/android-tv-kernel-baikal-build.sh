@@ -300,8 +300,9 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   esac
 done <"$REL/kernel/baikal-cmdline.fragment"
 rm -f "$BUILD_ROOT/.config.bak"
-if ! grep -q '^CONFIG_CMDLINE="pci=nocrs' "$BUILD_ROOT/.config"; then
+if ! grep -qE '^CONFIG_CMDLINE="(acpi=off )?pci=nocrs' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_CMDLINE missing after olddefconfig"
+  grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config" || true
   exit 1
 fi
 if ! grep -q 'panic=30' "$REL/kernel/baikal-cmdline.fragment" || \

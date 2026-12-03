@@ -103,6 +103,19 @@ static void write_kexec_e820_log(void *mem){
  if(n)(void)write(fd,buf,n);
  close(fd);
 }
+/* b192: read prior-boot early scratch (survives soft reboot, not power cycle). */
+static void write_early_scratch_log(void *mem){
+ char buf[256];size_t n=0;int fd;
+#define FN_MEM(name,type) ((type)((char*)mem+PAYLOAD_##name))
+ if(FN_MEM(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(
+   0,ATV_BOOT_SCRATCH_DUMP,buf,sizeof(buf),0,0))return;
+#undef FN_MEM
+ while(n<sizeof(buf)&&buf[n])n++;
+ fd=open(ATV_EARLY_SCRATCH_LOG,O_WRONLY|O_CREAT|O_TRUNC,0644);
+ if(fd<0)return;
+ if(n)(void)write(fd,buf,n);
+ close(fd);
+}
  static void write_kexec_prep_log(int profile,int packed_vram){
  struct atv_boot_report *r=&out.report;char buf[2048],hx[20];size_t pos=0;
  str_append(buf,sizeof(buf),&pos,"build=" ATV_BUILD_ID "\nprofile=");
@@ -205,6 +218,8 @@ int _main(void){
  out.stage=3;save();VAR(errno,int)=0;
  FN(kexec,void(*)(void*,void*))((char*)memory+PAYLOAD_kernel_main,0);
  out.rc=VAR(errno,int);if(out.rc)goto done;
+ /* Capture prior hang locus before this launch overwrites the scratch PA. */
+ write_early_scratch_log(memory);
  out.stage=4;save();unsigned long long start=sceKernelGetProcessTime();
  int vrams[4],nv=atv_boot_profile_vram_list(profile,atv_vram_mb_from_file(),vrams,4);
  int packed_vram_used=0;

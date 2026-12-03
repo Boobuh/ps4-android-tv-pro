@@ -22,6 +22,9 @@
 #ifndef ATV_KEXEC_E820_LOG
 #define ATV_KEXEC_E820_LOG ATV_APP_ROOT "/logs/kexec-e820.log"
 #endif
+#ifndef ATV_EARLY_SCRATCH_LOG
+#define ATV_EARLY_SCRATCH_LOG ATV_APP_ROOT "/logs/early-boot-scratch.log"
+#endif
 struct atv_launch_control {
  unsigned int magic, version;
  unsigned long long nonce;

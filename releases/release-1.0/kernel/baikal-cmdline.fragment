@@ -1,6 +1,7 @@
 # b158: neocine video/EDID path; amdgpu stays module; panic=30 for icc_reboot.
 # b188: no earlycon/earlyprintk (UART MMIO before southbridge).
 # b189: console=null (avoid tty0 VGA MMIO); video @60D forces HDMI; drop initcall_debug.
+# b192: acpi=off — isolate early ACPI/SCI hang before /init (Slim ACPI SCI notes in ps4.c).
 CONFIG_CMDLINE_BOOL=y
-CONFIG_CMDLINE="pci=nocrs intremap=off iommu=off panic=30 reboot=b nmi_watchdog=0 softlockup_panic=0 hung_task_panic=0 clocksource=tsc consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin fbcon=nodefer modprobe.blacklist=amdgpu,drm_kms_helper loglevel=7 ignore_loglevel console=null androidtv.failsafe=1 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000"
+CONFIG_CMDLINE="acpi=off pci=nocrs intremap=off iommu=off panic=30 reboot=b nmi_watchdog=0 softlockup_panic=0 hung_task_panic=0 clocksource=tsc consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin fbcon=nodefer modprobe.blacklist=amdgpu,drm_kms_helper loglevel=7 ignore_loglevel console=null androidtv.failsafe=1 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000"
 CONFIG_CMDLINE_FROM_BOOTLOADER=y

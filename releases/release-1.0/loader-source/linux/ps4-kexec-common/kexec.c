@@ -206,6 +206,45 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
         return td ? kern.copyout(stack, uap->initramfs, want) :
                     k_copyout(stack, uap->initramfs, want);
     }
+    if (uap->image_size == ATV_BOOT_SCRATCH_DUMP) {
+        char stack[192], hx[12];
+        const char *decode, *p;
+        size_t pos = 0, want;
+        u32 scratch = *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA);
+        *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = 0;
+        if (!uap->initramfs || uap->initramfs_size < 32)
+            return EINVAL;
+        decode = scratch == ATV_EARLY_SCRATCH_THUNK ? "ATV1_thunk_before_jump" :
+                 scratch == ATV_EARLY_SCRATCH_EXTRACT ? "ATV2_extract_kernel" :
+                 scratch == ATV_EARLY_SCRATCH_START ? "ATV3_x86_64_start_kernel" :
+                 scratch ? "unknown_nonzero" : "zero";
+        {
+            static const char *hexd = "0123456789abcdef";
+            unsigned v = scratch;
+            int i;
+            for (i = 0; i < 8; i++)
+                hx[7 - i] = hexd[v & 15], v >>= 4;
+            hx[8] = 0;
+        }
+        for (p = "scratch=0x"; *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
+        for (p = hx; *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
+        for (p = "\ndecode="; *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
+        for (p = decode; *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
+        for (p = "\nnote=0=cleared/power-cycle; ATV1=thunk; ATV2=extract; ATV3=start_kernel\n";
+             *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
+        stack[pos] = 0;
+        want = pos + 1;
+        if (want > uap->initramfs_size)
+            want = uap->initramfs_size;
+        stack[want - 1] = 0;
+        return td ? kern.copyout(stack, uap->initramfs, want) :
+                    k_copyout(stack, uap->initramfs, want);
+    }
     if (uap->image_size == ATV_BOOT_CANCEL) {
         if (prepared.state == 2) return EINVAL;
         cancel_preparation();

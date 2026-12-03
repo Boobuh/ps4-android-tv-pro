@@ -65,6 +65,12 @@ flowchart LR
 
 - **Cause:** b186 restored `x86_early_init_platform_quirks` on kexec (undoing untested b185 skip). Separately, b189 swapped tihmstar/eeply GPU softreset for fail0verflow.
 - **Mitigations:** **b191** keep quirks skipped on `type_of_loader==0xd0`; restore eeply `0x30005` softreset.
+- **Console:** **b191** still no `bootstrap.log` — ruled out as sole fix.
+
+### 3f. Early ACPI / hang locus unknown (b192)
+
+- **Cause:** Possible early ACPI/SCI path hang on Pro (ps4.c SCI notes); still no UART.
+- **Mitigations:** **b192** `acpi=off`; early-boot scratch at `0x7efe8000` (ATV1 thunk / ATV2 extract / ATV3 start_kernel) → `logs/early-boot-scratch.log` after soft reboot.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 

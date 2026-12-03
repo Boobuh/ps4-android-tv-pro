@@ -1553,6 +1553,73 @@ raise SystemExit("b187: clear_page(init_top_pgt) not found")
 PY
 }
 
+atv_kernel_ps4_b192_early_scratch_present() {
+	grep -q 'ps4 kexec b192 early scratch' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null \
+		&& grep -q 'ps4 kexec b192 early scratch' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+# b192: write ATV2/ATV3 into ramoops PA so a soft reboot can dump hang locus.
+atv_kernel_inject_b192_early_scratch_markers() {
+	atv_kernel_ps4_b192_early_scratch_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$misc" && -f "$head" ]] || return 0
+	python3 - "$misc" "$head" <<'PY'
+import sys
+from pathlib import Path
+
+misc, head = Path(sys.argv[1]), Path(sys.argv[2])
+mark_m = "\t/* ps4 kexec b192 early scratch ATV2 */\n"
+text = misc.read_text()
+if mark_m not in text:
+	# Prefer after boot_params_ptr is live; fall back to function entry body.
+	anchors = (
+		"\t/* Save the pointer for asmlinkage helper functions. */\n"
+		"\tboot_params_ptr = rmode;\n",
+		"asmlinkage __visible void *extract_kernel(",
+	)
+	inj = (
+		mark_m
+		+ "\tif (boot_params_ptr && boot_params_ptr->hdr.type_of_loader == 0xd0)\n"
+		+ "\t\t*(volatile unsigned int *)0x7efe8000UL = 0x41545632U;\n"
+	)
+	placed = False
+	for a in anchors:
+		if a in text:
+			if a.startswith("asmlinkage"):
+				# insert after opening brace of extract_kernel
+				i = text.find(a)
+				j = text.find("{", i)
+				if j < 0:
+					continue
+				text = text[: j + 1] + "\n" + inj + text[j + 1 :]
+			else:
+				text = text.replace(a, a + inj, 1)
+			placed = True
+			break
+	if not placed:
+		raise SystemExit("b192: extract_kernel scratch anchor missing")
+	misc.write_text(text)
+	print("injected b192 early scratch ATV2 into misc.c")
+
+mark_h = "\t/* ps4 kexec b192 early scratch ATV3 */\n"
+text = head.read_text()
+if mark_h not in text:
+	needle = "asmlinkage __visible void __init __noreturn x86_64_start_kernel(char *real_mode_data)\n{\n"
+	inj = (
+		mark_h
+		+ "\tif (((struct boot_params *)real_mode_data)->hdr.type_of_loader == 0xd0)\n"
+		+ "\t\t*(volatile unsigned int *)0x7efe8000UL = 0x41545633U;\n"
+	)
+	if needle not in text:
+		needle = "asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode_data)\n{\n"
+	if needle not in text:
+		raise SystemExit("b192: x86_64_start_kernel scratch anchor missing")
+	head.write_text(text.replace(needle, needle + inj, 1))
+	print("injected b192 early scratch ATV3 into head64.c")
+PY
+}
+
 atv_kernel_ps4_b187_kexec_skip_early_printk_present() {
 	grep -q 'ps4 kexec skip early_printk' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
 }
@@ -2290,6 +2357,7 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b186_kexec_guard_head64_printk
 	atv_kernel_inject_b187_kexec_restore_clear_page
 	atv_kernel_inject_b187_kexec_skip_early_printk
+	atv_kernel_inject_b192_early_scratch_markers
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -2366,6 +2434,7 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b186_kexec_guard_head64_printk_present || missing+=("b186 kexec guard head64 printk")
 	atv_kernel_ps4_b187_kexec_restore_clear_page_present || missing+=("b187 kexec restore clear_page")
 	atv_kernel_ps4_b187_kexec_skip_early_printk_present || missing+=("b187 kexec skip early_printk")
+	atv_kernel_ps4_b192_early_scratch_present || missing+=("b192 early scratch ATV2/ATV3 markers")
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"

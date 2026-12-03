@@ -6,7 +6,14 @@
 #define ATV_BOOT_ARM    0x41545602ULL
 #define ATV_BOOT_CANCEL 0x41545603ULL
 #define ATV_BOOT_E820_DUMP 0x41545604ULL
+/* b192: copy prior-boot early scratch word (ramoops PA) then clear it. */
+#define ATV_BOOT_SCRATCH_DUMP 0x41545605ULL
 #define ATV_BOOT_REPORT_MAGIC 0x41545631U
+/* Physical scratch in ACPI NVS / ramoops window — soft reboot may preserve it. */
+#define ATV_EARLY_SCRATCH_PA 0x7efe8000ULL
+#define ATV_EARLY_SCRATCH_THUNK   0x41545631U /* 'ATV1' — linux_thunk before lretq */
+#define ATV_EARLY_SCRATCH_EXTRACT 0x41545632U /* 'ATV2' — extract_kernel entered */
+#define ATV_EARLY_SCRATCH_START   0x41545633U /* 'ATV3' — x86_64_start_kernel */
 struct atv_boot_report {
     unsigned int magic, state; /* 0 empty, 1 prepared, 2 armed */
     unsigned long long image_pa, image_bytes, initrd_pa, initrd_bytes;
