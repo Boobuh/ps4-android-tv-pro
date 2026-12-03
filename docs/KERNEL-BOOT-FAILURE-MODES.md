@@ -53,7 +53,12 @@ flowchart LR
 ### 3c. Kexec Baikal UART in quiesce (b189)
 
 - **Cause:** Forked `uart.c` used **Baikal** `@0xC890E000` in `cpu_quiesce_gate`; fail0verflow always uses **Aeolia** UART. `kexec-prep state=2` only means the ICC hook was armed — hang can still be **pre-jump**.
-- **Mitigations:** **b189** no-op uart on Baikal; GPU softreset+udelay; Baikal HPET stop; `console=null` + HDMI `@60D`.
+- **Mitigations:** **b189** no-op uart on Baikal; GPU softreset+udelay; `console=null` + HDMI `@60D`.
+
+### 3d. Kexec Baikal HPET poke (b189 regression / b190)
+
+- **Cause:** b189 zeroed Baikal HPET at `BAR2+0x109000`; tihmstar Baikal kexec leaves that disabled. Likely **bus hang in quiesce**.
+- **Mitigations:** **b190** remove Baikal HPET poke.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 

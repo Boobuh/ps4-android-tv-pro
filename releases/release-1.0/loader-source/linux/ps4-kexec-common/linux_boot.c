@@ -476,7 +476,7 @@ static void cpu_quiesce_gate(void *arg)
     kern.printf("SB_BAIKAL constant: %u\n", (unsigned int)SB_BAIKAL);
     kern.printf("\n");
     if (sb_id == SB_BAIKAL) {
-        kern.printf("kexec: Detected Baikal Southbridge, disabling MSI + HPET...\n");
+        kern.printf("kexec: Detected Baikal Southbridge, disabling MSI...\n");
         // Disable all MSIs on Baikal (bus=0, slot=20)
         disableMSI(0xf80a00e0); //func = 0 Baikal ACPI
         disableMSI(0xf80a10e0); //func = 1 Baikal Ethernet Controller
@@ -486,12 +486,15 @@ static void cpu_quiesce_gate(void *arg)
         disableMSI(0xf80a50e0); //func = 5 Baikal DMA Controller
         disableMSI(0xf80a60e0); //func = 6 Baikal Baikal Memory (DDR3/SPM)
         disableMSI(0xf80a70e0); //func = 7 Baikal Baikal USB 3.0 xHCI Host Controller
-        /* b189: stop Baikal HPET like Aeolia — leftover timers interrupt after jump. */
-        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x10) = 0;
-        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x100) = 0;
-        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x120) = 0;
-        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x140) = 0;
-        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x160) = 0;
+        /*
+         * b190: do NOT poke Baikal HPET here. tihmstar/ps4-kexec702 Baikal path
+         * leaves HPET stop commented out; b189 zeroed BAR2+0x109000 and that
+         * MMIO can bus-hang quiesce (white LED, state=2, no Linux).
+         * (BPCIE_BAR2/BPCIE_HPET_* kept for reference only.)
+         */
+        (void)BPCIE_BAR2;
+        (void)BPCIE_HPET_BASE;
+        (void)BPCIE_HPET_SIZE;
     } else {
         kern.printf("kexec: Detected non Baikal Southbridge, disabling IOMMU and HPET...\n");
         // Disable all MSIs on Aeolia
