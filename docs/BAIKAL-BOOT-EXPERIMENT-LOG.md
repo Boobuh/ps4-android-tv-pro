@@ -120,7 +120,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b187 no-earlyprintk | `0x92cd036a` / initrd `0x1d38ffdb` / bootargs `0x465f75c8` | Skip **`early_printk`** on kexec; restore **`clear_page`**; drop earlycon from **bootargs only** | **No** | **2026-12-02** deep pull — ruled out (builtin CMDLINE still had earlycon) |
 | b188 no-builtin-earlycon | `0x273ca34c` / initrd `0x5431b617` / bootargs `0x465f75c8` | Strip **`earlycon`/`earlyprintk`** from **`baikal-cmdline.fragment`** + profile UART macros; build/verify guards | **No** | **2026-12-03** deep pull — ruled out |
 | b189 kexec-no-baikal-uart | `0xbdbcc5a8` / initrd `0x78dbe9ab` / bootargs `0x1faaca07` | Kexec **uart no-op on Baikal**; fail0verflow GPU softreset+udelay; Baikal HPET stop; `console=null`; `video=@60D` | **No** | **2026-12-03** deep pull — ruled out (HPET poke suspect) |
-| b190 no-baikal-hpet-poke | *(same kernel as b189)* | **Revert Baikal HPET MMIO** (tihmstar leaves it off); keep uart no-op + GPU softreset | **?** | **2026-12-03** ship |
+| b190 no-baikal-hpet-poke | `0xbdbcc5a8` (same bzImage as b189) / bootargs `0x1faaca07` | **Revert Baikal HPET MMIO** (tihmstar leaves it off); keep uart no-op + GPU softreset | **?** | **2026-12-03** ship (`c3da42e`) |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
