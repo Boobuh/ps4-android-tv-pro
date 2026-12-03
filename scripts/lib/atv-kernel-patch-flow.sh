@@ -1710,7 +1710,20 @@ atv_kernel_ps4_b186_restore_platform_quirks_present() {
 }
 
 atv_kernel_inject_b186_restore_platform_quirks() {
-	atv_kernel_ps4_b186_restore_platform_quirks_present && return 0
+	# Historical: b186 unwrapped b185's skip. b191 keeps quirks skipped on kexec.
+	atv_kernel_inject_b191_keep_platform_quirks_skipped
+}
+
+atv_kernel_ps4_b191_keep_platform_quirks_skipped_present() {
+	grep -q 'ps4 kexec skip platform quirks' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null \
+		&& ! grep -q 'ps4 kexec restore platform quirks' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+# b191: leave x86_early_init_platform_quirks skipped on type_of_loader==0xd0.
+# b185 shipped that skip; b186 restored quirks and was console-tested (still no bootstrap).
+# Skipping quirks alone was never console-tested — Orbis MSRs may trip Linux quirks.
+atv_kernel_inject_b191_keep_platform_quirks_skipped() {
+	atv_kernel_ps4_b191_keep_platform_quirks_skipped_present && return 0
 	local head="$DEPS/arch/x86/kernel/head64.c"
 	[[ -f "$head" ]] || return 0
 	python3 - "$head" <<'PY'
@@ -1719,28 +1732,38 @@ import sys
 from pathlib import Path
 
 head = Path(sys.argv[1])
-stamp = "/* ps4 kexec restore platform quirks */\n"
 text = head.read_text()
-if stamp in text:
-	raise SystemExit(0)
-pat = (
-	"/\\* ps4 kexec skip platform quirks \\*/\n"
-	"\tif \\(boot_params\\.hdr\\.type_of_loader != 0xd0\\)\n"
-	"\t\\tx86_early_init_platform_quirks\\(\\);\n"
+skip_mark = "/* ps4 kexec skip platform quirks */\n"
+restore_mark = "/* ps4 kexec restore platform quirks */\n"
+wrap = (
+	skip_mark
+	+ "\tif (boot_params.hdr.type_of_loader != 0xd0)\n"
+	+ "\t\tx86_early_init_platform_quirks();\n"
 )
-new, n = re.subn(pat, stamp + "\tx86_early_init_platform_quirks();\n", text, count=1)
-if n != 1:
-	if "ps4 kexec skip platform quirks" not in text:
-		text = text.replace(
-			"void __init __noreturn x86_64_start_reservations",
-			stamp + "void __init __noreturn x86_64_start_reservations",
-			1,
-		)
-		head.write_text(text)
-		raise SystemExit(0)
-	raise SystemExit("b186: platform quirks unwrap failed")
-head.write_text(new)
-print("injected ps4 kexec restore platform quirks (b186)")
+# Undo b186 restore if present in a reused tree.
+pat = (
+	re.escape(restore_mark)
+	+ r"\tx86_early_init_platform_quirks\(\);\n"
+)
+new, n = re.subn(pat, wrap, text, count=1)
+if n == 1:
+	head.write_text(new)
+	print("injected b191: re-skip platform quirks (undo b186 restore)")
+	raise SystemExit(0)
+if skip_mark in text and "type_of_loader != 0xd0" in text[
+	text.find(skip_mark) : text.find(skip_mark) + 160
+]:
+	# Already skipped; strip any leftover restore stamp.
+	if restore_mark in text:
+		head.write_text(text.replace(restore_mark, "", 1))
+		print("injected b191: dropped restore stamp; quirks stay skipped")
+	raise SystemExit(0)
+# Fresh tree: apply b185-style skip.
+call = "\tx86_early_init_platform_quirks();\n"
+if call not in text:
+	raise SystemExit("b191: x86_early_init_platform_quirks anchor missing")
+head.write_text(text.replace(call, wrap, 1))
+print("injected b191: skip platform quirks on kexec")
 PY
 }
 
@@ -2262,7 +2285,8 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b185_kexec_restore_cr4_tlb
 	atv_kernel_inject_b185_kexec_skip_platform_quirks
 	atv_kernel_inject_b186_kexec_skip_decompress_console
-	atv_kernel_inject_b186_restore_platform_quirks
+	# b191: do NOT restore quirks (b186 undid b185; that combo was never a clean A/B on console).
+	atv_kernel_inject_b191_keep_platform_quirks_skipped
 	atv_kernel_inject_b186_kexec_guard_head64_printk
 	atv_kernel_inject_b187_kexec_restore_clear_page
 	atv_kernel_inject_b187_kexec_skip_early_printk
@@ -2333,9 +2357,9 @@ atv_kernel_assert_baikal_policy() {
 		|| missing+=("b183/b185 kexec cr4+tlb path")
 	atv_kernel_ps4_b184_kexec_restore_clear_bss_present || missing+=("b184 kexec restore clear_bss")
 	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present || missing+=("b185 kexec restore cr4+tlb")
-	atv_kernel_ps4_b186_restore_platform_quirks_present \
+	atv_kernel_ps4_b191_keep_platform_quirks_skipped_present \
 		|| atv_kernel_ps4_b185_kexec_skip_platform_quirks_present \
-		|| missing+=("b185/b186 platform quirks path")
+		|| missing+=("b185/b191 platform quirks skipped on kexec")
 	atv_kernel_ps4_b186_kexec_skip_decompress_console_present \
 		|| atv_kernel_ps4_b181_restore_decompress_console_present \
 		|| missing+=("b181/b186 decompress console path")

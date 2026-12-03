@@ -59,6 +59,12 @@ flowchart LR
 
 - **Cause:** b189 zeroed Baikal HPET at `BAR2+0x109000`; tihmstar Baikal kexec leaves that disabled. Likely **bus hang in quiesce**.
 - **Mitigations:** **b190** remove Baikal HPET poke.
+- **Console:** **b190** still no `bootstrap.log` — HPET-alone **ruled out**.
+
+### 3e. Platform quirks + fail0verflow GPU softreset (b191)
+
+- **Cause:** b186 restored `x86_early_init_platform_quirks` on kexec (undoing untested b185 skip). Separately, b189 swapped tihmstar/eeply GPU softreset for fail0verflow.
+- **Mitigations:** **b191** keep quirks skipped on `type_of_loader==0xd0`; restore eeply `0x30005` softreset.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 

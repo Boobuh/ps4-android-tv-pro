@@ -515,20 +515,21 @@ static void cpu_quiesce_gate(void *arg)
 
     uart_write_str("kexec: Resetting GPU...\n");
 
-    /* b189: match fail0verflow softreset + udelay (Gladius HDMI handoff). */
-    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
+    /*
+     * b191: restore tihmstar/eeply Baikal softreset (0x30005 + CP_INT_CNTL).
+     * b189 switched to fail0verflow 0x10003+udelay (Aeolia-era); working Baikal
+     * kexec (tihmstar 7.02) uses eeply. Loader baseline for Gladius HDMI handoff.
+     */
     *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; // Halt CP blocks
     *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; // Halt MEC
     *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; // Halt SDMA0
     *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; // Halt SDMA1
-    *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x10003; // Softreset GFX/CP/RLC
-    udelay(50);
-    *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x10003;
-    udelay(50);
+    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
+    *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000; // CP_INT_CNTL_RING0 (eeply)
+    *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005; // Softreset GFX/CP/RLC (eeply)
+    *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
     *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140; // Softreset SDMA/GRBM
-    udelay(50);
     *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
-    udelay(50);
 
     // Enable audio output
     *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;

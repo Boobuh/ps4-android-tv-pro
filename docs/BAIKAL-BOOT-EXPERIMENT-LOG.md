@@ -43,6 +43,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b187 skip head64 early_printk + bootargs earlycon only** | **2026-12-02** deep pull: kernel `0x92cd036a`, initrd `0x1d38ffdb`, kexec **9 rc=0**, verify 5/5 — **no** `bootstrap.log`; white LED / no HDMI. **Incomplete:** `baikal-cmdline.fragment` still had `earlycon=…0xC890E000` |
 | **b188 strip builtin earlycon** | **2026-12-03** deep pull: kernel `0x273ca34c`, initrd `0x5431b617`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. earlycon-alone **ruled out** |
 | **b189 uart no-op + HPET poke + GPU udelay** | **2026-12-03** deep pull: kernel `0xbdbcc5a8`, initrd `0x78dbe9ab`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. **Suspect:** Baikal HPET MMIO zeroing (tihmstar leaves it disabled) |
+| **b190 no Baikal HPET poke** | **2026-12-03** deep pull: stamp **b190**, kernel `0xbdbcc5a8`, initrd `0x885e6aa4`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. HPET-alone **ruled out** |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
@@ -120,7 +121,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b187 no-earlyprintk | `0x92cd036a` / initrd `0x1d38ffdb` / bootargs `0x465f75c8` | Skip **`early_printk`** on kexec; restore **`clear_page`**; drop earlycon from **bootargs only** | **No** | **2026-12-02** deep pull — ruled out (builtin CMDLINE still had earlycon) |
 | b188 no-builtin-earlycon | `0x273ca34c` / initrd `0x5431b617` / bootargs `0x465f75c8` | Strip **`earlycon`/`earlyprintk`** from **`baikal-cmdline.fragment`** + profile UART macros; build/verify guards | **No** | **2026-12-03** deep pull — ruled out |
 | b189 kexec-no-baikal-uart | `0xbdbcc5a8` / initrd `0x78dbe9ab` / bootargs `0x1faaca07` | Kexec **uart no-op on Baikal**; fail0verflow GPU softreset+udelay; Baikal HPET stop; `console=null`; `video=@60D` | **No** | **2026-12-03** deep pull — ruled out (HPET poke suspect) |
-| b190 no-baikal-hpet-poke | `0xbdbcc5a8` (same bzImage as b189) / bootargs `0x1faaca07` | **Revert Baikal HPET MMIO** (tihmstar leaves it off); keep uart no-op + GPU softreset | **?** | **2026-12-03** ship (`c3da42e`) |
+| b190 no-baikal-hpet-poke | `0xbdbcc5a8` (same bzImage as b189) / bootargs `0x1faaca07` | **Revert Baikal HPET MMIO** (tihmstar leaves it off); keep uart no-op + GPU softreset | **No** | **2026-12-03** deep pull — HPET-alone ruled out |
+| b191 skip-platform-quirks | `0x5281bb77` / initrd `0x8c9a6a32` / bootargs `0x1faaca07` | **Keep** kexec skip of `x86_early_init_platform_quirks` (undo b186 restore); restore **tihmstar/eeply** GPU softreset (`0x30005`) | **?** | **2026-12-03** ship — quirks-skip never console-tested |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -234,7 +236,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 22 | b187 | Skip early_printk; restore clear_page; drop earlycon bootargs | **No** — ruled out 2026-12-02 |
 | 23 | b188 | Strip earlycon from **builtin** `CONFIG_CMDLINE` (postmortem of b187) | **No** — ruled out 2026-12-03 |
 | 24 | b189 | Kexec Baikal UART no-op + GPU reset udelay + HPET + HDMI@60D | **No** — ruled out 2026-12-03 |
-| 25 | b190 | Revert Baikal HPET poke only (uart no-op kept) | **Shipped** |
+| 25 | b190 | Revert Baikal HPET poke only (uart no-op kept) | **No** — ruled out 2026-12-03 |
+| 26 | b191 | Skip platform quirks on kexec + eeply GPU softreset | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -251,11 +254,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b190** `1.1-b190-no-baikal-hpet-poke` — same kernel as b189; kexec no longer pokes Baikal HPET. Install PKG → open app once → one boot.
+**Latest ship:** **b191** `1.1-b191-skip-platform-quirks` — skip `x86_early_init_platform_quirks` on kexec; restore tihmstar/eeply GPU softreset. Install PKG → open app once → one boot.
 
-**Latest pull (2026-12-03 ~13:22):** **b189** — verify 5/5, kernel **`0xbdbcc5a8`**, initrd **`0x78dbe9ab`**, kexec **9 rc=0 state=2**, **no** `bootstrap.log`. White LED / no HDMI. **b189 ruled out.**
+**Latest pull (2026-12-03 ~13:47):** **b190** — stamp match, verify 5/5, kernel **`0xbdbcc5a8`**, initrd **`0x885e6aa4`**, kexec **9 rc=0 state=2**, **no** `bootstrap.log`. White LED / no HDMI. **b190 ruled out.**
 
-**b189 postmortem / b190 root cause:** b189 bundled uart no-op (good) with **Baikal HPET register zeroing** at `0xc8800000+0x109000`. Working Baikal kexec ([tihmstar/ps4-kexec702](https://github.com/tihmstar/ps4-kexec702)) keeps that HPET stop **commented out**. Wrong/early HPET MMIO can bus-hang in `cpu_quiesce_gate` after `state=2`. **Fix:** remove Baikal HPET poke; keep uart no-op + fail0verflow GPU softreset. **HDMI/logs note:** on-screen logs need `/init` + drm (`hdmi_failsafe`); until `bootstrap.log` exists there is no framebuffer path — HDD FTP logs remain the signal.
+**b190 postmortem / b191 root cause:** Removing Baikal HPET did **not** change the hang → HPET poke was not the sole cause. Two remaining postmortems: (1) **b186 restored** `x86_early_init_platform_quirks` after b185 skipped it, so the skip was **never console-tested**; Orbis-left MSRs can trip Linux quirks before `/init`. (2) **b189** replaced working Baikal **eeply** GPU softreset (`0x30005` + `CP_INT_CNTL`) with fail0verflow `0x10003`+udelay — restore eeply for Gladius HDMI handoff baseline ([tihmstar 7.02](https://github.com/tihmstar/ps4-kexec702/blob/7.02/linux_boot.c)). **HDMI/logs note:** on-screen logs still need `/init` + drm; HDD FTP logs remain the signal until `bootstrap.log` exists.
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 
