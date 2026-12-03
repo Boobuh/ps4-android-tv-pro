@@ -9,22 +9,22 @@
 
 /* Same cmdline family as downloads/ps4-linux-baikal/bootargs.txt (neocine / PS4 Linux internal). */
 #define ATV_CMDLINE_NEOCINE \
-	"panic=0 pci=nocrs intremap=off iommu=off console=tty0 consoleblank=0 clocksource=tsc " \
-	"net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60 " \
+	"panic=0 pci=nocrs intremap=off iommu=off console=null consoleblank=0 clocksource=tsc " \
+	"net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D " \
 	"drm.edid_firmware=edid/1920x1080.bin fbcon=nodefer loglevel=7 ignore_loglevel" \
 	ATV_CMDLINE_UART " androidtv.hdmi_failsafe=45"
 
 #define ATV_CMDLINE_MINIMAL \
 	"pci=nocrs intremap=off iommu=off panic=20 rdinit=/init enforcing=0 " \
-	"console=tty0 loglevel=7 nomodeset modprobe.blacklist=amdgpu" ATV_CMDLINE_UART
+	"console=null loglevel=7 nomodeset modprobe.blacklist=amdgpu" ATV_CMDLINE_UART
 
 #define ATV_CMDLINE_ULTRA \
-	"panic=20 rdinit=/init enforcing=0 console=tty0 loglevel=7 pci=nocrs iommu=off" \
+	"panic=20 rdinit=/init enforcing=0 console=null loglevel=7 pci=nocrs iommu=off" \
 	ATV_CMDLINE_UART
 
 #define ATV_CMDLINE_DIAG \
 	"pci=nocrs intremap=off iommu=off nomodeset amdgpu.modeset=0 modprobe.blacklist=amdgpu " \
-	"panic=20 rdinit=/init enforcing=0 console=tty0 " \
+	"panic=20 rdinit=/init enforcing=0 console=null " \
 	"loglevel=7 ignore_loglevel" ATV_CMDLINE_UART
 
 #define ATV_CMDLINE_DEFAULT_FILE ATV_CMDLINE_DIAG

@@ -441,6 +441,7 @@ static void cpu_quiesce_gate(void *arg)
     // MUST MATCH!
     struct boot_params *bp_lo = (struct boot_params *)lowmem_pos;
     *bp_lo = *nix_info.bp;
+    /* b175: memset(0, offsetof(hdr)) cleared e820_entries — do not scrub pre-hdr here. */
     lowmem_pos += sizeof(struct boot_params);
 
     struct setup_header *shdr = &bp_lo->hdr;
@@ -475,8 +476,8 @@ static void cpu_quiesce_gate(void *arg)
     kern.printf("SB_BAIKAL constant: %u\n", (unsigned int)SB_BAIKAL);
     kern.printf("\n");
     if (sb_id == SB_BAIKAL) {
-        kern.printf("kexec: Detected Baikal Southbridge, disabling IOMMU...\n");
-         // Disable all MSIs on Baikal (bus=0, slot=20)
+        kern.printf("kexec: Detected Baikal Southbridge, disabling MSI + HPET...\n");
+        // Disable all MSIs on Baikal (bus=0, slot=20)
         disableMSI(0xf80a00e0); //func = 0 Baikal ACPI
         disableMSI(0xf80a10e0); //func = 1 Baikal Ethernet Controller
         disableMSI(0xf80a20e0); //func = 2 Baikal SATA AHCI Controller
@@ -485,12 +486,18 @@ static void cpu_quiesce_gate(void *arg)
         disableMSI(0xf80a50e0); //func = 5 Baikal DMA Controller
         disableMSI(0xf80a60e0); //func = 6 Baikal Baikal Memory (DDR3/SPM)
         disableMSI(0xf80a70e0); //func = 7 Baikal Baikal USB 3.0 xHCI Host Controller
-    }else{
+        /* b189: stop Baikal HPET like Aeolia — leftover timers interrupt after jump. */
+        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x10) = 0;
+        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x100) = 0;
+        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x120) = 0;
+        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x140) = 0;
+        *(volatile u64 *)PA_TO_DM(BPCIE_BAR2 + BPCIE_HPET_BASE + 0x160) = 0;
+    } else {
         kern.printf("kexec: Detected non Baikal Southbridge, disabling IOMMU and HPET...\n");
         // Disable all MSIs on Aeolia
         for (i = 0; i < 8; i++)
             *(volatile u32 *)PA_TO_DM(0xd03c844c + i*4) = 0;
-    
+
         // Stop HPET timers
         *(volatile u64 *)PA_TO_DM(0xd0382010) = 0;
         *(volatile u64 *)PA_TO_DM(0xd0382100) = 0;
@@ -502,30 +509,23 @@ static void cpu_quiesce_gate(void *arg)
     uart_write_str("kexec: Reconfiguring VRAM...\n");
 
     configure_vram();
-	
+
     uart_write_str("kexec: Resetting GPU...\n");
 
-    // Softreset GPU
+    /* b189: match fail0verflow softreset + udelay (Gladius HDMI handoff). */
+    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
     *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; // Halt CP blocks
     *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; // Halt MEC
     *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; // Halt SDMA0
-//  *(volatile u64 *)PA_TO_DM(0xe480d248) = 1; // Halt SDMA1 eeply
-	*(volatile u64 *)PA_TO_DM(0xe480d848) = 1; // Halt SDMA1
-	*(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
-	
-	*(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000; // CP_INT_CNTL_RING0 eeply
-
-//  *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x10003; // Softreset GFX/CP/RLC
-	*(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005; // Softreset GFX/CP/RLC eeply
-	
-//    udelay(150);
-//  *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x10003;
-	*(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005; //eeply
-//    udelay(150);
+    *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; // Halt SDMA1
+    *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x10003; // Softreset GFX/CP/RLC
+    udelay(50);
+    *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x10003;
+    udelay(50);
     *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140; // Softreset SDMA/GRBM
-//    udelay(150);
+    udelay(50);
     *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
-//    udelay(150);
+    udelay(50);
 
     // Enable audio output
     *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;

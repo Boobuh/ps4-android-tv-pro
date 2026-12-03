@@ -45,10 +45,15 @@ flowchart LR
 - **Cause:** Kernel workspace at `0x06000000` overlaps staging buffers.
 - **Mitigations:** `atv_boot_layout` / `layout_ok` in kexec; **b157** refuses ARM if `layout_ok=0` (`ATV_RC_LAYOUT_INVALID`).
 
-### 3b. Builtin `CONFIG_CMDLINE` earlycon (proven class — b187 incomplete / b188)
+### 3b. Builtin `CONFIG_CMDLINE` earlycon (b187 incomplete / b188)
 
-- **Cause:** `baikal-cmdline.fragment` had `earlycon=uart8250,mmio32,0xC890E000` + `earlyprintk`. x86 **appends** builtin cmdline → `parse_early_param` maps UART MMIO before Baikal southbridge → **white LED / no HDMI**. Clearing **bootargs.txt only** (b187) does not fix this.
-- **Mitigations:** **b188** strips those tokens from the fragment + profile UART macros; kernel build + bzImage verify reject reintroduction.
+- **Cause:** `baikal-cmdline.fragment` had `earlycon=uart8250,mmio32,0xC890E000` + `earlyprintk`. x86 **appends** builtin cmdline → `parse_early_param` maps UART MMIO before Baikal southbridge.
+- **Mitigations:** **b188** strips those tokens; build rejects reintroduction. **Console b188 still failed** — not sole cause.
+
+### 3c. Kexec Baikal UART in quiesce (b189)
+
+- **Cause:** Forked `uart.c` used **Baikal** `@0xC890E000` in `cpu_quiesce_gate`; fail0verflow always uses **Aeolia** UART. `kexec-prep state=2` only means the ICC hook was armed — hang can still be **pre-jump**.
+- **Mitigations:** **b189** no-op uart on Baikal; GPU softreset+udelay; Baikal HPET stop; `console=null` + HDMI `@60D`.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 
