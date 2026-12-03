@@ -77,6 +77,12 @@ flowchart LR
 
 - **Cause:** After ARM (`state=2`, stage=11) hang before thunk ATV1 → `configure_vram` / eeply softreset / pin MMIO on Gladius can bus-hang.
 - **Mitigations:** **b193** skip that MMIO on Baikal; stamp ATV0 before the skipped window.
+- **Console:** **b193** still no `bootstrap.log` — ruled out as sole fix. Note: power-cycle clears scratch.
+
+### 3h. Baikal MSI teardown in quiesce (b194)
+
+- **Cause:** Remaining Baikal MMIO before jump is `disableMSI` on `0xf80a*`; ps4-linux-loader removed USB xHCI MSI after hang.
+- **Mitigations:** **b194** skip all Baikal MSI (+ keep GPU skip); ATV0 after CPUs halt; ATV4 pre-jump.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 

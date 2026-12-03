@@ -24,6 +24,7 @@
 | White LED after b190 | HPET-alone not the cause; b186 **restored** platform quirks (b185 skip never console-tested); b189 used fail0verflow softreset vs tihmstar/eeply | **b191:** keep quirks skipped on kexec; restore eeply GPU softreset |
 | White LED after b191 | Quirks-skip + eeply insufficient; hang still pre-`/init` | **b192:** `acpi=off` + early-boot scratch ATV1/2/3 + soft autoreboot |
 | White LED after b192 | stage=11 + scratch≠ATV* → hang in quiesce GPU/VRAM MMIO before thunk | **b193:** skip Baikal configure_vram/softreset/pins; stamp ATV0 |
+| White LED after b193 | kexec OK, scratch garbage (power-cycle); GPU-skip insufficient | **b194:** skip Baikal MSI+GPU; ATV0 after halt; ATV4 prejump |
 | `ipt_ECN.c` / `xt_CONNMARK` / dirty git after `reset --hard` on Mac | **Case-insensitive** `/Users/Shared` kernel git tree | Docker: **`ATV_KERNEL_DOCKER_TREE=1`** (default) — clone+build under `/var/tmp` in container |
 | `corrupt ps4-bpcie.c` / `bpcie_msi_unmask` duplicated | Half-applied v60 slices on Docker volume | `git reset --hard && clean -fdx` in volume (see `atv-kernel-crashniels-tree.sh`); `docker volume rm -f atv-kernel-src` if still bad |
 | `rm: cannot remove '/var/tmp/atv-crashniels-linux': Device or resource busy` | `ATV_KERNEL_RECLONE=1` + mounted volume | Do **not** `rm -rf` the mount; reset git in-place or remove volume while no container runs |

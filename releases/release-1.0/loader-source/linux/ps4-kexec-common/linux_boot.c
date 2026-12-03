@@ -338,6 +338,9 @@ static void cpu_quiesce_gate(void *arg)
 
     uart_write_str("kexec: Secondary CPUs quiesced\n");
 
+    /* b194: stamp immediately after halt barrier — survives only across soft reboot. */
+    *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = ATV_EARLY_SCRATCH_QUIESCE;
+
     //* Put ident mappings in current page tables
     // Should not be needed, but maybe helps for debugging?
     cr4_pge_disable();
@@ -477,22 +480,15 @@ static void cpu_quiesce_gate(void *arg)
     kern.printf("SB_BAIKAL constant: %u\n", (unsigned int)SB_BAIKAL);
     kern.printf("\n");
     if (sb_id == SB_BAIKAL) {
-        kern.printf("kexec: Detected Baikal Southbridge, disabling MSI...\n");
-        // Disable all MSIs on Baikal (bus=0, slot=20)
-        disableMSI(0xf80a00e0); //func = 0 Baikal ACPI
-        disableMSI(0xf80a10e0); //func = 1 Baikal Ethernet Controller
-        disableMSI(0xf80a20e0); //func = 2 Baikal SATA AHCI Controller
-        disableMSI(0xf80a30e0); //func = 3 Baikal SD/MMC Host Controller
-        disableMSI(0xf80a40e0); //func = 4 Baikal PCI Express Glue and Miscellaneous Devices
-        disableMSI(0xf80a50e0); //func = 5 Baikal DMA Controller
-        disableMSI(0xf80a60e0); //func = 6 Baikal Baikal Memory (DDR3/SPM)
-        disableMSI(0xf80a70e0); //func = 7 Baikal Baikal USB 3.0 xHCI Host Controller
         /*
-         * b190: do NOT poke Baikal HPET here. tihmstar/ps4-kexec702 Baikal path
-         * leaves HPET stop commented out; b189 zeroed BAR2+0x109000 and that
-         * MMIO can bus-hang quiesce (white LED, state=2, no Linux).
-         * (BPCIE_BAR2/BPCIE_HPET_* kept for reference only.)
+         * b194: skip Baikal disableMSI entirely. b193 already skipped GPU/VRAM;
+         * scratch never showed ATV0 after white-LED recovery (power-cycle wipes
+         * it). ps4-linux-loader removed USB xHCI MSI disable (0xf80a70e0) after
+         * it hung ("fucking die") — treat the whole Baikal MSI block as suspect.
+         * b190: do NOT poke Baikal HPET (tihmstar leaves it commented out).
          */
+        kern.printf("kexec: Baikal — skipping MSI/HPET/GPU MMIO (b194)\n");
+        uart_write_str("kexec: Baikal skip MSI/GPU\n");
         (void)BPCIE_BAR2;
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
@@ -508,17 +504,7 @@ static void cpu_quiesce_gate(void *arg)
         *(volatile u64 *)PA_TO_DM(0xd0382120) = 0;
         *(volatile u64 *)PA_TO_DM(0xd0382140) = 0;
         *(volatile u64 *)PA_TO_DM(0xd0382160) = 0;
-    }
 
-    /*
-     * b192 console: early-boot-scratch was NOT ATV1/2/3 (got leftover 0x08c330c2)
-     * while kexec reached stage 11 / state=2 → hang is likely in this quiesce
-     * GPU/VRAM MMIO window before linux_thunk writes ATV1. b193: on Baikal leave
-     * Orbis Gladius/HDMI alone (no configure_vram / softreset / pin poke).
-     */
-    *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = ATV_EARLY_SCRATCH_QUIESCE;
-
-    if (sb_id != SB_BAIKAL) {
         uart_write_str("kexec: Reconfiguring VRAM...\n");
         configure_vram();
 
@@ -548,11 +534,9 @@ static void cpu_quiesce_gate(void *arg)
         *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
         *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
         *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
-    } else {
-        kern.printf("kexec: Baikal — skipping configure_vram/GPU softreset (b193)\n");
-        uart_write_str("kexec: Baikal skip GPU MMIO\n");
     }
 
+    *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = ATV_EARLY_SCRATCH_PREJUMP;
     uart_write_str("kexec: About to relocate and jump to kernel\n");
 
     ((jmp_to_linux_t)thunk_copy)(
