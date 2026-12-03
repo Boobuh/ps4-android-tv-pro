@@ -21,6 +21,18 @@ static struct result out;
  * because this freestanding runner does not link the native app's SDK libc. */
 struct startup_notification { int type,req_id,priority,msg_id,target_id,user_id,unk1,unk2,app_id,error_num,unk3; unsigned char use_icon; char message[1024],icon[1024],extra[1024]; };
 _Static_assert(sizeof(struct startup_notification)==3120,"notification ABI");
+/* Orbis warm reboot when kexec/handoff did not complete; never after stage-11 kill OK. */
+static void payload_warm_reboot_orbis(void){
+ int (*reboot_sys)(void)=0;
+
+ if(!out.rc)
+  return;
+ if(getFunctionAddressByName(libKernelHandle,"sceKernelReboot",&reboot_sys)||!reboot_sys)
+  return;
+ (void)reboot_sys();
+ if(sceKernelSleep)
+  (void)sceKernelSleep(60);
+}
 static void notice_failure(void){
  int (*notify)(int,void*,size_t,int)=0;
  if(!out.rc||getFunctionAddressByName(libKernelHandle,"sceKernelSendNotificationRequest",&notify)||!notify)return;
@@ -272,6 +284,8 @@ int _main(void){
  }
  out.stage=11;save();
  done:save();notice_failure();
+ if(out.rc)
+  payload_warm_reboot_orbis();
  if(kernel)unmapmem(kernel,(kernel_bytes+16383)&~(size_t)16383);
  if(initrd)unmapmem(initrd,(ATV_INITRD_BYTES+16383)&~(size_t)16383);
  unmapmem(memory,bytes);close(control_fd);return out.rc;
