@@ -83,6 +83,12 @@ flowchart LR
 
 - **Cause:** Remaining Baikal MMIO before jump is `disableMSI` on `0xf80a*`; ps4-linux-loader removed USB xHCI MSI after hang.
 - **Mitigations:** **b194** skip all Baikal MSI (+ keep GPU skip); ATV0 after CPUs halt; ATV4 pre-jump.
+- **Console:** **b194** still no `bootstrap.log` — ruled out 2026-12-04.
+
+### 3i. Baikal IOMMU poke in quiesce (b195)
+
+- **Cause:** Last shared MMIO before jump is `*(0xfc000018) &= ~1` (IOMMU disable) — still ran on Baikal through b194.
+- **Mitigations:** **b195** skip IOMMU poke on Baikal (cmdline already `iommu=off intremap=off`); keep Aeolia path.
 
 ### 4. Decompress stub / `extract_kernel` (pre-`start_kernel`)
 
@@ -93,7 +99,7 @@ flowchart LR
 - **Tried b169 (ruled out):** skip `choose_random_location()` on kexec — still no logs (`0x414a35d7`).
 - **Tried b168 loader (ruled out as sole fix):** high initrd @ `0x8600000` before jump — handoff OK, still no logs (same kernel family as b167).
 - **Tried b170 (ruled out):** skip VGA / sanitize / RSDP / relocs on kexec (`0x7e74acb2`) — console 2026-11-29, no `bootstrap.log`.
-- **Trying b171:** skip `console_init` + `init_default_io_ops` on kexec (`0xd0`) — stub must not touch VGA MMIO after Orbis handoff.
+- **Tried b171–b173 (ruled out):** skip `console_init` + `init_default_io_ops` on kexec — still no `bootstrap.log`.
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 

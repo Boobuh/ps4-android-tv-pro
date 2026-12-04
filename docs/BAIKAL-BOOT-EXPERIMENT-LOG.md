@@ -47,6 +47,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b191 skip quirks + eeply GPU** | **2026-12-03** deep pull: stamp **b191**, kernel `0x5281bb77`, initrd `0x8c9a6a32`, verify 5/5, kexec **9 rc=0 state=2** — **no** `bootstrap.log`; white LED. quirks-skip + eeply **ruled out** as sole fix |
 | **b192 acpi=off + scratch** | **2026-12-03** deep pull: stamp **b192**, kernel `0xb08ddaec`, verify 5/5, kexec **9/state=2**, **stage=11**, scratch **`0x08c330c2` (not ATV1/2/3)** — **no** `bootstrap.log`. acpi=off **ruled out**; hang likely **pre-thunk GPU/VRAM MMIO** |
 | **b193 skip Baikal GPU/VRAM** | **2026-12-03** deep pull: stamp **b193**, verify 5/5, kexec-prep **9/state=2**, scratch **`0xc87425b3` (not ATV0–3)**, **no** `bootstrap.log`. GPU-skip alone **ruled out** (scratch after power-cycle is weak evidence) |
+| **b194 skip Baikal MSI** | **2026-12-04 ~15:41** deep pull: stamp **b194**, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` (not ATV*)**, **no** `bootstrap.log`. MSI+GPU skip **ruled out** |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
@@ -64,12 +65,13 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **Decompress stub** early exits (TDX/SEV/EFI/KASLR) | b166–b167 | **Ruled out** — still no `bootstrap.log` |
 | **Decompress** `choose_random_location` | b169 | **Ruled out** — still no `bootstrap.log` |
 | **Decompress** VGA + sanitize + RSDP + relocs on kexec | b170 | **Ruled out** — console 2026-11-29 |
-| **Decompress** `console_init` / `init_default_io_ops` on kexec | b171 | **Open** — skip MMIO console path after Orbis handoff |
-| Physical **UART** on decompress markers | — | **Not run** — best next discriminator |
+| **Decompress** `console_init` / `init_default_io_ops` on kexec | b171–b173 | **Ruled out** — still no `bootstrap.log` |
+| Physical **UART** on decompress markers | — | **Not run** — best next discriminator (HDMI needs `/init`) |
 | Baikal quiesce GPU/VRAM MMIO | b193 | **Ruled out** as sole fix |
-| Baikal quiesce MSI teardown | b194 | **In test** — skip MSI+GPU |
+| Baikal quiesce MSI teardown | b194 | **Ruled out** — **2026-12-04 ~15:41** |
+| Baikal quiesce IOMMU poke (`0xfc000018`) | b195 | **In test** — skip IOMMU+MSI+GPU on Baikal |
 
-**Working set:** Orbis handoff OK; death is **quiesce MMIO and/or early x86 (decompress→start_kernel)** before `/init`. Loader MMIO nearly exhausted after b194; next is IOMMU bit or kernel **b171**.
+**Working set:** Orbis handoff OK; death is **quiesce MMIO and/or early x86 (decompress→start_kernel)** before `/init`. After **b195** (no Baikal IOMMU poke), loader MMIO on Baikal is exhausted → next is kernel/decompress or UART.
 
 ---
 
@@ -130,7 +132,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b191 skip-platform-quirks | `0x5281bb77` / initrd `0x8c9a6a32` / bootargs `0x1faaca07` | **Keep** kexec skip of `x86_early_init_platform_quirks`; restore **tihmstar/eeply** GPU softreset | **No** | **2026-12-03** deep pull — ruled out as sole fix |
 | b192 acpi-off-scratch | `0xb08ddaec` / initrd `0x638e45f9` / bootargs `0xda3893d7` | **`acpi=off`** + early-boot scratch ATV1/2/3 + soft autoreboot | **No** | **2026-12-03** pull — scratch not ATV*; stage=11 |
 | b193 skip-baikal-gpu-mmio | *(same kernel as b192)* | **Skip** Baikal `configure_vram`/GPU softreset/pin MMIO; stamp **ATV0** before that window | **No** | **2026-12-03** pull — still white LED; scratch≠ATV* |
-| b194 skip-baikal-msi | *(same kernel as b192)* | **Skip** Baikal MSI+HPET+GPU; ATV0 after CPUs halt; ATV4 pre-jump | **?** | **2026-12-03** ship — loader-only |
+| b194 skip-baikal-msi | *(same kernel as b192)* | **Skip** Baikal MSI+HPET+GPU; ATV0 after CPUs halt; ATV4 pre-jump | **No** | **2026-12-04 ~15:41** pull — scratch≠ATV*; no bootstrap |
+| b195 skip-baikal-iommu | *(same kernel as b192)* | **Skip** Baikal **IOMMU** `0xfc000018` + MSI/GPU (b194) | **?** | **2026-12-04** ship — loader-only |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -248,7 +251,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 26 | b191 | Skip platform quirks on kexec + eeply GPU softreset | **No** — ruled out 2026-12-03 |
 | 27 | b192 | `acpi=off` + early-boot scratch markers + soft autoreboot | **No** — ruled out 2026-12-03 (scratch≠ATV*) |
 | 28 | b193 | Skip Baikal GPU/VRAM MMIO in quiesce; ATV0 scratch | **No** — ruled out 2026-12-03 |
-| 29 | b194 | Skip Baikal MSI+GPU; earlier ATV0 + ATV4 prejump stamps | **Shipped** |
+| 29 | b194 | Skip Baikal MSI+GPU; earlier ATV0 + ATV4 prejump stamps | **No** — ruled out 2026-12-04 |
+| 30 | b195 | Skip Baikal IOMMU MMIO (`0xfc000018`) + MSI/GPU | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -265,13 +269,13 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b194** `1.1-b194-skip-baikal-msi` — skip Baikal MSI+GPU; ATV0 after CPUs halt; ATV4 pre-jump. Same kernel as b192.
+**Latest ship:** **b195** `1.1-b195-skip-baikal-iommu` — skip Baikal **IOMMU** poke + MSI/GPU. Same kernel as b192.
 
-**Latest pull (2026-12-03 ~18:56):** **b193** — stamp match, verify 5/5, kexec-prep **9/state=2**, scratch **`0xc87425b3` ≠ ATV0–3**, **no** `bootstrap.log`. **b193 ruled out.**
+**Latest pull (2026-12-04 ~15:41):** **b194** — stamp match, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` ≠ ATV***, **no** `bootstrap.log`. **b194 ruled out.**
 
-**b193 postmortem / b194:** GPU/VRAM skip alone did not get Linux logs. Power-cycle **clears** early-boot scratch — white-LED recovery usually invalidates ATV* markers. Next lever: skip **Baikal `disableMSI`** too (ps4-linux-loader dropped USB xHCI MSI after hang). Keep IOMMU bit clear (tihmstar does it). Stamps: **ATV0** right after secondary halt; **ATV4** immediately before jump. **If soft-reboot ever preserves scratch:** ATV4⇒passed HW cleanup; ATV1+⇒jumped.
+**b194 postmortem / b195:** Skipping Baikal MSI+GPU did not produce Linux logs. Last shared quiesce MMIO left is **IOMMU `0xfc000018 &= ~1`**. **b195** skips that on Baikal only. After b195, Baikal quiesce MMIO is exhausted → next is **early kernel after jump** or **UART**.
 
-**Narrowed remaining levers:** (1) Baikal quiesce MMIO leftovers (IOMMU `0xfc000018` — next if b194 fails), (2) early kernel/decompress (**b171** console_init still open), (3) physical UART (best discriminator; HDMI needs `/init`).
+**Narrowed remaining levers:** (1) early kernel after jump (not redoing b171 — already ruled out), (2) physical UART, (3) compare working neocine 5.4 handoff vs 6.15.
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 

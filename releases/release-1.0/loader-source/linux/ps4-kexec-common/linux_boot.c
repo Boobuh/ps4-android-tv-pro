@@ -472,27 +472,25 @@ static void cpu_quiesce_gate(void *arg)
 
     uart_write_str("kexec: Cleaning up hardware...\n");
 
-    // Disable IOMMU
-    *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
-
     kern.printf("Current sb_id: %u\n", (unsigned int)sb_id);
     kern.printf("\n");
     kern.printf("SB_BAIKAL constant: %u\n", (unsigned int)SB_BAIKAL);
     kern.printf("\n");
     if (sb_id == SB_BAIKAL) {
         /*
-         * b194: skip Baikal disableMSI entirely. b193 already skipped GPU/VRAM;
-         * scratch never showed ATV0 after white-LED recovery (power-cycle wipes
-         * it). ps4-linux-loader removed USB xHCI MSI disable (0xf80a70e0) after
-         * it hung ("fucking die") — treat the whole Baikal MSI block as suspect.
-         * b190: do NOT poke Baikal HPET (tihmstar leaves it commented out).
+         * b194: skip Baikal disableMSI/GPU/HPET.
+         * b195: also skip IOMMU MMIO at 0xfc000018 — last Baikal quiesce poke
+         * still shared with Slim/Aeolia path; b194 already ruled out MSI/GPU.
+         * Linux brings up IOMMU with intremap=off / iommu=off on cmdline.
          */
-        kern.printf("kexec: Baikal — skipping MSI/HPET/GPU MMIO (b194)\n");
-        uart_write_str("kexec: Baikal skip MSI/GPU\n");
+        kern.printf("kexec: Baikal — skipping IOMMU/MSI/HPET/GPU MMIO (b195)\n");
+        uart_write_str("kexec: Baikal skip IOMMU/MSI/GPU\n");
         (void)BPCIE_BAR2;
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
     } else {
+        // Disable IOMMU (Aeolia / non-Baikal — keep tihmstar path)
+        *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
         kern.printf("kexec: Detected non Baikal Southbridge, disabling IOMMU and HPET...\n");
         // Disable all MSIs on Aeolia
         for (i = 0; i < 8; i++)
