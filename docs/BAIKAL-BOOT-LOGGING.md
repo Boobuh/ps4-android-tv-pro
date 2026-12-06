@@ -42,16 +42,35 @@ bash scripts/android-tv-console-pull-screenshots.sh
 2. Baikal southbridge UART — same MMIO as neocine/ps4-linux (`0xC890E000`); pinout is board-specific (Pro service diagrams / meerzulee PS4 Linux notes).
 3. Launch Android TV once, capture from **power on through hang**.
 
-### UART text to expect (same port, 9600 8N1)
+### UART prediction ladder (keep current — do not “fix in advance” without last line)
+
+We **can** predict the ordered lines UART would show and what each stop means.
+We **cannot** know which rung we die on without UART **or** a clean soft-reboot scratch (`ATV0`–`ATV4`).
+Blindly patching a guessed rung is how the quiesce/decompress matrices got duplicated.
+
+**Do not** re-enable builtin `earlycon`/`earlyprintk`/`0xC890E000` on `CONFIG_CMDLINE` (b188 white-LED hang before southbridge). Physical UART after a sane bring-up (or Orbis `kexec:` lines only) is the safe path.
+
+| Last line / rung | Meaning | No-UART proxy | Status / do not re-test blindly |
+| --- | --- | --- | --- |
+| Before `kexec: About to relocate and jump to kernel` | Orbis/loader/GoldHEN | `launcher.log` / `kexec-prep` stage | **Ruled out** — stage **9** / state=**2** / `layout_ok=1` |
+| That kexec line, then silence | Jump/thunk/page tables/`boot_params` | Scratch **ATV4** (prejump) set, never **ATV1**/ATV2 | Open — soft power only; power-cycle wipes scratch |
+| `ATV early boot: extract_kernel` / decompress `putstr`, then silence | Die in compressed stub | Scratch **ATV2** | Skip tower b166–b191 **console No**; **b201** restores stock decompress/console |
+| `Linux version…` / `ATV early boot: x86_64_start_kernel`, then silence | Entered vmlinux, die very early | Scratch **ATV3** | Markers present; never confirmed on console |
+| `setup_arch enter` … no `baikal bpcie_probe` | Arch/mem before Baikal PCI | `kernel-tail` if `/init` ever runs | Next class **if** UART/scratch shows this |
+| `baikal bpcie_probe` … no `/init` | Southbridge/driver after printk works | HDD `kernel-tail.log` | Different fix class (not quiesce matrix) |
+| Probe `ATV b20x PROBE` / HDD `bootstrap.log` | Userspace OK | FTP `bootstrap.log` + `progress.log` | Then HDMI/amdgpu only |
 
 | Phase | Example lines | Meaning |
 | --- | --- | --- |
-| **Orbis kexec stub** | `kexec: Waiting for secondary CPUs...` … `kexec: About to relocate and jump to kernel` | Loader reached the real CPU jump; if this is the **last** output, the bug is **Linux entry** (thunk/page tables/boot params), not GoldHEN. |
-| **Linux early** | `Linux version 6.15.4-androidtv-ps4-aeolia+` then `ATV early boot: setup_arch enter` | Kernel `printk` works. |
+| **Orbis kexec stub** | `kexec: Waiting for secondary CPUs...` … `kexec: About to relocate and jump to kernel` | Loader reached the real CPU jump. |
+| **Linux early** | `Linux version 6.15.…` then `ATV early boot: setup_arch enter` | Kernel `printk` works. |
 | **Markers** | `start_kernel` → `ps4 platform enter` → `baikal bpcie_probe` | Pinpoints how far 6.15 got before hang. |
+| **Probe userspace** | `*** ATV b201 PROBE: Linux reached /init` | `/init` ran — tty0 + HDD logs are the goal. |
 
 `ATV early boot:` strings live in **vmlinux**, not plainly in the compressed `bzImage` — verify with `bash scripts/android-tv-kernel-verify-bzImage.sh`.
 
 **Boot profile vs serial:** profile **1** (neocine-like) uses an embedded cmdline **without** `console=uart8250,...`. For a UART-only capture use profile **0** (`bootargs.txt`, has UART) or **5** (diag embed). Profile **1** may still show **kexec:** lines but little or no kernel text on serial.
 
-If you see **kexec jump** but **no** `Linux version` / `ATV early boot:`, treat as **pre-`setup_arch` death** (kexec/entry/e820/MTRR). If you see **setup_arch** but not **bpcie_probe**, the failure is between arch setup and Baikal PCI probe.
+**Scratch ritual (UART substitute):** after hang use **soft power** (not unplug) → reopen app → read `early-boot-scratch.log` / UI scratch decode. Power-cycle makes ATV* stamps unreliable (b192–b196 pulls).
+
+Also mirrored in [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md) § UART ladder.

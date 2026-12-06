@@ -110,6 +110,26 @@ On-screen goal (b197+): `console=tty0` + no `modprobe.blacklist=amdgpu` so `/ini
 
 ---
 
+## UART ladder (predicted) — track, don’t guess-fix
+
+Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (§ UART prediction ladder).
+
+**Policy:** UART (or clean soft-reboot scratch) tells **which rung**; do not ship a new PKG that “fixes” a rung without evidence for that rung. Quiesce matrix and decompress skip tower already sampled the popular guesses.
+
+| Evidence class | Finding (2026-12-07) |
+|----------------|----------------------|
+| Orbis → jump | **OK** — every recent pull stage 9 / state=2 |
+| Loader Baikal quiesce (8 cells) | **CLOSED — all No** (b200) |
+| Probe `/init` without new kernel path | **No** bootstrap (b178, b198–b200) |
+| Experimental kexec skip tower | **No** as sole fix; **b201** = stock early path + probe (console pending) |
+| feeRnt DM/login amdgpu blackscreen | **Wrong layer** for pre-`/init` |
+| Builtin `earlycon` @ `0xC890E000` | **Do not re-enable** (b188) |
+| Soft-reboot after successful kexec | Orbis timer **cannot** run; use console soft power for scratch |
+
+**If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
+
+---
+
 ## Kexec vs kernel — where the bug lives
 
 | Question | Answer |
@@ -350,10 +370,12 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 
 | Idea | Why deferred |
 |------|----------------|
-| Physical UART @ `0xC890E000` 9600 8N1 | Best signal for **pre-`bootstrap`**; needs hardware |
+| Physical UART @ `0xC890E000` 9600 8N1 | Best signal for **pre-`bootstrap`**; needs hardware — see **UART ladder** above (predict lines; need last rung) |
+| Denser decompress scratch stamps (no wires) | Next if **b201** still No — UART’s job without UART |
 | Bluetooth as serial | **Not possible** — separate Marvell SDIO; dead before Android |
 | Swap to 5.4 neocine kernel | Full Android stack rebuild |
 | More boot profile sweeps | Policy: no matrix until `bootstrap.log` once |
+| Re-open quiesce cells / feeRnt DM patches | **Forbidden** without new evidence |
 
 ---
 

@@ -88,8 +88,10 @@
     "earlycon / earlyprintk / C890E000 UART",
     "Baikal HPET MMIO poke",
     "re-test any cell with result=no without new evidence",
-    "neocine 5.4 kernel swap without full Android rebuild"
+    "neocine 5.4 kernel swap without full Android rebuild",
+    "guess-fix a UART rung without last-line or clean ATV scratch"
   ],
   "source_of_truth": "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
-  "active_note": "quiesce matrix CLOSED at b200; b201 minimal kexec inject + probe"
+  "uart_ladder": "docs/BAIKAL-BOOT-LOGGING.md",
+  "active_note": "quiesce CLOSED; b201 pending; UART ladder tracked — do not guess-fix rungs"
 }
