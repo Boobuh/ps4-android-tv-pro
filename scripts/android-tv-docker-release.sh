@@ -63,13 +63,14 @@ else
   echo \"Using existing /work/build/android-tv-prepared\"
 fi
 
-if [[ \"\${ATV_SKIP_INITRAMFS_REPACK:-}\" != 1 ]]; then
+# Probe replaces the full cpio; never run full repack against a probe asset.
+if [[ \"\${ATV_INITRAMFS_PROBE:-}\" == 1 ]]; then
+  echo \"ATV_INITRAMFS_PROBE=1 — skip full repack; build probe initramfs from backup\"
+  bash /work/scripts/android-tv-build-probe-initramfs.sh
+elif [[ \"\${ATV_SKIP_INITRAMFS_REPACK:-}\" != 1 ]]; then
   bash /work/scripts/android-tv-repack-initramfs.sh
 else
   echo \"ATV_SKIP_INITRAMFS_REPACK=1 — using existing initramfs in assets\"
-fi
-if [[ \"\${ATV_INITRAMFS_PROBE:-}\" == 1 ]]; then
-  bash /work/scripts/android-tv-build-probe-initramfs.sh
 fi
 
 if [[ \"\${ATV_RELEASE_INCREMENTAL:-}\" == 1 ]] && [[ -d /work/build/android-tv-package ]]; then

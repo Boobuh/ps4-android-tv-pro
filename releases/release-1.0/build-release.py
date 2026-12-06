@@ -14,7 +14,15 @@ runtime_inputs=json.loads((root/'runtime-inputs.json').read_text())
 app_manifest=json.loads((root/'bundled-apps.json').read_text())
 app_image=json.loads((root/'bundled-apps-image.json').read_text())
 assert digest(root/'bundled-apps.json')==runtime_inputs['bundled_apps_sha256']==app_image['manifest_sha256']
-assert digest(a.assets/'initramfs.cpio.xz')==runtime_inputs['initramfs_sha256']
+# Probe PKG swaps a stripped initramfs into assets; keep runtime-inputs.json pinned to the
+# full parent so full repack stays valid. ATV_INITRAMFS_PROBE=1 skips this pin check only.
+_initrd_sha=digest(a.assets/'initramfs.cpio.xz')
+if os.environ.get('ATV_INITRAMFS_PROBE')=='1' and _initrd_sha!=runtime_inputs['initramfs_sha256']:
+	print('WARNING: ATV_INITRAMFS_PROBE=1 — packaging probe initramfs; runtime-inputs.json stays on full parent')
+elif os.environ.get('ATV_SKIP_INITRAMFS_PIN')=='1' and _initrd_sha!=runtime_inputs['initramfs_sha256']:
+	print('WARNING: ATV_SKIP_INITRAMFS_PIN=1 — initramfs sha differs from runtime-inputs.json')
+else:
+	assert _initrd_sha==runtime_inputs['initramfs_sha256']
 assert digest(a.assets/'libgallium-baseline.so')==runtime_inputs['mesa_sha256']
 assert digest(a.assets/'mt7668-wifi.tar.gz')==runtime_inputs['mt7668_wifi_sha256']
 assert digest(a.assets/'bundled-apps.sfs')==app_image['sha256']

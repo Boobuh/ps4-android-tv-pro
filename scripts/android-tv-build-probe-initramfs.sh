@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Replace initramfs.cpio.xz with probe cpio: trimmed full initrd + b178 /init (bootstrap discriminator).
+# Does NOT update runtime-inputs.json / runtime/manifest.json — those pins stay on the full parent.
+# Release with: ATV_INITRAMFS_PROBE=1 (auto-skips full repack) or ATV_SKIP_INITRAMFS_REPACK=1.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib/repo-path.sh
@@ -15,8 +17,20 @@ mkdir -p "$META"
 [[ -f "$FULL" ]] || { echo "Missing $FULL" >&2; exit 1; }
 [[ -f "$PROBE_INIT" ]] || { echo "Missing $PROBE_INIT" >&2; exit 1; }
 command -v cpio >/dev/null 2>&1 || { echo "cpio required" >&2; exit 1; }
+command -v xz >/dev/null 2>&1 || { echo "xz required (source scripts/lib/repo-path.sh / install xz)" >&2; exit 1; }
 
+# Never backup a probe over the full parent.
+if [[ -f "$STAMP" ]] && [[ ! -f "$BACKUP" ]]; then
+	echo "Probe stamp present but full backup missing: $BACKUP" >&2
+	exit 1
+fi
 if [[ ! -f "$BACKUP" ]]; then
+	# Refuse to snapshot an already-stripped tree as "full".
+	if ! xz -dc "$FULL" | cpio -t 2>/dev/null | grep -q '^usr/sbin/androidtv-ps4-start$'; then
+		echo "Current initramfs looks stripped and no full backup exists." >&2
+		echo "Restore a known-good full cpio to $BACKUP first." >&2
+		exit 1
+	fi
 	cp -p "$FULL" "$BACKUP"
 	echo "Saved full initramfs → $BACKUP"
 fi

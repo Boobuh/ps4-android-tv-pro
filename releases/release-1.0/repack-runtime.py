@@ -77,8 +77,20 @@ def main():
     a.output.mkdir(parents=True,exist_ok=True)
     api=runpy.run_path(str(ROOT/'prepare-runtime.py'));entries=api['unpack'](lzma.decompress(original))
     before={n:digest(data) for n,(_,data) in entries.items()}
-    for name in snapshot['text_files']:
-        if name.startswith('/') or '..' in Path(name).parts or name not in entries:raise ValueError('Invalid snapshot path')
+    text_files=snapshot['text_files']
+    text_names=list(text_files.keys()) if isinstance(text_files, dict) else list(text_files)
+    missing=[n for n in text_names if n not in entries]
+    if missing:
+        raise SystemExit(
+            'Invalid snapshot path: initramfs is missing runtime text entries '
+            f'({len(missing)}/{len(text_names)}). Often the asset is a probe cpio '
+            '(Android paths stripped). Restore full initramfs first:\n'
+            '  bash scripts/android-tv-restore-full-initramfs.sh\n'
+            'Missing e.g.: ' + ', '.join(missing[:8])
+        )
+    for name in text_names:
+        if name.startswith('/') or '..' in Path(name).parts:
+            raise ValueError(f'Invalid snapshot path: {name!r}')
         data=(a.runtime_tree/name).read_bytes();data.decode('utf-8')
         if b'\0' in data:raise ValueError('Binary in text snapshot')
         if data.startswith(b'#!/bin/sh'):

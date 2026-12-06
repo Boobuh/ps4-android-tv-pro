@@ -36,6 +36,7 @@
 | `icc_i2c_*` still missing prototype | Declarations only in `baikal.h` | Declare in **`aeolia.h`** (`icc/i2c.c` includes aeolia) |
 | Manual power button after kexec prep fails | Orbis app gone after handoff | **`boot-payload.c`:** `sceKernelReboot` when **`out.rc!=0`** (no reboot on stage-11 success) |
 | `Runtime snapshot belongs to a different archive` | `runtime/manifest.json` stale vs assets | `scripts/lib/atv-runtime-preflight.sh` before docker release |
+| `Invalid snapshot path` / missing `usr/sbin/androidtv-ps4-start` | Probe (stripped) `initramfs.cpio.xz` used as full-repack parent | `bash scripts/android-tv-restore-full-initramfs.sh`; probe PKG via `ATV_INITRAMFS_PROBE=1` (skips full repack) |
 | Optional patch vanished (b137 diag) | `optional` used to hide `--check` failures | Required patches use `git apply --check` first (`atv-kernel-patch-flow.sh`) |
 | v60 slice partially applied | Non-strict slice dir used to continue | Any slice `failed > 0` aborts (`atv-kernel-patch-flow.sh`) |
 | `text_files` stale | Only initramfs SHA checked | `atv_runtime_manifest_text_files_preflight` |

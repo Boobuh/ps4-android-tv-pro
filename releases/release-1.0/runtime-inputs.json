@@ -1,11 +1,8 @@
 {
   "base_release": "retained-start",
   "base_initramfs_sha256": "b191d815dbbb322b4cedba7ffee89f10a25a8d3e66d2601fb4151bd9d3d52ecb",
-  "initramfs_sha256": "b2378cf260d185e579f646d1592b5764948fb0a4319da5effb8f13e9eb6bcf1c",
-  "initramfs_bytes": 7036008,
-  "expanded_sha256": "b601e55851e7da549206cde1c5ab395043f9a7c89d362adab931408d07e023a5",
-  "expanded_bytes": 28196624,
-  "changed_entries": [],
+  "initramfs_sha256": "8c0436f3501030386fd2229ded0839ff03924d5e0bb1bf76a2a64a0e697c846d",
+  "initramfs_bytes": 10201796,
   "kernel_composer_gralloc_bluetooth_unchanged": true,
   "mesa_sha256": "ca0b4228ede6a6763568e6cafd4efc472f7d31eaae7622b03ad8d3dd3c7e545f",
   "bundled_apps_sha256": "847a31ac6bed3066d661a7f59cc907ccc51ce87435d36e207d2f2889a8972094",
