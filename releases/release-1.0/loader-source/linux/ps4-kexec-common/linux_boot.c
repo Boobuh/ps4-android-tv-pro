@@ -479,13 +479,13 @@ static void cpu_quiesce_gate(void *arg)
     if (sb_id == SB_BAIKAL) {
         unsigned q = ATV_BAIKAL_QUIESCE_MASK;
         /*
-         * Systematic Baikal quiesce matrix (see baikal-quiesce.h).
-         * HPET poke stays off (b189). One cell per PKG; FTP build-id names the cell.
+         * Quiesce matrix CLOSED (b200): all 8 cells No. b201 keeps mask 0 —
+         * no Baikal IOMMU/MSI/GPU MMIO before jump (probe + minimal kernel).
          */
         kern.printf("kexec: Baikal quiesce cell=%u mask=0x%x (IOMMU=%d MSI=%d GPU=%d)\n",
                     (unsigned)ATV_BAIKAL_QUIESCE_CELL, q,
                     !!(q & ATV_BQ_IOMMU), !!(q & ATV_BQ_MSI), !!(q & ATV_BQ_GPU));
-
+#if !defined(ATV_MINIMAL_BOOT) || !ATV_MINIMAL_BOOT
         if (q & ATV_BQ_IOMMU)
             *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
 
@@ -536,6 +536,13 @@ static void cpu_quiesce_gate(void *arg)
             *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
             *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
         }
+#else
+        (void)q;
+        (void)BPCIE_BAR2;
+        (void)BPCIE_HPET_BASE;
+        (void)BPCIE_HPET_SIZE;
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal quiesce MMIO omitted\n");
+#endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
         kern.printf("kexec: Detected non Baikal Southbridge, disabling MSI and HPET...\n");

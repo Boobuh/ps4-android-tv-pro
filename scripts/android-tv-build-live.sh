@@ -57,7 +57,7 @@ source "$ROOT/scripts/lib/atv-payload-preflight.sh" 2>/dev/null || true
 sync_assets() {
 	[[ -f "$KERNEL_ART" ]] || { echo "Missing $KERNEL_ART — run kernel stage first" >&2; exit 1; }
 	mkdir -p "$ASSETS"
-	cp -f "$KERNEL_ART" "$ASSETS/bzImage-baikal"
+	cp -f "$KERNEL_ART" "$ASSETS/bzImage-baikal" 2>/dev/null || cat "$KERNEL_ART" >"$ASSETS/bzImage-baikal"
 	local baikal_bootargs="$ROOT/releases/release-1.0/kernel/baikal/bootargs.baikal.txt"
 	if [[ -f "$baikal_bootargs" ]]; then
 		grep -v '^#' "$baikal_bootargs" | tr -d '\n' >"$ASSETS/bootargs.txt"

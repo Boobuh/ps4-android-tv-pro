@@ -305,9 +305,10 @@ if ! grep -qE '^CONFIG_CMDLINE="(acpi=off )?pci=nocrs' "$BUILD_ROOT/.config"; th
   grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config" || true
   exit 1
 fi
-if ! grep -q 'panic=30' "$REL/kernel/baikal-cmdline.fragment" || \
-   ! grep -q 'panic=30' "$BUILD_ROOT/.config" 2>/dev/null; then
-  echo "ERROR: CONFIG_CMDLINE must include panic=30 (b156 failsafe) — baikal-cmdline.fragment not applied"
+# panic=0 (b169+) preferred for soft-reboot/scratch; panic=30 also acceptable (b156).
+if ! grep -qE 'panic=(0|30)' "$REL/kernel/baikal-cmdline.fragment" || \
+   ! grep -qE 'panic=(0|30)' "$BUILD_ROOT/.config" 2>/dev/null; then
+  echo "ERROR: CONFIG_CMDLINE must include panic=0 or panic=30 — baikal-cmdline.fragment not applied"
   grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config"
   exit 1
 fi

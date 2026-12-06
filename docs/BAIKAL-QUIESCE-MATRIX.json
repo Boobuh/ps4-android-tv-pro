@@ -6,8 +6,8 @@
     "MSI",
     "GPU"
   ],
-  "active_cell": 2,
-  "active_build_id": "1.1-b200-qcell2-probe",
+  "active_cell": 0,
+  "active_build_id": "1.1-b201-minimal-probe",
   "next_untested": [],
   "cells": {
     "0": {
@@ -15,9 +15,9 @@
       "iommu": false,
       "msi": false,
       "gpu": false,
-      "build": "b195",
+      "build": "qcell0",
       "result": "no",
-      "note": "skip all Baikal quiesce MMIO"
+      "note": "b195 No; b201 keeps mask 0 with minimal boot (not a re-test)"
     },
     "1": {
       "mask": "0x1",
@@ -34,8 +34,8 @@
       "msi": true,
       "gpu": false,
       "build": "b200",
-      "result": "shipped",
-      "note": "MSI only + probe; last quiesce cell; pending console"
+      "result": "no",
+      "note": "2026-12-07 ~01:19 matrix CLOSED"
     },
     "3": {
       "mask": "0x3",
@@ -91,5 +91,5 @@
     "neocine 5.4 kernel swap without full Android rebuild"
   ],
   "source_of_truth": "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
-  "active_note": "b199 cell 6 No; b200 cell 2 MSI-only + probe shipped; if No close matrix → early kernel"
+  "active_note": "quiesce matrix CLOSED at b200; b201 minimal kexec inject + probe"
 }

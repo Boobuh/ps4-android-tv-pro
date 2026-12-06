@@ -168,8 +168,13 @@ static int flag_at(off_t offset){
  unsigned int flag=1;
  return pwrite(controlfd,&flag,sizeof(flag),offset)==sizeof(flag)&&!fsync(controlfd)?0:-1;
 }
+#if defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT
+#define ATV_HANDOFF_COUNTDOWN_DEFAULT 1
+#define ATV_HANDOFF_COUNTDOWN_FAST 1
+#else
 #define ATV_HANDOFF_COUNTDOWN_DEFAULT 5
 #define ATV_HANDOFF_COUNTDOWN_FAST 2
+#endif
 static int handoff_countdown_seconds(void){
  return atv_prev_launch_handoff_silent(ROOT)?ATV_HANDOFF_COUNTDOWN_FAST:ATV_HANDOFF_COUNTDOWN_DEFAULT;
 }
@@ -184,7 +189,7 @@ static int acknowledge_handoff_release(void){
 static void release_display_best_effort(void){
  int rc=installer_ui_close();
  if(rc){
-  marker("WARN: display close failed; retrying for Linux handoff\n");
+  marker("display close failed; retrying for Linux handoff\n");
   for(int i=0;i<4;i++){
    sceKernelUsleep(100000);
    rc=installer_ui_close();

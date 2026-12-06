@@ -2334,9 +2334,17 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_ps4_init_mem_arena_end
 	atv_kernel_inject_head64_early_printk
 	atv_kernel_inject_compressed_subarch_diag
+	# Essentials for PS4 kexec bring-up + log markers (always).
 	atv_kernel_inject_b165_kexec_decompress
-	atv_kernel_inject_b166_kexec_decompress_harden
 	atv_kernel_inject_b167_kexec_kaslr_off
+	atv_kernel_inject_b192_early_scratch_markers
+	# b201: after full quiesce matrix No — drop experimental skip tower so decompress/
+	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
+	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
+		echo "ATV_MINIMAL_KEXEC_INJECT=1 — skipping b166–b191 experimental kexec skips"
+		return 0
+	fi
+	atv_kernel_inject_b166_kexec_decompress_harden
 	atv_kernel_inject_b169_kexec_no_kaslr_reloc
 	atv_kernel_inject_b170_kexec_decompress_min
 	atv_kernel_inject_b171_kexec_skip_console_init
@@ -2357,7 +2365,6 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b186_kexec_guard_head64_printk
 	atv_kernel_inject_b187_kexec_restore_clear_page
 	atv_kernel_inject_b187_kexec_skip_early_printk
-	atv_kernel_inject_b192_early_scratch_markers
 }
 
 atv_kernel_inject_b162_early_boot_path() {
@@ -2404,37 +2411,42 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_init_mem_arena_present || missing+=("b163 ps4 init_mem_mapping arena end")
 	atv_kernel_ps4_b165_init_mem_present || missing+=("b165 ps4 init_mem no-shrink")
 	atv_kernel_ps4_kexec_subarch_relax_present || missing+=("b165 kexec subarch relax")
-	atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")
 	atv_kernel_ps4_b167_kexec_kaslr_present || missing+=("b167 kexec kaslr off")
-	atv_kernel_ps4_b169_kexec_no_kaslr_reloc_present || missing+=("b169 kexec no choose_random_location")
-	atv_kernel_ps4_b170_kexec_decompress_min_present || missing+=("b170 kexec decompress min")
-	if ! atv_kernel_ps4_b181_restore_decompress_console_present \
-		&& ! atv_kernel_ps4_b171_kexec_skip_console_init_present; then
-		missing+=("b171/b181 kexec decompress console")
-	fi
-	atv_kernel_ps4_b175_kexec_decompress_fixup_present || missing+=("b175 kexec decompress fixup")
-	atv_kernel_ps4_b177_kexec_skip_verify_cpu_present || missing+=("b177 kexec skip verify_cpu")
-	atv_kernel_ps4_b178_kexec_skip_load_ucode_present || missing+=("b178 kexec skip load_ucode_bsp")
-	atv_kernel_ps4_b179_kexec_skip_decompress_validate_present || missing+=("b179 kexec skip decompress validate")
-	atv_kernel_ps4_b180_kexec_head64_harden_present || missing+=("b180 kexec head64 harden")
-	atv_kernel_ps4_b181_kexec_trampoline_teardown_present || missing+=("b181 kexec skip trampoline teardown")
-	atv_kernel_ps4_b181_restore_decompress_console_present || missing+=("b181 kexec restore decompress console")
-	atv_kernel_ps4_b183_kexec_head64_unchain_present || missing+=("b183 kexec head64 unchain required")
-	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present \
-		|| atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present \
-		|| missing+=("b183/b185 kexec cr4+tlb path")
-	atv_kernel_ps4_b184_kexec_restore_clear_bss_present || missing+=("b184 kexec restore clear_bss")
-	atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present || missing+=("b185 kexec restore cr4+tlb")
-	atv_kernel_ps4_b191_keep_platform_quirks_skipped_present \
-		|| atv_kernel_ps4_b185_kexec_skip_platform_quirks_present \
-		|| missing+=("b185/b191 platform quirks skipped on kexec")
-	atv_kernel_ps4_b186_kexec_skip_decompress_console_present \
-		|| atv_kernel_ps4_b181_restore_decompress_console_present \
-		|| missing+=("b181/b186 decompress console path")
-	atv_kernel_ps4_b186_kexec_guard_head64_printk_present || missing+=("b186 kexec guard head64 printk")
-	atv_kernel_ps4_b187_kexec_restore_clear_page_present || missing+=("b187 kexec restore clear_page")
-	atv_kernel_ps4_b187_kexec_skip_early_printk_present || missing+=("b187 kexec skip early_printk")
 	atv_kernel_ps4_b192_early_scratch_present || missing+=("b192 early scratch ATV2/ATV3 markers")
+	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
+	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then
+		atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")
+		atv_kernel_ps4_b169_kexec_no_kaslr_reloc_present || missing+=("b169 kexec no choose_random_location")
+		atv_kernel_ps4_b170_kexec_decompress_min_present || missing+=("b170 kexec decompress min")
+		if ! atv_kernel_ps4_b181_restore_decompress_console_present \
+			&& ! atv_kernel_ps4_b171_kexec_skip_console_init_present; then
+			missing+=("b171/b181 kexec decompress console")
+		fi
+		atv_kernel_ps4_b175_kexec_decompress_fixup_present || missing+=("b175 kexec decompress fixup")
+		atv_kernel_ps4_b177_kexec_skip_verify_cpu_present || missing+=("b177 kexec skip verify_cpu")
+		atv_kernel_ps4_b178_kexec_skip_load_ucode_present || missing+=("b178 kexec skip load_ucode_bsp")
+		atv_kernel_ps4_b179_kexec_skip_decompress_validate_present || missing+=("b179 kexec skip decompress validate")
+		atv_kernel_ps4_b180_kexec_head64_harden_present || missing+=("b180 kexec head64 harden")
+		atv_kernel_ps4_b181_kexec_trampoline_teardown_present || missing+=("b181 kexec skip trampoline teardown")
+		atv_kernel_ps4_b181_restore_decompress_console_present || missing+=("b181 kexec restore decompress console")
+		atv_kernel_ps4_b183_kexec_head64_unchain_present || missing+=("b183 kexec head64 unchain required")
+		atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present \
+			|| atv_kernel_ps4_b183_kexec_skip_cr4_shadow_present \
+			|| missing+=("b183/b185 kexec cr4+tlb path")
+		atv_kernel_ps4_b184_kexec_restore_clear_bss_present || missing+=("b184 kexec restore clear_bss")
+		atv_kernel_ps4_b185_kexec_restore_cr4_tlb_present || missing+=("b185 kexec restore cr4+tlb")
+		atv_kernel_ps4_b191_keep_platform_quirks_skipped_present \
+			|| atv_kernel_ps4_b185_kexec_skip_platform_quirks_present \
+			|| missing+=("b185/b191 platform quirks skipped on kexec")
+		atv_kernel_ps4_b186_kexec_skip_decompress_console_present \
+			|| atv_kernel_ps4_b181_restore_decompress_console_present \
+			|| missing+=("b181/b186 decompress console path")
+		atv_kernel_ps4_b186_kexec_guard_head64_printk_present || missing+=("b186 kexec guard head64 printk")
+		atv_kernel_ps4_b187_kexec_restore_clear_page_present || missing+=("b187 kexec restore clear_page")
+		atv_kernel_ps4_b187_kexec_skip_early_printk_present || missing+=("b187 kexec skip early_printk")
+	else
+		echo "ATV_MINIMAL_KEXEC_INJECT=1 — assert essentials only (experimental tower not required)"
+	fi
 	if ((${#missing[@]} > 0)); then
 		echo "ERROR: Baikal kernel policy incomplete — missing:"
 		printf '  - %s\n' "${missing[@]}"
