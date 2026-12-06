@@ -52,6 +52,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b193 skip Baikal GPU/VRAM** | **2026-12-03** deep pull: stamp **b193**, verify 5/5, kexec-prep **9/state=2**, scratch **`0xc87425b3` (not ATV0–3)**, **no** `bootstrap.log`. GPU-skip alone **ruled out** (scratch after power-cycle is weak evidence) |
 | **b194 skip Baikal MSI** | **2026-12-04 ~15:41** deep pull: stamp **b194**, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` (not ATV*)**, **no** `bootstrap.log`. MSI+GPU skip **ruled out** |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
+| **b198 probe + HDD/tty0 (cell 4, current kernel)** | **2026-12-07 ~00:14** deep pull: stamp b198, initrd `0x058eee3f` (~7 MB), verify 5/5, kexec **9/state=2** — **no** `bootstrap.log` → still **pre-`/init`** |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
 
@@ -75,8 +76,10 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | Baikal quiesce IOMMU poke (`0xfc000018`) | b195 | **Ruled out** — **2026-12-06 ~23:24** FTP: stamp b195, verify 5/5, kexec **9/state=2**, **no** `bootstrap.log` |
 | Baikal matrix cell 5 (IOMMU\|GPU, MSI off) | b196 | **Ruled out** — **2026-12-06 ~23:44** verify 5/5, kexec OK, no bootstrap |
 | Baikal matrix cell 4 (GPU only) + HDMI bootargs | b197 | **Ruled out** — **2026-12-06 ~23:58** verify 5/5, kexec OK, no bootstrap |
+| Probe initramfs on current kernel (cell 4) | b198 | **Ruled out** — **2026-12-07 ~00:14** still pre-`/init` |
+| feeRnt 6.15.4 DM/login amdgpu blackscreen | — | **Wrong layer** for pre-`/init` (Aeolia/Belize post-userspace) |
 
-**Working set:** Orbis handoff OK; death is **quiesce MMIO and/or early x86 (decompress→start_kernel)** before `/init`.
+**Working set:** Orbis handoff OK; death is **quiesce MMIO and/or early x86 (decompress→start_kernel)** before `/init`. Remaining quiesce: **6 → 2**.
 
 ### Baikal quiesce matrix (systematic — do not skip cells)
 
@@ -90,10 +93,10 @@ HPET poke is **always off** (b189). Three axes → **8 cells**. Driver: `baikal-
 | 3 | `0x3` | Y | Y | — | b193 | **No** |
 | 4 | `0x4` | — | — | Y | b197 | **No** — 2026-12-06 ~23:58 verify 5/5, kexec OK, no bootstrap (+ HDMI bootargs) |
 | 5 | `0x5` | Y | — | Y | b196 | **No** — 2026-12-06 ~23:44 verify 5/5, kexec 9/state=2, no bootstrap |
-| 6 | `0x6` | — | Y | Y | — | **untested** |
+| 6 | `0x6` | — | Y | Y | b199 | **Shipped** — MSI\|GPU + probe (pending console) |
 | 7 | `0x7` | Y | Y | Y | b190/b191 | **No** |
 
-**Order:** cells **0,1,3,4,5,7 No** → remaining **6 → 2** only (do not mix with probe). **b198** is probe/HDD/soft-reboot (not a new quiesce cell). If 6+2 also **No**, close loader quiesce → early kernel/UART.
+**Order:** cells **0,1,3,4,5,7 No** → remaining **6 → 2** only. **b198** probe on cell 4 = **No** (pre-`/init`). **b199** = cell **6** + keep probe. If 6+2 also **No**, close loader quiesce → early kernel/UART.
 
 **Per-cell ritual:**
 1. `bash scripts/android-tv-baikal-quiesce-cell.sh next` (must be `untested`)
@@ -166,7 +169,8 @@ On-screen goal (b197+): `console=tty0` + no `modprobe.blacklist=amdgpu` so `/ini
 | b195 skip-baikal-iommu | *(same kernel as b192)* | **Skip** Baikal **IOMMU** `0xfc000018` + MSI/GPU (b194) | **No** | **2026-12-06 ~23:24** FTP — verify 5/5, kexec OK, no bootstrap |
 | b196 baikal-neocine-quiesce | *(same kernel as b192)* | Matrix **cell 5** IOMMU\|GPU | **No** | **2026-12-06 ~23:44** verify 5/5, kexec OK, scratch≠ATV* (power-cycle) |
 | b197 qcell4-hdmi-logs | *(same kernel as b192)* | Matrix **cell 4** + HDMI bootargs | **No** | **2026-12-06 ~23:58** |
-| b198 probe-hdd-logs | *(same kernel)* | **Minimal probe initramfs** (no Android); `/init` → tty0 + HDD `bootstrap.log`; **45s** Orbis soft-reboot; quiesce stays cell 4 | **?** | **Shipped** — install once; wait for soft reboot (do not power-cycle) |
+| b198 probe-hdd-logs | `0xb08ddaec` / initrd `0x058eee3f` (~7 MB) | **Minimal probe initramfs** (no Android); tty0 + HDD; quiesce cell 4 | **No** | **2026-12-07 ~00:14** — kexec **9/state=2**, no bootstrap → pre-`/init` |
+| b199 qcell6-probe | *(same kernel)* | Matrix **cell 6** MSI\|GPU + **probe** initramfs; Orbis 20s soft-reboot only if ARM never runs | **?** | **Shipped** — Package Install; soft power (not unplug) after hang |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -288,7 +292,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 30 | b195 | Skip Baikal IOMMU MMIO (`0xfc000018`) + MSI/GPU | **No** — ruled out 2026-12-06 |
 | 31 | b196 | Matrix cell 5 IOMMU\|GPU | **No** — 2026-12-06 ~23:44 |
 | 32 | b197 | Matrix cell 4 + HDMI bootargs | **No** — 2026-12-06 ~23:58 |
-| 33 | b198 | Probe initramfs (no Android) + 45s soft-reboot for scratch/HDD logs | **Shipped** — console pending |
+| 33 | b198 | Probe initramfs (no Android) + soft-reboot for scratch/HDD logs | **No** — 2026-12-07 ~00:14 pre-`/init` |
+| 34 | b199 | Matrix cell 6 MSI\|GPU + keep probe | **Shipped** — console pending |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -305,11 +310,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest pull (2026-12-06 ~23:58):** **b197** installed, verify 5/5, kexec **9/state=2**, **no** `bootstrap.log`. Cell **4 ruled out.** HDMI bootargs alone do not get past pre-`/init`.
+**Latest pull (2026-12-07 ~00:14):** **b198** installed, verify 5/5, probe initrd **7036008 B**, kexec-prep **9/state=2**, **no** `bootstrap.log`. Probe on current kernel **ruled out** (still pre-`/init`). Orbis 45s soft-reboot **cannot run after successful kexec jump** — use PS4 power-button soft restart (not unplug) if scratch matters.
 
-**Latest ship (pending install):** **b198** `1.1-b198-probe-hdd-logs` — strip Android from initramfs; probe `/init` writes HDD logs + tty0; Orbis **auto soft-reboot at 45s** so scratch can show (do **not** power-cycle). Not a quiesce-matrix cell.
+**Latest ship (pending install):** **b199** `1.1-b199-qcell6-probe` — quiesce **cell 6** (MSI\|GPU) + keep probe initramfs. Goal: `/init` → tty0 + HDD `bootstrap.log`. If still missing → cell **2** then close matrix → early kernel.
 
-**b198 goal:** if `bootstrap.log` appears → Linux userspace works → next is HDMI/amdgpu only. If still missing → still pre-`/init` (same as b178 on older kernel); finish cells **6→2** then early kernel.
+**Note:** feeRnt 6.15.4 blackscreen patches are **DM/login-time amdgpu** (Aeolia/Belize) — **wrong layer** for this pre-`/init` hang; do not apply as next Baikal lever.
 
 **Prior pull (2026-12-04 ~15:41):** **b194** — stamp match, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` ≠ ATV***, **no** `bootstrap.log`. **b194 ruled out.**
 

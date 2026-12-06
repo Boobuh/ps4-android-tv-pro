@@ -6,11 +6,10 @@
     "MSI",
     "GPU"
   ],
-  "active_cell": 4,
-  "active_build_id": "1.1-b198-probe-hdd-logs",
+  "active_cell": 6,
+  "active_build_id": "1.1-b199-qcell6-probe",
   "next_untested": [
-    2,
-    6
+    2
   ],
   "cells": {
     "0": {
@@ -56,7 +55,7 @@
       "gpu": true,
       "build": "b197",
       "result": "no",
-      "note": "2026-12-06 ~23:58 verify 5/5 kexec OK no bootstrap"
+      "note": "still No; b198 probe also No on same quiesce"
     },
     "5": {
       "mask": "0x5",
@@ -72,9 +71,9 @@
       "iommu": false,
       "msi": true,
       "gpu": true,
-      "build": null,
-      "result": "untested",
-      "note": "MSI+GPU"
+      "build": "b199",
+      "result": "shipped",
+      "note": "MSI|GPU + probe initramfs; pending console"
     },
     "7": {
       "mask": "0x7",
@@ -94,5 +93,5 @@
     "neocine 5.4 kernel swap without full Android rebuild"
   ],
   "source_of_truth": "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
-  "active_note": "b198 probe initramfs + 45s soft-reboot; quiesce cell 4 already No"
+  "active_note": "b198 probe No (pre-/init); b199 cell 6 MSI|GPU + probe shipped; remaining cell 2"
 }

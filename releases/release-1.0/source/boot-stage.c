@@ -25,9 +25,10 @@
 #define ROOT "/user/app/ps4-android"
 #endif
 extern int ps4_as_root(void (*fn)(void *),void *arg);
-/* b198: soft reboot ~45s after payload so early-boot scratch survives (users power-cycle
- * before 3 min and wipe ATV0–ATV4). Prefer soft reboot over power for FTP scratch decode. */
-#define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (45ULL * 1000000ULL)
+/* Soft reboot only helps if kexec ARM never runs (Orbis still alive). After a successful
+ * jump the CPU leaves Orbis — this timer never fires. Prefer PS4 power-button soft restart
+ * (not unplug) so early-boot scratch can survive if Linux wrote ATV* before hang. */
+#define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (20ULL * 1000000ULL)
 #define ATV_LAUNCH_HARD_TIMEOUT_US (300ULL * 1000000ULL)
 static int logfd=-1,controlfd=-1,resultfd=-1,access_error;
 static struct atv_launch_control control;
@@ -408,7 +409,7 @@ int atv_launch_with_progress(void){
   }
   if(!autoreboot_done&&released&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
    autoreboot_done=1;
-   marker("Auto-reboot: 45s after payload (preserve early-boot scratch; avoid power-cycle)\n");
+   marker("Auto-reboot: 20s after payload start (only if Orbis still alive; after kexec jump use soft power)\n");
    log_payload_post_release();
    int rrc=atv_orbis_request_reboot();
    snprintf(line,sizeof(line),"atv_orbis_request_reboot rc=%d\n",rrc);
