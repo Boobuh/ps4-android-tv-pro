@@ -1,0 +1,78 @@
+#!/bin/sh
+# b198: minimal rdinit — no Android. Prove userspace, shout on tty0, write HDD logs, reboot.
+# (b178 same idea on older kernel — still pre-/init then. Retest with current 6.15+HDMI cmdline.)
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+/bin/busybox --install -s /bin 2>/dev/null
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /run /tmp
+mount -t tmpfs tmpfs /run 2>/dev/null
+mount -t tmpfs tmpfs /tmp 2>/dev/null
+
+UP=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
+MSG="*** ATV b198 PROBE: Linux reached /init @ ${UP}s — early boot OK ***"
+echo "$MSG" >/dev/kmsg
+for _t in /dev/tty0 /dev/tty1 /dev/console; do
+  [ -w "$_t" ] || continue
+  printf '\n%s\n' "$MSG" >"$_t" 2>/dev/null || true
+done
+
+early_hdd_logs() {
+ dest=/mnt/ps4-early-log/app/ps4-android/logs
+ userpart=
+ for disk in /sys/block/sd*; do
+  [ -b "/dev/${disk##*/}27" ] && userpart="/dev/${disk##*/}27" && break
+ done
+ [ -n "$userpart" ] || return 1
+ [ -r /key/eap_hdd_key.bin ] || return 1
+ southbridge=unknown
+ for device in /sys/bus/pci/devices/*; do
+  [ "$(cat "$device/vendor" 2>/dev/null)" = 0x104d ] || continue
+  case "$(cat "$device/device" 2>/dev/null)" in
+   0x908f) southbridge=aeolia;;
+   0x90c8) southbridge=belize;;
+   0x90d7) southbridge=baikal;;
+  esac
+ done
+ tweaked=$(( (${userpart##*[!0-9]} - 1) << 32 ))
+ mkdir -p /mnt/ps4-early-log
+ open_user() {
+  cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --offset 0 --skip "$1" \
+   --key-file /key/eap_hdd_key.bin "$userpart" ps4-early-log 2>/dev/null || return 1
+  mount -t ufs -o ufstype=ufs2,rw /dev/mapper/ps4-early-log /mnt/ps4-early-log 2>/dev/null
+ }
+ if [ "$southbridge" = aeolia ]; then order="0 $tweaked"; else order="$tweaked 0"; fi
+ for skip in $order; do open_user "$skip" && break; cryptsetup close ps4-early-log 2>/dev/null; done
+ grep -q ' /mnt/ps4-early-log ' /proc/mounts || return 1
+ mkdir -p "$dest"
+ {
+  echo "PROBE b198 — minimal init (no Android). rdinit=/init reached userspace"
+  echo "Uptime: $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s"
+  echo "Cmdline: $(cat /proc/cmdline 2>/dev/null)"
+  echo "Southbridge: $southbridge"
+  echo "Build: androidtv.boot_id from cmdline above"
+ } >"$dest/bootstrap.log"
+ echo "probe progress @ $(cut -d' ' -f1 /proc/uptime)s" >"$dest/progress.log"
+ dmesg >"$dest/kernel.log" 2>/dev/null
+ dmesg 2>/dev/null | grep -iE 'ATV early boot|baikal|amdgpu|panic|Oops|probe' | tail -200 >"$dest/kernel-tail.log"
+ sync
+ umount /mnt/ps4-early-log 2>/dev/null
+ cryptsetup close ps4-early-log 2>/dev/null
+ return 0
+}
+
+if early_hdd_logs; then
+  echo "ATV probe: wrote bootstrap.log + progress.log to HDD" >/dev/kmsg
+  for _t in /dev/tty0 /dev/console; do
+    [ -w "$_t" ] && printf 'HDD logs written — soft reboot next\n' >"$_t" 2>/dev/null
+  done
+else
+  echo "ATV probe: HDD bootstrap SKIPPED (no key/partition)" >/dev/kmsg
+fi
+
+# Soft reboot so Orbis can show scratch / next install without power-cycle.
+sleep 2
+echo 1 >/proc/sys/kernel/sysrq 2>/dev/null || true
+echo b >/proc/sysrq-trigger 2>/dev/null || reboot -f
+while :; do sleep 60; done

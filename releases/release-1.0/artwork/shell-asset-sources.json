@@ -1,0 +1,19 @@
+{
+  "orbis_menu_wallpaper": {
+    "url": "https://www.gstatic.com/marketing-cms/assets/images/ad/6c/0610e4e3417fb71bd6c728eb5108/share-image.png=n-w1920-h1080-fcrop64=1,00000000ffffffff-rw",
+    "page": "https://www.android.com/tv/",
+    "cached_sha256": "64b0a9ce22ac85af070bc6e5a13e8ccb72bdf6cc09f0e00a4cf4fc5989700596",
+    "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
+  },
+  "launch_pic0": {
+    "pic0_sha256": "b0def51b0b4b8cb7a44dbddef2129e9496c230737d815e4739a71780b00172f4",
+    "size": "1920x1080",
+    "source": "pkg-launch-backdrop.png"
+  },
+  "music": {
+    "composition": "Pachelbel, Canon in D major (public domain)",
+    "render_engine": "ffmpeg-sine",
+    "loop_seconds": 45.0,
+    "wav_loop_sha256": "d0c4b4d088f61484526c8052769c74bba070a5f2a8639dfb3560941e51756095"
+  }
+}

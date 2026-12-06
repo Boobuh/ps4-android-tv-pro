@@ -1,7 +1,7 @@
 {
-  "initramfs_sha256": "938ff4eb53059f9ad8bf6230eae78666eeec7ee65ed088fd9149b654285cf40f",
+  "initramfs_sha256": "b2378cf260d185e579f646d1592b5764948fb0a4319da5effb8f13e9eb6bcf1c",
   "text_files": {
-    "init": "3831895e4fd4875b392acf9794f4076d89f1d4069dd89ccb8cd309d0c86b0d8c",
+    "init": "df13c69bc8d029ce57c49101301d9d938310be611c54f3fafb374cf6c53ac74d",
     "usr/sbin/androidtv-ps4-start": "2e6e6ad952296d2e73360ab17eaad82d36ef2babf59a580a39338810b3f28ba3",
     "opt/androidtv-ps4/android-child.sh": "4a1551aff5ead43e307faf96a8e943eef9234fe5c24f3355d58da253801156b3",
     "opt/androidtv-ps4/autoboot.sh": "2e6e6ad952296d2e73360ab17eaad82d36ef2babf59a580a39338810b3f28ba3",
@@ -31,5 +31,6 @@
     "opt/androidtv-ps4/gralloc-gbm-yv12-stride.so": "2d10e6f61a3d58cd8ccc64e03a94a6a48da82ce15c453cf7844979a0ec35b375",
     "opt/androidtv-ps4/binder-devices": "d0d03af6c0abc406787633c18f867b6f4c86056d6e796d5b808c93a01e206e0a",
     "opt/androidtv-ps4/AtvConnectivity.apk": "65ee91c6d5a7a6c48f2256c8e57fe8281d34f325ac7654d70d158fe2cecdce2b"
-  }
+  },
+  "initramfs_bytes": 7036008
 }

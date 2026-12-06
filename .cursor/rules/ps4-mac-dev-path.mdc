@@ -1,0 +1,16 @@
+---
+description: macOS PATH, Homebrew, and repo tools before shell commands
+alwaysApply: true
+---
+
+# Mac dev PATH (no bare `brew` / `rg` failures)
+
+Before running macOS shell commands in this repo:
+
+1. **Source** `scripts/lib/repo-path.sh` (or run scripts that source `scripts/lib/docker-env.sh`).
+2. **Never** run `eval "$(brew shellenv)"` unless `command -v brew` succeeds — use `source scripts/macos-brew-path.sh` instead.
+3. Prefer **`tools/bin/brew`** and **`tools/bin/rg`** (shims) over assuming global installs.
+4. If `brew` is missing: **`bash scripts/macos-install-homebrew.sh`** (installs to `~/.homebrew` without sudo when needed).
+5. One-shot check: **`bash scripts/macos-ps4-dev-deps.sh`**.
+
+Android TV **release builds** still use **Docker**; Homebrew is for local `rg`, `ffmpeg`, and optional Mac-side encode tooling.

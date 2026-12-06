@@ -78,4 +78,3 @@ PY
 
 echo "Saved under $OUT"
 echo "Note: Android TV Share shots are plain JPEGs under user/av_contents/photo/NPXS20001/ATVX13001/<shard>/YYYYMMDD_HHMMSS_*.jpg (Gallery title ≠ filename)."
-echo "Workaround: USB stick (Capture Gallery → Copy to USB) or PS4Xplorer."

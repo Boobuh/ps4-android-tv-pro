@@ -21,6 +21,17 @@ PS4_HOST=10.0.1.23 bash scripts/android-tv-upload-pkg.sh
 
 See `docs/PS4-ANDROID-TV-BAIKAL-PRO-FIX.md` for Baikal Pro / Gladius bring-up.
 
+### macOS (Homebrew / `rg` / agents)
+
+One-time on this machine:
+
+```bash
+bash scripts/macos-install-homebrew.sh   # ~/.homebrew if no sudo, or /opt/homebrew when available
+bash scripts/macos-ps4-dev-deps.sh       # ssh, docker CLI, rg, brew on PATH
+```
+
+New terminals (and Cursor’s zsh) load `~/.zshenv` — repo PATH + `brew shellenv`. Repo scripts source `scripts/lib/repo-path.sh` (includes `tools/bin/brew` and `tools/bin/rg` shims). Optional admin install to `/opt/homebrew` avoids slow source builds at `~/.homebrew`.
+
 ## Layout
 
 | Path | Purpose |

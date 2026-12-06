@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Repo-local brew shim — finds ~/.homebrew, /opt/homebrew, or /usr/local.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../scripts/lib/macos-brew.sh
+source "$ROOT/scripts/lib/macos-brew.sh"
+
+if macos_brew_ensure_path; then
+	exec "$(command -v brew)" "$@"
+fi
+
+echo "brew: not found — run: bash scripts/macos-install-homebrew.sh" >&2
+exit 127

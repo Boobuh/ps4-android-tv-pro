@@ -16,6 +16,7 @@
 #include "uart.h"
 #include "acpi.h"
 #include "boot-control.h"
+#include "baikal-quiesce.h"
 #include "../sb_detect.h"
 
 extern u8 sb_id;
@@ -473,30 +474,74 @@ static void cpu_quiesce_gate(void *arg)
     uart_write_str("kexec: Cleaning up hardware...\n");
 
     kern.printf("Current sb_id: %u\n", (unsigned int)sb_id);
-    kern.printf("\n");
     kern.printf("SB_BAIKAL constant: %u\n", (unsigned int)SB_BAIKAL);
-    kern.printf("\n");
+
     if (sb_id == SB_BAIKAL) {
+        unsigned q = ATV_BAIKAL_QUIESCE_MASK;
         /*
-         * b194: skip Baikal disableMSI/GPU/HPET.
-         * b195: also skip IOMMU MMIO at 0xfc000018 — last Baikal quiesce poke
-         * still shared with Slim/Aeolia path; b194 already ruled out MSI/GPU.
-         * Linux brings up IOMMU with intremap=off / iommu=off on cmdline.
+         * Systematic Baikal quiesce matrix (see baikal-quiesce.h).
+         * HPET poke stays off (b189). One cell per PKG; FTP build-id names the cell.
          */
-        kern.printf("kexec: Baikal — skipping IOMMU/MSI/HPET/GPU MMIO (b195)\n");
-        uart_write_str("kexec: Baikal skip IOMMU/MSI/GPU\n");
+        kern.printf("kexec: Baikal quiesce cell=%u mask=0x%x (IOMMU=%d MSI=%d GPU=%d)\n",
+                    (unsigned)ATV_BAIKAL_QUIESCE_CELL, q,
+                    !!(q & ATV_BQ_IOMMU), !!(q & ATV_BQ_MSI), !!(q & ATV_BQ_GPU));
+
+        if (q & ATV_BQ_IOMMU)
+            *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
+
+        if (q & ATV_BQ_MSI) {
+            disableMSI(0xf80a00e0); /* func0 ACPI */
+            disableMSI(0xf80a10e0); /* Ethernet */
+            disableMSI(0xf80a20e0); /* SATA */
+            disableMSI(0xf80a30e0); /* SD/MMC */
+            disableMSI(0xf80a40e0); /* PCIe glue */
+            disableMSI(0xf80a50e0); /* DMA */
+            disableMSI(0xf80a60e0); /* DDR3/SPM */
+            disableMSI(0xf80a70e0); /* xHCI */
+        }
+
         (void)BPCIE_BAR2;
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
+
+        if (q & ATV_BQ_GPU) {
+            uart_write_str("kexec: Reconfiguring VRAM...\n");
+            configure_vram();
+
+            uart_write_str("kexec: Resetting GPU...\n");
+            /* tihmstar/eeply Baikal softreset */
+            *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
+            *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
+            *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
+            *(volatile u64 *)PA_TO_DM(0xe480d848) = 1;
+            *(volatile u64 *)PA_TO_DM(0xe480c300) = 0;
+            *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000;
+            *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
+            *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
+            *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
+            *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+
+            *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
+            *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
+            *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
+            *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
+            *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
+            *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
+            *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
+            *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
+            *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
+            *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
+            *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
+            *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
+            *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
+            *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
+        }
     } else {
-        // Disable IOMMU (Aeolia / non-Baikal — keep tihmstar path)
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
-        kern.printf("kexec: Detected non Baikal Southbridge, disabling IOMMU and HPET...\n");
-        // Disable all MSIs on Aeolia
+        kern.printf("kexec: Detected non Baikal Southbridge, disabling MSI and HPET...\n");
         for (i = 0; i < 8; i++)
             *(volatile u32 *)PA_TO_DM(0xd03c844c + i*4) = 0;
 
-        // Stop HPET timers
         *(volatile u64 *)PA_TO_DM(0xd0382010) = 0;
         *(volatile u64 *)PA_TO_DM(0xd0382100) = 0;
         *(volatile u64 *)PA_TO_DM(0xd0382120) = 0;
@@ -507,12 +552,12 @@ static void cpu_quiesce_gate(void *arg)
         configure_vram();
 
         uart_write_str("kexec: Resetting GPU...\n");
-        *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; // Halt CP blocks
-        *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; // Halt MEC
-        *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; // Halt SDMA0
-        *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; // Halt SDMA1
-        *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; // Halt RLC
-        *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000; // CP_INT_CNTL_RING0
+        *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
+        *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
+        *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
+        *(volatile u64 *)PA_TO_DM(0xe480d848) = 1;
+        *(volatile u64 *)PA_TO_DM(0xe480c300) = 0;
+        *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000;
         *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
         *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
         *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;

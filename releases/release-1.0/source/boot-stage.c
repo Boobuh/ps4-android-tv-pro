@@ -25,8 +25,9 @@
 #define ROOT "/user/app/ps4-android"
 #endif
 extern int ps4_as_root(void (*fn)(void *),void *arg);
-/* b192: soft reboot ~3 min after payload so early-boot scratch can survive (no power-cycle). */
-#define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (180ULL * 1000000ULL)
+/* b198: soft reboot ~45s after payload so early-boot scratch survives (users power-cycle
+ * before 3 min and wipe ATV0–ATV4). Prefer soft reboot over power for FTP scratch decode. */
+#define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (45ULL * 1000000ULL)
 #define ATV_LAUNCH_HARD_TIMEOUT_US (300ULL * 1000000ULL)
 static int logfd=-1,controlfd=-1,resultfd=-1,access_error;
 static struct atv_launch_control control;
@@ -136,13 +137,31 @@ static void fill_screen_extras(void *unused){
    }
   }
  }
+ /* b197: surface early-boot scratch on Orbis UI (survives soft reboot only). */
+ char scratch_note[72]="";
+ {
+  int sfd=open(ROOT "/logs/early-boot-scratch.log",O_RDONLY|O_NOFOLLOW);
+  if(sfd>=0){
+   char sbuf[256]={0};ssize_t sn=read(sfd,sbuf,sizeof(sbuf)-1);close(sfd);
+   if(sn>0){
+    sbuf[sn]=0;
+    char *sp=strstr(sbuf,"scratch=");
+    char *dec=strstr(sbuf,"decode=");
+    if(sp&&dec){
+     char *nl=strchr(dec,'\n');if(nl)*nl=0;
+     char *nl2=strchr(sp,'\n');if(nl2)*nl2=0;
+     snprintf(scratch_note,sizeof(scratch_note),"\n%s %s",sp,dec);
+    }
+   }
+  }
+ }
  if(silent)
   snprintf(screen_extras,sizeof(screen_extras),
-   ATV_BUILD_ID "\nProfile %d | last run: no Linux logs on HDD",profile);
+   ATV_BUILD_ID "\nProfile %d | last: no Linux logs%s",profile,scratch_note);
  else if(prev_stage[0])
-  snprintf(screen_extras,sizeof(screen_extras),ATV_BUILD_ID "\nProfile %d\n%s",profile,prev_stage);
+  snprintf(screen_extras,sizeof(screen_extras),ATV_BUILD_ID "\nProfile %d\n%s%s",profile,prev_stage,scratch_note);
  else
-  snprintf(screen_extras,sizeof(screen_extras),ATV_BUILD_ID "\nProfile %d",profile);
+  snprintf(screen_extras,sizeof(screen_extras),ATV_BUILD_ID "\nProfile %d%s",profile,scratch_note);
 }
 static int flag_at(off_t offset){
  unsigned int flag=1;
@@ -389,7 +408,7 @@ int atv_launch_with_progress(void){
   }
   if(!autoreboot_done&&released&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
    autoreboot_done=1;
-   marker("Auto-reboot: 3 min after payload (preserve early-boot scratch; avoid power-cycle)\n");
+   marker("Auto-reboot: 45s after payload (preserve early-boot scratch; avoid power-cycle)\n");
    log_payload_post_release();
    int rrc=atv_orbis_request_reboot();
    snprintf(line,sizeof(line),"atv_orbis_request_reboot rc=%d\n",rrc);

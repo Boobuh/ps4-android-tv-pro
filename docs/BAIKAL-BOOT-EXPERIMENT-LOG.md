@@ -3,6 +3,9 @@
 Living record of **PKG builds**, **kernel/loader changes**, and **console FTP evidence**.  
 Symptom: `launcher.log` through kexec **stage 9 / state=2**, then **no** `bootstrap.log` / `progress.log` until power cycle.
 
+**Do not duplicate work:** before any new PKG, read **ruled out** below + **Baikal quiesce matrix** + machine state [`BAIKAL-QUIESCE-MATRIX.json`](BAIKAL-QUIESCE-MATRIX.json).  
+`bash scripts/android-tv-baikal-quiesce-cell.sh status` refuses to re-ship cells marked `no`.
+
 **Console:** CUH-7216B-class Baikal Pro, FW **11.00**, **4G VRAM** profile 0.  
 **FTP check:** `bash scripts/android-tv-console-check-all-logs.sh`  
 **Boot sync verify:** `bash scripts/android-tv-console-verify-boot.sh`
@@ -69,9 +72,36 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | Physical **UART** on decompress markers | — | **Not run** — best next discriminator (HDMI needs `/init`) |
 | Baikal quiesce GPU/VRAM MMIO | b193 | **Ruled out** as sole fix |
 | Baikal quiesce MSI teardown | b194 | **Ruled out** — **2026-12-04 ~15:41** |
-| Baikal quiesce IOMMU poke (`0xfc000018`) | b195 | **In test** — skip IOMMU+MSI+GPU on Baikal |
+| Baikal quiesce IOMMU poke (`0xfc000018`) | b195 | **Ruled out** — **2026-12-06 ~23:24** FTP: stamp b195, verify 5/5, kexec **9/state=2**, **no** `bootstrap.log` |
+| Baikal matrix cell 5 (IOMMU\|GPU, MSI off) | b196 | **Ruled out** — **2026-12-06 ~23:44** verify 5/5, kexec OK, no bootstrap |
+| Baikal matrix cell 4 (GPU only) + HDMI bootargs | b197 | **Ruled out** — **2026-12-06 ~23:58** verify 5/5, kexec OK, no bootstrap |
 
-**Working set:** Orbis handoff OK; death is **quiesce MMIO and/or early x86 (decompress→start_kernel)** before `/init`. After **b195** (no Baikal IOMMU poke), loader MMIO on Baikal is exhausted → next is kernel/decompress or UART.
+**Working set:** Orbis handoff OK; death is **quiesce MMIO and/or early x86 (decompress→start_kernel)** before `/init`.
+
+### Baikal quiesce matrix (systematic — do not skip cells)
+
+HPET poke is **always off** (b189). Three axes → **8 cells**. Driver: `baikal-quiesce.h` + `scripts/android-tv-baikal-quiesce-cell.sh`.
+
+| Cell | Mask | IOMMU | MSI | GPU/VRAM | Build | Console `bootstrap`? |
+|------|------|-------|-----|----------|-------|----------------------|
+| 0 | `0x0` | — | — | — | b195 | **No** |
+| 1 | `0x1` | Y | — | — | b194 | **No** |
+| 2 | `0x2` | — | Y | — | — | **untested** |
+| 3 | `0x3` | Y | Y | — | b193 | **No** |
+| 4 | `0x4` | — | — | Y | b197 | **No** — 2026-12-06 ~23:58 verify 5/5, kexec OK, no bootstrap (+ HDMI bootargs) |
+| 5 | `0x5` | Y | — | Y | b196 | **No** — 2026-12-06 ~23:44 verify 5/5, kexec 9/state=2, no bootstrap |
+| 6 | `0x6` | — | Y | Y | — | **untested** |
+| 7 | `0x7` | Y | Y | Y | b190/b191 | **No** |
+
+**Order:** cells **0,1,3,4,5,7 No** → remaining **6 → 2** only (do not mix with probe). **b198** is probe/HDD/soft-reboot (not a new quiesce cell). If 6+2 also **No**, close loader quiesce → early kernel/UART.
+
+**Per-cell ritual:**
+1. `bash scripts/android-tv-baikal-quiesce-cell.sh next` (must be `untested`)
+2. Ship / Package Install → open app → prefer **soft reboot**
+3. `bash scripts/android-tv-console-check-all-logs.sh`
+4. `bash scripts/android-tv-baikal-quiesce-cell.sh mark <cell> no|yes` **and** update this table + ruled-out
+
+On-screen goal (b197+): `console=tty0` + no `modprobe.blacklist=amdgpu` so `/init` can print on HDMI once past the hang.
 
 ---
 
@@ -133,7 +163,10 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | b192 acpi-off-scratch | `0xb08ddaec` / initrd `0x638e45f9` / bootargs `0xda3893d7` | **`acpi=off`** + early-boot scratch ATV1/2/3 + soft autoreboot | **No** | **2026-12-03** pull — scratch not ATV*; stage=11 |
 | b193 skip-baikal-gpu-mmio | *(same kernel as b192)* | **Skip** Baikal `configure_vram`/GPU softreset/pin MMIO; stamp **ATV0** before that window | **No** | **2026-12-03** pull — still white LED; scratch≠ATV* |
 | b194 skip-baikal-msi | *(same kernel as b192)* | **Skip** Baikal MSI+HPET+GPU; ATV0 after CPUs halt; ATV4 pre-jump | **No** | **2026-12-04 ~15:41** pull — scratch≠ATV*; no bootstrap |
-| b195 skip-baikal-iommu | *(same kernel as b192)* | **Skip** Baikal **IOMMU** `0xfc000018` + MSI/GPU (b194) | **?** | **2026-12-04** ship — loader-only |
+| b195 skip-baikal-iommu | *(same kernel as b192)* | **Skip** Baikal **IOMMU** `0xfc000018` + MSI/GPU (b194) | **No** | **2026-12-06 ~23:24** FTP — verify 5/5, kexec OK, no bootstrap |
+| b196 baikal-neocine-quiesce | *(same kernel as b192)* | Matrix **cell 5** IOMMU\|GPU | **No** | **2026-12-06 ~23:44** verify 5/5, kexec OK, scratch≠ATV* (power-cycle) |
+| b197 qcell4-hdmi-logs | *(same kernel as b192)* | Matrix **cell 4** + HDMI bootargs | **No** | **2026-12-06 ~23:58** |
+| b198 probe-hdd-logs | *(same kernel)* | **Minimal probe initramfs** (no Android); `/init` → tty0 + HDD `bootstrap.log`; **45s** Orbis soft-reboot; quiesce stays cell 4 | **?** | **Shipped** — install once; wait for soft reboot (do not power-cycle) |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -252,7 +285,10 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 27 | b192 | `acpi=off` + early-boot scratch markers + soft autoreboot | **No** — ruled out 2026-12-03 (scratch≠ATV*) |
 | 28 | b193 | Skip Baikal GPU/VRAM MMIO in quiesce; ATV0 scratch | **No** — ruled out 2026-12-03 |
 | 29 | b194 | Skip Baikal MSI+GPU; earlier ATV0 + ATV4 prejump stamps | **No** — ruled out 2026-12-04 |
-| 30 | b195 | Skip Baikal IOMMU MMIO (`0xfc000018`) + MSI/GPU | **Shipped** |
+| 30 | b195 | Skip Baikal IOMMU MMIO (`0xfc000018`) + MSI/GPU | **No** — ruled out 2026-12-06 |
+| 31 | b196 | Matrix cell 5 IOMMU\|GPU | **No** — 2026-12-06 ~23:44 |
+| 32 | b197 | Matrix cell 4 + HDMI bootargs | **No** — 2026-12-06 ~23:58 |
+| 33 | b198 | Probe initramfs (no Android) + 45s soft-reboot for scratch/HDD logs | **Shipped** — console pending |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -269,13 +305,17 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b195** `1.1-b195-skip-baikal-iommu` — skip Baikal **IOMMU** poke + MSI/GPU. Same kernel as b192.
+**Latest pull (2026-12-06 ~23:58):** **b197** installed, verify 5/5, kexec **9/state=2**, **no** `bootstrap.log`. Cell **4 ruled out.** HDMI bootargs alone do not get past pre-`/init`.
 
-**Latest pull (2026-12-04 ~15:41):** **b194** — stamp match, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` ≠ ATV***, **no** `bootstrap.log`. **b194 ruled out.**
+**Latest ship (pending install):** **b198** `1.1-b198-probe-hdd-logs` — strip Android from initramfs; probe `/init` writes HDD logs + tty0; Orbis **auto soft-reboot at 45s** so scratch can show (do **not** power-cycle). Not a quiesce-matrix cell.
 
-**b194 postmortem / b195:** Skipping Baikal MSI+GPU did not produce Linux logs. Last shared quiesce MMIO left is **IOMMU `0xfc000018 &= ~1`**. **b195** skips that on Baikal only. After b195, Baikal quiesce MMIO is exhausted → next is **early kernel after jump** or **UART**.
+**b198 goal:** if `bootstrap.log` appears → Linux userspace works → next is HDMI/amdgpu only. If still missing → still pre-`/init` (same as b178 on older kernel); finish cells **6→2** then early kernel.
 
-**Narrowed remaining levers:** (1) early kernel after jump (not redoing b171 — already ruled out), (2) physical UART, (3) compare working neocine 5.4 handoff vs 6.15.
+**Prior pull (2026-12-04 ~15:41):** **b194** — stamp match, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` ≠ ATV***, **no** `bootstrap.log`. **b194 ruled out.**
+
+**b196 hypothesis:** b189–b192 had **IOMMU+MSI+GPU**; b193–b195 peeled MMIO off one axis at a time. Never tested **neocine quiesce without Baikal `disableMSI`**. Working rtyker UART capture does IOMMU→VRAM→GPU; MSI teardown is ATV-only and may interact badly with that path.
+
+**If b196 fails:** loader Baikal quiesce matrix is closed → early kernel after jump or UART.
 
 **Latest pull (2026-11-29 ~09:41):** **b184** — verify 5/5, kernel **`0x98b58f3b`**, initrd **`0xf61a6988`**, no `bootstrap.log`. **b184 ruled out.**
 

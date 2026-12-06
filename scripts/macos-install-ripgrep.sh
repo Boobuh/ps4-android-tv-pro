@@ -7,9 +7,14 @@ REPO_BIN="$ROOT/tools/bin"
 LINK_DIR="${LINK_DIR:-$HOME/.local/bin}"
 
 install_ripgrep() {
-	if [[ "$(uname -s)" == Darwin ]] && command -v brew >/dev/null 2>&1; then
-		brew list ripgrep >/dev/null 2>&1 || brew install ripgrep
-		return 0
+	if [[ "$(uname -s)" == Darwin ]]; then
+		# shellcheck source=lib/macos-brew.sh
+		source "$ROOT/scripts/lib/macos-brew.sh"
+		macos_brew_ensure_path 2>/dev/null || true
+		if command -v brew >/dev/null 2>&1; then
+			brew list ripgrep >/dev/null 2>&1 || brew install ripgrep
+			return 0
+		fi
 	fi
 	if command -v apt-get >/dev/null 2>&1; then
 		sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep

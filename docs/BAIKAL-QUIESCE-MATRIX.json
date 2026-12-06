@@ -1,0 +1,98 @@
+{
+  "hpet": "always_off",
+  "hpet_note": "b189 Baikal HPET poke ruled harmful \u2014 never re-enable",
+  "axes": [
+    "IOMMU",
+    "MSI",
+    "GPU"
+  ],
+  "active_cell": 4,
+  "active_build_id": "1.1-b198-probe-hdd-logs",
+  "next_untested": [
+    2,
+    6
+  ],
+  "cells": {
+    "0": {
+      "mask": "0x0",
+      "iommu": false,
+      "msi": false,
+      "gpu": false,
+      "build": "b195",
+      "result": "no",
+      "note": "skip all Baikal quiesce MMIO"
+    },
+    "1": {
+      "mask": "0x1",
+      "iommu": true,
+      "msi": false,
+      "gpu": false,
+      "build": "b194",
+      "result": "no",
+      "note": "IOMMU only (MSI+GPU skipped)"
+    },
+    "2": {
+      "mask": "0x2",
+      "iommu": false,
+      "msi": true,
+      "gpu": false,
+      "build": null,
+      "result": "untested",
+      "note": "MSI only"
+    },
+    "3": {
+      "mask": "0x3",
+      "iommu": true,
+      "msi": true,
+      "gpu": false,
+      "build": "b193",
+      "result": "no",
+      "note": "IOMMU+MSI, GPU skipped"
+    },
+    "4": {
+      "mask": "0x4",
+      "iommu": false,
+      "msi": false,
+      "gpu": true,
+      "build": "b197",
+      "result": "no",
+      "note": "2026-12-06 ~23:58 verify 5/5 kexec OK no bootstrap"
+    },
+    "5": {
+      "mask": "0x5",
+      "iommu": true,
+      "msi": false,
+      "gpu": true,
+      "build": "b196",
+      "result": "no",
+      "note": "2026-12-06 ~23:44 verify 5/5 kexec OK no bootstrap"
+    },
+    "6": {
+      "mask": "0x6",
+      "iommu": false,
+      "msi": true,
+      "gpu": true,
+      "build": null,
+      "result": "untested",
+      "note": "MSI+GPU"
+    },
+    "7": {
+      "mask": "0x7",
+      "iommu": true,
+      "msi": true,
+      "gpu": true,
+      "build": "b190/b191",
+      "result": "no",
+      "note": "full quiesce with MSI (HPET off from b190)"
+    }
+  },
+  "do_not_repeat": [
+    "profile ladder 0..5 as root fix",
+    "earlycon / earlyprintk / C890E000 UART",
+    "Baikal HPET MMIO poke",
+    "re-test any cell with result=no without new evidence",
+    "neocine 5.4 kernel swap without full Android rebuild"
+  ],
+  "source_of_truth": "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
+  "active_note": "b198 probe initramfs + 45s soft-reboot; quiesce cell 4 already No"
+}
