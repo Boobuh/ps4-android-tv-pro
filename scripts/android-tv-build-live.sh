@@ -65,7 +65,7 @@ sync_assets() {
 	fi
 	local vram_pro="$ROOT/releases/release-1.0/kernel/baikal/vram.baikal-pro.txt"
 	if [[ -f "$vram_pro" ]]; then
-		cp -f "$vram_pro" "$ASSETS/vram.txt"
+		cp -f "$vram_pro" "$ASSETS/vram.txt" 2>/dev/null || cat "$vram_pro" >"$ASSETS/vram.txt"
 	fi
 	python3 -c "import zlib; d=open('$ASSETS/bzImage-baikal','rb').read(); open('$(dirname "$KERNEL_ART")/.kernel-baikal-crc','w').write(f'0x{zlib.crc32(d):08x}\n')"
 	echo "Synced → $ASSETS/bzImage-baikal ($(wc -c <"$ASSETS/bzImage-baikal") bytes)"

@@ -16,6 +16,8 @@
 #define ATV_EARLY_SCRATCH_EXTRACT 0x41545632U /* 'ATV2' — extract_kernel entered */
 #define ATV_EARLY_SCRATCH_START   0x41545633U /* 'ATV3' — x86_64_start_kernel */
 #define ATV_EARLY_SCRATCH_PREJUMP 0x41545634U /* 'ATV4' — HW cleanup done, about to jump */
+#define ATV_EARLY_SCRATCH_DECOMP  0x41545635U /* 'ATV5' — __decompress returned OK */
+#define ATV_EARLY_SCRATCH_ENTRY   0x41545636U /* 'ATV6' — about to enter decompressed kernel */
 struct atv_boot_report {
     unsigned int magic, state; /* 0 empty, 1 prepared, 2 armed */
     unsigned long long image_pa, image_bytes, initrd_pa, initrd_bytes;

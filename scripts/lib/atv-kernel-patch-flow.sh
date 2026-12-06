@@ -1558,6 +1558,11 @@ atv_kernel_ps4_b192_early_scratch_present() {
 		&& grep -q 'ps4 kexec b192 early scratch' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
 }
 
+atv_kernel_ps4_b202_dense_scratch_present() {
+	grep -q 'ps4 kexec b202 early scratch ATV5' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null \
+		&& grep -q 'ps4 kexec b202 early scratch ATV6' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
 # b192: write ATV2/ATV3 into ramoops PA so a soft reboot can dump hang locus.
 atv_kernel_inject_b192_early_scratch_markers() {
 	atv_kernel_ps4_b192_early_scratch_present && return 0
@@ -1617,6 +1622,66 @@ if mark_h not in text:
 		raise SystemExit("b192: x86_64_start_kernel scratch anchor missing")
 	head.write_text(text.replace(needle, needle + inj, 1))
 	print("injected b192 early scratch ATV3 into head64.c")
+PY
+}
+
+# b202: denser UART-ladder proxies — ATV5 after decompress_kernel, ATV6 before enter kernel.
+atv_kernel_inject_b202_dense_scratch_markers() {
+	atv_kernel_ps4_b202_dense_scratch_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import re, sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+text = misc.read_text()
+changed = 0
+
+mark5 = "\t/* ps4 kexec b202 early scratch ATV5 */\n"
+if mark5 not in text:
+	# 6.15 crashniels: decompress_kernel() wraps __decompress.
+	m = re.search(
+		r"(\tentry_offset = decompress_kernel\(output, virt_addr, error\);\s*\n)",
+		text,
+	)
+	if not m:
+		m = re.search(r"(\t__decompress\([^\n]*\n[^\n]*\);\s*\n)", text)
+	if not m:
+		m = re.search(r"(\t__decompress\([^\)]*\);\s*\n)", text)
+	if not m:
+		raise SystemExit("b202: decompress_kernel/__decompress call anchor missing")
+	inj = (
+		mark5
+		+ "\tif (boot_params_ptr && boot_params_ptr->hdr.type_of_loader == 0xd0)\n"
+		+ "\t\t*(volatile unsigned int *)0x7efe8000UL = 0x41545635U; /* ATV5 */\n"
+	)
+	text = text[: m.end()] + inj + text[m.end() :]
+	changed += 1
+	print("injected b202 early scratch ATV5 after decompress")
+
+mark6 = "\t/* ps4 kexec b202 early scratch ATV6 */\n"
+if mark6 not in text:
+	m = re.search(r"(\treturn output \+ entry_offset;)", text)
+	if not m:
+		m = re.search(r"(\treturn \(void \*\)output;)", text)
+	if not m:
+		m = re.search(r"(\treturn output;)", text)
+	if not m:
+		raise SystemExit("b202: extract_kernel return output anchor missing")
+	inj = (
+		mark6
+		+ "\tif (boot_params_ptr && boot_params_ptr->hdr.type_of_loader == 0xd0)\n"
+		+ "\t\t*(volatile unsigned int *)0x7efe8000UL = 0x41545636U; /* ATV6 */\n"
+	)
+	text = text[: m.start()] + inj + text[m.start() :]
+	changed += 1
+	print("injected b202 early scratch ATV6 before return entry")
+
+if changed:
+	misc.write_text(text)
+else:
+	print("b202 dense scratch already present")
 PY
 }
 
@@ -2338,6 +2403,7 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b165_kexec_decompress
 	atv_kernel_inject_b167_kexec_kaslr_off
 	atv_kernel_inject_b192_early_scratch_markers
+	atv_kernel_inject_b202_dense_scratch_markers
 	# b201: after full quiesce matrix No — drop experimental skip tower so decompress/
 	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
@@ -2413,6 +2479,7 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_kexec_subarch_relax_present || missing+=("b165 kexec subarch relax")
 	atv_kernel_ps4_b167_kexec_kaslr_present || missing+=("b167 kexec kaslr off")
 	atv_kernel_ps4_b192_early_scratch_present || missing+=("b192 early scratch ATV2/ATV3 markers")
+	atv_kernel_ps4_b202_dense_scratch_present || missing+=("b202 dense scratch ATV5/ATV6 markers")
 	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then
 		atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")

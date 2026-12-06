@@ -54,7 +54,8 @@ Blindly patching a guessed rung is how the quiesce/decompress matrices got dupli
 | --- | --- | --- | --- |
 | Before `kexec: About to relocate and jump to kernel` | Orbis/loader/GoldHEN | `launcher.log` / `kexec-prep` stage | **Ruled out** — stage **9** / state=**2** / `layout_ok=1` |
 | That kexec line, then silence | Jump/thunk/page tables/`boot_params` | Scratch **ATV4** (prejump) set, never **ATV1**/ATV2 | Open — soft power only; power-cycle wipes scratch |
-| `ATV early boot: extract_kernel` / decompress `putstr`, then silence | Die in compressed stub | Scratch **ATV2** | Skip tower b166–b191 **console No**; **b201** restores stock decompress/console |
+| `ATV early boot: extract_kernel` / decompress `putstr`, then silence | Die in compressed stub | Scratch **ATV2** only (no ATV5) | Skip tower b166–b191 **console No**; **b201** stock path still No |
+| After `__decompress` OK, before enter kernel | Die between decompress and vmlinux entry | Scratch **ATV5** or **ATV6** (**b202+**) | Console pending |
 | `Linux version…` / `ATV early boot: x86_64_start_kernel`, then silence | Entered vmlinux, die very early | Scratch **ATV3** | Markers present; never confirmed on console |
 | `setup_arch enter` … no `baikal bpcie_probe` | Arch/mem before Baikal PCI | `kernel-tail` if `/init` ever runs | Next class **if** UART/scratch shows this |
 | `baikal bpcie_probe` … no `/init` | Southbridge/driver after printk works | HDD `kernel-tail.log` | Different fix class (not quiesce matrix) |
