@@ -30,7 +30,7 @@
 
 #ifndef ATV_BAIKAL_QUIESCE_MASK
 /* b197 cell 4 — GPU only (IOMMU/MSI off); pair with HDMI-capable bootargs. */
-#define ATV_BAIKAL_QUIESCE_MASK (ATV_BQ_MSI | ATV_BQ_GPU)
+#define ATV_BAIKAL_QUIESCE_MASK ATV_BQ_MSI
 #endif
 
 #define ATV_BAIKAL_QUIESCE_CELL (ATV_BAIKAL_QUIESCE_MASK & 7u)

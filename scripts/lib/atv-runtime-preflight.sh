@@ -36,7 +36,7 @@ atv_runtime_preflight() {
 	# ATV_INITRAMFS_PROBE=1 builds probe after skipping full repack (see docker-release).
 	if [[ "${ATV_INITRAMFS_PROBE:-}" != 1 ]] && atv_runtime_detect_probe_initramfs "$root"; then
 		if [[ "${ATV_SKIP_INITRAMFS_REPACK:-}" == 1 ]]; then
-			echo "WARNING: probe initramfs in assets with ATV_SKIP_INITRAMFS_REPACK=1 (packaging as-is)" >&2
+			echo "probe initramfs in assets with ATV_SKIP_INITRAMFS_REPACK=1 (packaging as-is)"
 		else
 			cat >&2 <<EOF
 ERROR: build/android-tv-assets/initramfs.cpio.xz is a probe (stripped) initramfs.
@@ -67,7 +67,7 @@ open(p, "w").write(json.dumps(data, indent=2) + "\n")
 PY
 			manifest_sha="$asset_sha"
 		elif atv_runtime_detect_probe_initramfs "$root"; then
-			echo "WARNING: probe initramfs SHA differs from runtime/manifest — leave pins alone (use SKIP/PROBE)" >&2
+			echo "probe initramfs SHA differs from runtime/manifest — pins stay on full parent (PROBE/SKIP)"
 		else
 			cat >&2 <<EOF
 ERROR: runtime/manifest.json initramfs_sha256 does not match build/android-tv-assets/initramfs.cpio.xz
@@ -82,7 +82,11 @@ EOF
 		fi
 	fi
 	if [[ "$inputs_sha" != "$asset_sha" ]]; then
-		echo "WARNING: runtime-inputs.json initramfs_sha256 != asset (repack may rewrite inputs on success)" >&2
+		if [[ "${ATV_INITRAMFS_PROBE:-}" == 1 ]] || atv_runtime_detect_probe_initramfs "$root"; then
+			echo "runtime-inputs.json pinned to full parent; asset is probe (expected for ATV_INITRAMFS_PROBE)"
+		else
+			echo "runtime-inputs.json initramfs_sha256 != asset (repack will rewrite inputs on success)"
+		fi
 	fi
 	atv_runtime_manifest_text_files_preflight "$root"
 }
