@@ -146,12 +146,32 @@ static void write_early_scratch_log(void *mem){
  (void)write(fd,buf,pos);
  close(fd);
 }
+static void write_boot_path_note(const char *path,const char *what,int rc,size_t want){
+ char buf[512];size_t pos=0;int fd;
+ str_append(buf,sizeof(buf),&pos,"build=" ATV_BUILD_ID "\n");
+ str_append(buf,sizeof(buf),&pos,"boot_dir=" ATV_BOOT_DIR "\n");
+ str_append(buf,sizeof(buf),&pos,"selected=");str_append(buf,sizeof(buf),&pos,path);
+ str_append(buf,sizeof(buf),&pos,"\ncheck=");str_append(buf,sizeof(buf),&pos,what);
+ str_append(buf,sizeof(buf),&pos,"\nrc=");dec_append(buf,sizeof(buf),&pos,rc);
+ str_append(buf,sizeof(buf),&pos," want_bytes=");dec_append(buf,sizeof(buf),&pos,(int)want);
+ str_append(buf,sizeof(buf),&pos,"\n");
+ fd=open(ATV_BOOT_PATH_CHECK_LOG,O_WRONLY|O_CREAT|O_TRUNC,0644);
+ if(fd<0)return;
+ (void)write(fd,buf,pos);
+ close(fd);
+}
 static int image(const char*path,void**data,size_t n){
- int f=open(path,O_RDONLY,0);if(f<0)return -1;
- if(lseek(f,0,2)!=(off_t)n||lseek(f,0,0)<0){close(f);return -2;}
+ int f=open(path,O_RDONLY,0);
+ if(f<0){write_boot_path_note(path,"open_failed",ATV_RC_KERNEL_MISSING,n);return ATV_RC_KERNEL_MISSING;}
+ off_t got=lseek(f,0,2);
+ if(got!=(off_t)n||lseek(f,0,0)<0){
+  close(f);
+  write_boot_path_note(path,"size_mismatch",ATV_RC_BOOT_SIZE_MISMATCH,n);
+  return ATV_RC_BOOT_SIZE_MISMATCH;
+ }
  int r=mapmem(0,(n+16383)&~(size_t)16383,3,0x1002,-1,0,data);if(r){close(f);return r;}
- size_t pos=0;while(pos<n){ssize_t got=read(f,(char*)*data+pos,n-pos);if(got<=0){close(f);return -3;}pos+=got;}
- close(f);return 0;
+ size_t pos=0;while(pos<n){ssize_t rd=read(f,(char*)*data+pos,n-pos);if(rd<=0){close(f);write_boot_path_note(path,"read_failed",-3,n);return -3;}pos+=(size_t)rd;}
+ close(f);write_boot_path_note(path,"loaded_ok",0,n);return 0;
 }
 static void append_tag(char *args,size_t cap,const char *tag){
  size_t used=0;while(args[used])used++;
@@ -198,8 +218,14 @@ int _main(void){
  /* The small foreground app has already released its file-backed artwork.
   * Prepare Linux now; ARM still requires an explicit display release below. */
  if((sb>>16)==ATV_SB_FAMILY_BAIKAL){kernel_path=ATV_BOOT_DIR "/bzImage-baikal";kernel_bytes=ATV_KERNEL_BAIKAL_BYTES;kernel_crc=ATV_KERNEL_BAIKAL_CRC32;}
- out.rc=image(kernel_path,&kernel,kernel_bytes);if(out.rc)goto done;
- out.rc=image(ATV_BOOT_DIR "/initramfs.cpio.xz",&initrd,ATV_INITRD_BYTES);if(out.rc)goto done;
+ /* b207: resolve + load only after logging the exact HDD path Baikal/non-Baikal expects. */
+ write_boot_path_note(kernel_path,"preflight_selected",0,kernel_bytes);
+ out.rc=image(kernel_path,&kernel,kernel_bytes);
+ if(out.rc==ATV_RC_KERNEL_MISSING||out.rc==ATV_RC_BOOT_SIZE_MISMATCH)goto done;
+ if(out.rc)goto done;
+ out.rc=image(ATV_BOOT_DIR "/initramfs.cpio.xz",&initrd,ATV_INITRD_BYTES);
+ if(out.rc==ATV_RC_KERNEL_MISSING){out.rc=ATV_RC_INITRD_MISSING;write_boot_path_note(ATV_BOOT_DIR "/initramfs.cpio.xz","open_failed",ATV_RC_INITRD_MISSING,ATV_INITRD_BYTES);}
+ if(out.rc)goto done;
  int profile=atv_boot_profile_read();
  char args[1024]={0};
  out.rc=atv_boot_profile_load_cmdline(profile,args,sizeof(args));

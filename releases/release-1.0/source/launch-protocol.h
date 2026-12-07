@@ -57,6 +57,15 @@ static inline int atv_status_valid(const struct atv_launch_status *s,unsigned lo
 #define ATV_RC_LAYOUT_INVALID (-121)
 /* Pre-ARM abort: initrd physical address above kernel initrd_addr_max cap. */
 #define ATV_RC_INITRD_ABOVE_MAX (-122)
+/* Payload could not open/read the selected kernel under ATV_BOOT_DIR. */
+#define ATV_RC_KERNEL_MISSING (-123)
+/* Payload could not open/read initramfs.cpio.xz under ATV_BOOT_DIR. */
+#define ATV_RC_INITRD_MISSING (-124)
+/* Kernel/initrd opened but size != PKG expectation (boot-inputs.h). */
+#define ATV_RC_BOOT_SIZE_MISMATCH (-125)
+#ifndef ATV_BOOT_PATH_CHECK_LOG
+#define ATV_BOOT_PATH_CHECK_LOG ATV_APP_ROOT "/logs/boot-path-check.log"
+#endif
 /* get_sb_id() >> 16: 1 Aeolia, 2 Belize, 3 Baikal, 4 Belize2. */
 #define ATV_SB_FAMILY_BAIKAL 3
 #endif

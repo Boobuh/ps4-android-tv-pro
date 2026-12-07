@@ -207,7 +207,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b203 bootlog-strip | `0x51068b21` / initrd `0x1d6796e3` | Orbis strip + dense scratch + probe | **No** | **2026-12-07 ~02:07** — kexec OK; scratch `0x437a8687` unknown (not ATV*) |
 | b204 scratch-mirror | `0xe4690ad6` / initrd `0x762a2509` | Dual-write ATV* to NVS@7efe8000 + RAM@7f000000 + meta | **No** | **2026-12-07** soft power: both mirrors unknown_nonzero; kexec OK; no bootstrap — scratch telemetry **ruled out** |
 | b205 vga0-sfo | `0x96f0cd8e` / initrd `0x800b8594` | VGA-zero only on stock decompress (keep `console_init`); SFO **01.15** | **No** | **2026-12-07 ~03:50** deep pull: stamp OK, kexec **9/state=2**, scratch `0x437a8687` unknown, **no** bootstrap — VGA-alone **ruled out** |
-| b206 nosan-sfo | `0xd7a833c3` / initrd `0x47e15b36` | Keep b205 VGA-zero; **skip `sanitize_boot_params` alone** on stock; SFO **01.16** + TITLE with APP_VER; on-screen/HDD SFO stamp | **?** | **Shipping** — Package Install (delete old title if Library stuck on 01.14) |
+| b206 nosan-sfo | `0xd7a833c3` / initrd `0x47e15b36` | Keep b205 VGA-zero; **skip `sanitize_boot_params` alone** on stock; SFO **01.16** + TITLE with APP_VER; on-screen/HDD SFO stamp | **?** | Console may still be on b205; b207 adds path gate |
+| b207 bootpath | `0xd7a833c3` / initrd `0x98d423a7` | Pre-load check: both kernels+initrd under `/user/app/ps4-android/boot`; `logs/boot-path-check.log`; clear UI if missing | **?** | **Shipping** — SFO **01.17**; Package Install |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

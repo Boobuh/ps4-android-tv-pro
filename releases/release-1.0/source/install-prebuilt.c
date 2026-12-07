@@ -291,6 +291,11 @@ static int install_boot(void){
 	boot_failure("Boot file sizes on HDD do not match this package");
 	return -1;
  }
+ /* b207: refuse handoff if bzImage / bzImage-baikal / initrd paths are wrong. */
+ if (atv_boot_path_preflight(BOOT_ROOT, notice)) {
+	boot_failure("Boot path check failed — bzImage missing or wrong under /user/app/ps4-android/boot");
+	return -1;
+ }
  atv_package_build_stamp_note(notice);
  return 0;
 }
@@ -400,6 +405,10 @@ static void install_or_boot(void *unused){
    snprintf(took,sizeof(took),"Boot sync in %llu.%01llu s",(unsigned long long)(ms/1000),(unsigned long long)(ms%1000/100));notice(took);}
   show_previous_failure();
   notice("MINIMAL: Linux handoff — soft power after white LED for scratch/HDD logs");
+  if(atv_boot_path_preflight(BOOT_ROOT,notice)){
+   boot_failure("Pre-load check: kernel/initrd missing under /user/app/ps4-android/boot");
+   return;
+  }
   request_boot();
   return;
 #else
@@ -413,11 +422,15 @@ static void install_or_boot(void *unused){
    snprintf(took,sizeof(took),"Installed files checked in %llu.%01llu s",(unsigned long long)(ms/1000),(unsigned long long)(ms%1000/100));notice(took);}
   show_previous_failure();
   notice("Booting Android TV from the internal HDD");
+  if(atv_boot_path_preflight(BOOT_ROOT,notice)){
+   boot_failure("Pre-load check: kernel/initrd missing under /user/app/ps4-android/boot");
+   return;
+  }
   pause_before_linux();
   request_boot();
   return;
 #endif
- }
+}
  struct statfs space;int disk=open("/user",O_RDONLY|O_DIRECTORY);
  if(disk<0){failure("Cannot open internal storage");return;}
  int result=fstatfs(disk,&space),saved=errno;close(disk);errno=saved;

@@ -225,9 +225,18 @@ static int fail_with_detail(const char *message,const char *explanation,int code
   * what happened rather than only a number. Nothing below changes the PS4. */
  const char *advice=NULL;
  switch(code){
+ case ATV_RC_KERNEL_MISSING:
+  message="bzImage not found on HDD";
+  advice="Expected /user/app/ps4-android/boot/bzImage-baikal (Baikal) or bzImage. Reinstall PKG, open app once. See logs/boot-path-check.log";break;
+ case ATV_RC_INITRD_MISSING:
+  message="initramfs missing on HDD";
+  advice="Expected /user/app/ps4-android/boot/initramfs.cpio.xz. Reinstall PKG and open app once.";break;
+ case ATV_RC_BOOT_SIZE_MISMATCH:
+  message="Boot file size does not match this PKG";
+  advice="HDD boot/ is stale or partial. Reinstall PKG, open app once (FTP alone is not enough).";break;
  case -1:case -2:case -3:case -104:case -105:case -108:
   message="Android TV's startup files are missing or damaged";
-  advice="Open Android TV again to repair them. Your Android data is kept.";break;
+  advice="Open Android TV again to repair them. Your Android data is kept. Check logs/boot-path-check.log";break;
  case -103:
   message="Couldn't identify this console's southbridge";
   advice="Nothing was changed. Please report your console model and firmware.";break;
