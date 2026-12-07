@@ -47,8 +47,22 @@ def build(define,directory):
         return bin_out.read_bytes()
     if bin_out.is_file():
         subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),'clean'],check=True)
+    # Mirror L1/L2 flags from source/build-id.h into kexec CFLAGS.
+    bid=(root/'source'/'build-id.h').read_text()
+    def _flag(name: str) -> str:
+        return '1' if (f'#define {name} 1' in bid or f'#define {name}\t1' in bid) else '0'
+    l1=_flag('ATV_L1_PREJUMP_DRY_RUN')
+    l2m=_flag('ATV_L2_SKIP_MTRR')
+    l2i=_flag('ATV_L2_SKIP_ORBIS_IDENT')
+    l2p=_flag('ATV_L2_SKIP_PAGE0_MEMSET')
+    extra=(
+        '-fcf-protection=none -mno-sse -mno-sse2 -mno-mmx -msoft-float '
+        '-Wa,--noexecstack -Wl,--no-warn-rwx-segments '
+        f'-DATV_L1_PREJUMP_DRY_RUN={l1} -DATV_L2_SKIP_MTRR={l2m} '
+        f'-DATV_L2_SKIP_ORBIS_IDENT={l2i} -DATV_L2_SKIP_PAGE0_MEMSET={l2p}'
+    )
     subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),
-        'EXTRA_CFLAGS=-fcf-protection=none -mno-sse -mno-sse2 -mno-mmx -msoft-float -Wa,--noexecstack -Wl,--no-warn-rwx-segments'],check=True)
+        'EXTRA_CFLAGS='+extra],check=True)
     (directory/'.source_stamp').write_text(src_sig)
     blob=(directory/'kexec.bin').read_bytes()
     assert 0<len(blob)<128*1024

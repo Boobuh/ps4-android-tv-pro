@@ -1,35 +1,31 @@
 #!/usr/bin/env python3
-"""Stamp a PS4-Pro-style PRO mark onto library icon + launch splash (fork distinguish).
+"""Replace every PS4 logo with the PS4 Pro example mark (PS4 + Pro pill).
 
-Keeps existing Android TV / PS logo rasters. Places geometric white PRO to the
-right of the PS4 wordmark (official PS4 Pro placement pattern), without shifting
-bands (avoids clipping the PS mark).
+Source mark: artwork/ps4-pro-example.png (user-provided). Cut out to
+artwork/ps4-pro-mark.png (white on transparent), then paste over each
+existing PS/PS4 lockup on icon, launch splash, and installer slides.
+
+PIL-only (no numpy) so Docker release images without scientific Python work.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
 BRANDING = ROOT.parents[2] / "branding"
 SOURCES = ROOT / "shell-asset-sources.json"
+EXAMPLE = ROOT / "ps4-pro-example.png"
+MARK = ROOT / "ps4-pro-mark.png"
 
-FONT_CANDIDATES = (
-    "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Narrow.ttf",
-    "/System/Library/Fonts/Supplemental/Futura.ttc",
-    "/System/Library/Fonts/SFNS.ttf",
-    "/System/Library/Fonts/Supplemental/Arial.ttf",
-)
-
-# Known PS4 mark boxes on the pristine masters (from icon SVG / splash layout).
-# (x0, y0, x1, y1) — PRO is drawn immediately to the right.
-# Measured bright-pixel bounds on pristine masters (PS family + PS4 wordmark).
-ICON_LOGO_BOX = (101, 306, 401, 369)
-SPLASH_LOGO_BOX = (582, 698, 1337, 854)
+# Existing PS/PS4 lockup boxes on pristine masters (replaced wholesale).
+ICON_LOGO = (101, 306, 401, 369)
+SPLASH_LOGO = (582, 698, 1337, 854)
+SLIDE_LOGO = (1042, 57, 1206, 91)
 
 
 def sha256_file(path: Path) -> str:
@@ -40,116 +36,148 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    for path in FONT_CANDIDATES:
-        p = Path(path)
-        if not p.is_file():
-            continue
-        try:
-            if p.suffix.lower() == ".ttc":
-                return ImageFont.truetype(str(p), size=size, index=0)
-            return ImageFont.truetype(str(p), size=size)
-        except OSError:
-            continue
-    return ImageFont.load_default()
+def build_mark_from_example() -> dict:
+    """Cut white PS4 Pro logo out of the blue example plate."""
+    if not EXAMPLE.is_file():
+        raise SystemExit(f"missing example mark: {EXAMPLE}")
+    # Reuse cached cutout when present and newer than the example.
+    if MARK.is_file() and MARK.stat().st_mtime >= EXAMPLE.stat().st_mtime:
+        im = Image.open(MARK).convert("RGBA")
+        return {"size": f"{im.size[0]}x{im.size[1]}", "sha256": sha256_file(MARK), "cached": True}
+
+    src = Image.open(EXAMPLE).convert("RGBA")
+    px = src.load()
+    w, h = src.size
+    # Alpha from luminance (white logo on blue plate).
+    alpha_img = Image.new("L", (w, h), 0)
+    ap = alpha_img.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, _a = px[x, y]
+            lum = int(0.299 * r + 0.587 * g + 0.114 * b)
+            if lum <= 90:
+                ap[x, y] = 0
+            elif lum >= 200:
+                ap[x, y] = 255
+            else:
+                ap[x, y] = int((lum - 90) * 255 / (200 - 90))
+    white = Image.new("RGB", (w, h), (255, 255, 255))
+    mark = Image.merge("RGBA", (*white.split(), alpha_img))
+    bbox = mark.getbbox()
+    if bbox:
+        mark = mark.crop(bbox)
+    mark.save(MARK, format="PNG", optimize=True)
+    return {"size": f"{mark.size[0]}x{mark.size[1]}", "sha256": sha256_file(MARK)}
 
 
-def measure_pro(draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont, tracking: float, font_size: int) -> tuple[list[tuple[str, int]], int]:
-    advances: list[tuple[str, int]] = []
-    total_w = 0
-    letters = "PRO"
-    for i, ch in enumerate(letters):
-        bbox = draw.textbbox((0, 0), ch, font=font)
-        cw = bbox[2] - bbox[0]
-        advances.append((ch, cw))
-        total_w += cw
-        if i + 1 < len(letters):
-            total_w += int(font_size * tracking)
-    return advances, total_w
+def _erase_logo_pixels(im: Image.Image, box: tuple[int, int, int, int], pad: int = 4) -> None:
+    """Remove old logo (including AA fringes) with a local background fill."""
+    x0, y0, x1, y1 = box
+    x0 = max(0, x0 - pad)
+    y0 = max(0, y0 - pad)
+    x1 = min(im.size[0] - 1, x1 + pad)
+    y1 = min(im.size[1] - 1, y1 + pad)
+
+    # Sample a few points just outside the box for fill color.
+    samples: list[tuple[int, int, int]] = []
+    for sx, sy in (
+        (max(0, x0 - 4), y0 + (y1 - y0) // 2),
+        (min(im.size[0] - 1, x1 + 4), y0 + (y1 - y0) // 2),
+        (x0 + (x1 - x0) // 2, max(0, y0 - 4)),
+        (x0 + (x1 - x0) // 2, min(im.size[1] - 1, y1 + 4)),
+    ):
+        p = im.getpixel((sx, sy))
+        samples.append((p[0], p[1], p[2]))
+    bg = tuple(sum(c[i] for c in samples) // len(samples) for i in range(3))
+    bg_lum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]
+
+    region = im.crop((x0, y0, x1 + 1, y1 + 1)).convert("RGBA")
+    rp = region.load()
+    rw, rh = region.size
+    mask = Image.new("L", (rw, rh), 0)
+    mp = mask.load()
+    for y in range(rh):
+        for x in range(rw):
+            r, g, b, _a = rp[x, y]
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum > bg_lum + 18 or lum > 90:
+                mp[x, y] = 255
+    # Dilate so AA halos disappear.
+    mask = mask.filter(ImageFilter.MaxFilter(5))
+    mp = mask.load()
+    for y in range(rh):
+        for x in range(rw):
+            if mp[x, y] > 0:
+                rp[x, y] = (bg[0], bg[1], bg[2], 255)
+    im.paste(region, (x0, y0))
 
 
-def draw_pro(
-    im: Image.Image,
+def replace_logo(
+    src: Path,
+    dst: Path,
+    logo_box: tuple[int, int, int, int],
     *,
-    logo_bbox: tuple[int, int, int, int],
-    font_size: int,
-    gap: int,
-    tracking: float = 0.10,
-    max_right: int | None = None,
-) -> Image.Image:
-    out = im.convert("RGBA").copy()
-    draw = ImageDraw.Draw(out)
-    font = load_font(font_size)
-    advances, total_w = measure_pro(draw, font, tracking, font_size)
-
-    lx0, ly0, lx1, ly1 = logo_bbox
-    logo_h = ly1 - ly0
-    x = lx1 + gap
-    y = ly0 + (logo_h - font_size) // 2 - int(font_size * 0.06)
-    limit = max_right if max_right is not None else out.size[0] - 12
-    if x + total_w > limit:
-        # Shrink font until PRO fits beside the mark.
-        while font_size >= 18:
-            font_size -= 2
-            font = load_font(font_size)
-            advances, total_w = measure_pro(draw, font, tracking, font_size)
-            y = ly0 + (logo_h - font_size) // 2 - int(font_size * 0.06)
-            if x + total_w <= limit:
-                break
-
-    fill = (255, 255, 255, 255)
-    cursor = x
-    for i, (ch, cw) in enumerate(advances):
-        draw.text((cursor, y), ch, font=font, fill=fill)
-        cursor += cw
-        if i + 1 < len(advances):
-            cursor += int(font_size * tracking)
-    return out
-
-
-def stamp_icon(src: Path, dst: Path) -> dict:
+    mark: Image.Image,
+    align: str = "center",
+    right_margin: int | None = None,
+    as_rgb: bool = False,
+    clear_pad: int = 4,
+) -> dict:
+    """Cover old PS4 lockup and paste the example PS4 Pro mark at matching height."""
     im = Image.open(src).convert("RGBA")
-    # Fit PRO in the ~96px margin right of the PS4 mark on the 512 tile.
-    out = draw_pro(
-        im,
-        logo_bbox=ICON_LOGO_BOX,
-        font_size=44,
-        gap=14,
-        tracking=0.08,
-        max_right=500,
-    )
-    out.save(dst, format="PNG", optimize=True)
+    x0, y0, x1, y1 = logo_box
+    old_h = y1 - y0
+    old_w = x1 - x0
+
+    _erase_logo_pixels(im, logo_box, pad=clear_pad)
+
+    scale = old_h / mark.size[1]
+    new_w = max(1, int(round(mark.size[0] * scale)))
+    new_h = max(1, int(round(mark.size[1] * scale)))
+    scaled = mark.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+    if align == "top-right":
+        margin = 48 if right_margin is None else right_margin
+        px = im.size[0] - margin - new_w
+        py = y0 + (old_h - new_h) // 2
+    elif align == "left":
+        px = x0
+        py = y0 + (old_h - new_h) // 2
+    else:
+        px = x0 + (old_w - new_w) // 2
+        py = y0 + (old_h - new_h) // 2
+
+    px = max(0, min(px, im.size[0] - new_w))
+    py = max(0, min(py, im.size[1] - new_h))
+    im.alpha_composite(scaled, (px, py))
+
+    if as_rgb:
+        im.convert("RGB").save(dst, format="PNG", optimize=True)
+    else:
+        im.save(dst, format="PNG", optimize=True)
+
     return {
         "source": src.name,
-        "size": f"{out.size[0]}x{out.size[1]}",
+        "size": f"{im.size[0]}x{im.size[1]}",
         "sha256": sha256_file(dst),
-        "logo_bbox": list(ICON_LOGO_BOX),
-        "font_size": 44,
+        "old_logo_bbox": list(logo_box),
+        "new_mark_bbox": [px, py, px + new_w, py + new_h],
+        "align": align,
     }
 
 
-def stamp_splash(src: Path, dst: Path) -> dict:
-    im = Image.open(src).convert("RGBA")
-    # Splash has ample right margin; PRO at ~PS4 wordmark height.
-    out = draw_pro(
-        im,
-        logo_bbox=SPLASH_LOGO_BOX,
-        font_size=110,
-        gap=36,
-        tracking=0.12,
-        max_right=1900,
-    )
-    out.convert("RGB").save(dst, format="PNG", optimize=True)
-    return {
-        "source": src.name,
-        "size": f"{out.size[0]}x{out.size[1]}",
-        "sha256": sha256_file(dst),
-        "logo_bbox": list(SPLASH_LOGO_BOX),
-        "font_size": 96,
-    }
+def ensure_slide_pristine(i: int) -> Path:
+    slide = ROOT / f"slide-{i}.png"
+    pristine = ROOT / f"slide-{i}-pristine.png"
+    if not pristine.is_file() and slide.is_file():
+        shutil.copy2(slide, pristine)
+    return pristine if pristine.is_file() else slide
 
 
 def main() -> None:
+    mark_info = build_mark_from_example()
+    mark = Image.open(MARK).convert("RGBA")
+
     pristine_icon = ROOT / "icon0-pristine.png"
     pristine_splash = ROOT / "pkg-launch-backdrop-pristine.png"
     if not pristine_icon.is_file():
@@ -157,30 +185,63 @@ def main() -> None:
     if not pristine_splash.is_file():
         raise SystemExit(f"missing {pristine_splash}")
 
-    icon_info = stamp_icon(pristine_icon, ROOT / "icon0.png")
-    splash_info = stamp_splash(pristine_splash, ROOT / "pkg-launch-backdrop.png")
+    icon_info = replace_logo(
+        pristine_icon, ROOT / "icon0.png", ICON_LOGO, mark=mark, align="center"
+    )
+    splash_info = replace_logo(
+        pristine_splash,
+        ROOT / "pkg-launch-backdrop.png",
+        SPLASH_LOGO,
+        mark=mark,
+        align="center",
+        as_rgb=True,
+    )
 
-    pic0 = ROOT / "pic0.png"
-    Image.open(ROOT / "pkg-launch-backdrop.png").convert("RGBA").save(pic0, format="PNG", optimize=True)
-    # build-release.py packages artwork/pic1.png as sce_sys/pic1 — keep aligned with splash.
+    Image.open(ROOT / "pkg-launch-backdrop.png").convert("RGBA").save(
+        ROOT / "pic0.png", format="PNG", optimize=True
+    )
     Image.open(ROOT / "pkg-launch-backdrop.png").convert("RGBA").save(
         ROOT / "pic1.png", format="PNG", optimize=True
     )
     pic0_info = {
-        "pic0_sha256": sha256_file(pic0),
+        "pic0_sha256": sha256_file(ROOT / "pic0.png"),
         "size": "1920x1080",
         "source": "pkg-launch-backdrop.png",
     }
 
+    slide_infos: dict[str, dict] = {}
+    for i in range(4):
+        pristine = ensure_slide_pristine(i)
+        if not pristine.is_file():
+            continue
+        slide_infos[f"slide-{i}"] = replace_logo(
+            pristine,
+            ROOT / f"slide-{i}.png",
+            SLIDE_LOGO,
+            mark=mark,
+            align="top-right",
+            right_margin=48,
+            as_rgb=True,
+            clear_pad=6,
+        )
+
+    # copy (not copy2): Docker Desktop virtiofs often denies utime on host-owned files.
+    (ROOT / "ps4-pro-official.png").write_bytes(MARK.read_bytes())
+
     if BRANDING.is_dir():
-        Image.open(ROOT / "icon0.png").save(BRANDING / "icon-official-assets-v6.png", format="PNG", optimize=True)
+        Image.open(ROOT / "icon0.png").save(
+            BRANDING / "icon-official-assets-v6.png", format="PNG", optimize=True
+        )
 
     meta = {
         "pro_branding": {
-            "note": "White geometric PRO to the right of PS4 mark (PS4 Pro placement pattern).",
+            "note": "Replace every PS4 lockup with user example PS4 + Pro pill mark.",
+            "example": EXAMPLE.name,
+            "mark": mark_info,
             "icon0": icon_info,
             "pkg_launch_backdrop": splash_info,
             "launch_pic0": pic0_info,
+            "slides": slide_infos,
         }
     }
     existing = json.loads(SOURCES.read_text()) if SOURCES.is_file() else {}

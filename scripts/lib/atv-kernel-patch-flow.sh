@@ -1685,6 +1685,77 @@ else:
 PY
 }
 
+# D2 / b220: remove b205/b206/b208/b219 isolate gates so decompress runs stock
+# (still under ATV_MINIMAL_KEXEC_INJECT — no b166–b191 tower).
+atv_kernel_strip_stock_decompress_isolates() {
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+text = misc.read_text()
+orig = text
+
+for mark in (
+	"/* ps4 kexec b219 skip parse_mem_encrypt */\n",
+	"/* ps4 kexec b208 skip get_rsdp_addr */\n",
+	"/* ps4 kexec b206 skip sanitize_boot_params */\n",
+	"/* ps4 kexec b205 VGA-zero only (keep console_init) */\n",
+):
+	text = text.replace(mark, "")
+
+unwrap = [
+	(
+		"\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tparse_mem_encrypt(&boot_params_ptr->hdr);\n",
+		"\tparse_mem_encrypt(&boot_params_ptr->hdr);\n",
+	),
+	(
+		"\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tboot_params_ptr->acpi_rsdp_addr = get_rsdp_addr();\n",
+		"\tboot_params_ptr->acpi_rsdp_addr = get_rsdp_addr();\n",
+	),
+	(
+		"\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tsanitize_boot_params(boot_params_ptr);\n",
+		"\tsanitize_boot_params(boot_params_ptr);\n",
+	),
+]
+for a, b in unwrap:
+	text = text.replace(a, b)
+
+vid_stock = (
+	"\tif (boot_params_ptr->screen_info.orig_video_mode == 7) {\n"
+	"\t\tvidmem = (char *) 0xb0000;\n"
+	"\t\tvidport = 0x3b4;\n"
+	"\t} else {\n"
+	"\t\tvidmem = (char *) 0xb8000;\n"
+	"\t\tvidport = 0x3d4;\n"
+	"\t}\n"
+	"\n"
+	"\tlines = boot_params_ptr->screen_info.orig_video_lines;\n"
+	"\tcols = boot_params_ptr->screen_info.orig_video_cols;\n"
+)
+vid_gated = (
+	"\tif (boot_params_ptr->hdr.type_of_loader == 0xd0) {\n"
+	"\t\tlines = cols = 0;\n"
+	"\t} else {\n"
+	+ vid_stock
+	+ "\t}\n"
+)
+if vid_gated in text:
+	text = text.replace(vid_gated, vid_stock, 1)
+
+if text != orig:
+	misc.write_text(text)
+	print("stripped b205/b206/b208/b219 stock-decompress isolates from misc.c")
+else:
+	print("stock-decompress isolates already absent in misc.c")
+PY
+}
+
 # b219: on stock decompress, skip parse_mem_encrypt alone (b175 bundled it with
 # console_init restore + a loader e820 wipe; never clean A/B on b201+ minimal).
 atv_kernel_ps4_b219_kexec_nomemenc_present() {
@@ -2650,11 +2721,22 @@ atv_kernel_inject_b163_kexec_arena() {
 	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
 		echo "ATV_MINIMAL_KEXEC_INJECT=1 — skipping b166–b191 experimental kexec skips"
-		# b205 VGA-zero, b206 sanitize, b208 get_rsdp, b219 mem_encrypt — each isolated on stock.
-		atv_kernel_inject_b205_kexec_novga_console
-		atv_kernel_inject_b206_kexec_nosanitize
-		atv_kernel_inject_b208_kexec_norsdp
-		atv_kernel_inject_b219_kexec_nomemenc
+		# D2 / b220: true stock decompress — no VGA/sanitize/rsdp/mem_encrypt skips.
+		if [[ "${ATV_TRUE_STOCK_DECOMPRESS:-}" == 1 ]]; then
+			echo "ATV_TRUE_STOCK_DECOMPRESS=1 — strip b205/b206/b208/b219 isolate skips (D2 baseline)"
+			atv_kernel_strip_stock_decompress_isolates
+		else
+			# b205 VGA-zero, b206 sanitize, b208 get_rsdp, b219 mem_encrypt — each isolated on stock.
+			atv_kernel_inject_b205_kexec_novga_console
+			atv_kernel_inject_b206_kexec_nosanitize
+			atv_kernel_inject_b208_kexec_norsdp
+			atv_kernel_inject_b219_kexec_nomemenc
+		fi
+		# H1 / b221: clean A/B — skip x86_early_init_platform_quirks alone on stock head64.
+		if [[ "${ATV_H1_SKIP_PLATFORM_QUIRKS:-}" == 1 ]]; then
+			echo "ATV_H1_SKIP_PLATFORM_QUIRKS=1 — skip platform quirks on kexec (H1)"
+			atv_kernel_inject_b191_keep_platform_quirks_skipped
+		fi
 		return 0
 	fi
 	atv_kernel_inject_b166_kexec_decompress_harden
@@ -2729,10 +2811,22 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b202_dense_scratch_present || missing+=("b202 dense scratch ATV5/ATV6 markers")
 	atv_kernel_ps4_b204_scratch_mirror_present || missing+=("b204 scratch NVS+RAM mirror")
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
-		atv_kernel_ps4_b205_kexec_novga_console_present || missing+=("b205 VGA-zero on stock decompress")
-		atv_kernel_ps4_b206_kexec_nosanitize_present || missing+=("b206 skip sanitize_boot_params")
-		atv_kernel_ps4_b208_kexec_norsdp_present || missing+=("b208 skip get_rsdp_addr")
-		atv_kernel_ps4_b219_kexec_nomemenc_present || missing+=("b219 skip parse_mem_encrypt")
+		if [[ "${ATV_TRUE_STOCK_DECOMPRESS:-}" == 1 ]]; then
+			# D2: isolates must be absent.
+			atv_kernel_ps4_b205_kexec_novga_console_present && missing+=("b205 still present (want true stock)")
+			atv_kernel_ps4_b206_kexec_nosanitize_present && missing+=("b206 still present (want true stock)")
+			atv_kernel_ps4_b208_kexec_norsdp_present && missing+=("b208 still present (want true stock)")
+			atv_kernel_ps4_b219_kexec_nomemenc_present && missing+=("b219 still present (want true stock)")
+		else
+			atv_kernel_ps4_b205_kexec_novga_console_present || missing+=("b205 VGA-zero on stock decompress")
+			atv_kernel_ps4_b206_kexec_nosanitize_present || missing+=("b206 skip sanitize_boot_params")
+			atv_kernel_ps4_b208_kexec_norsdp_present || missing+=("b208 skip get_rsdp_addr")
+			atv_kernel_ps4_b219_kexec_nomemenc_present || missing+=("b219 skip parse_mem_encrypt")
+		fi
+		if [[ "${ATV_H1_SKIP_PLATFORM_QUIRKS:-}" == 1 ]]; then
+			atv_kernel_ps4_b191_keep_platform_quirks_skipped_present \
+				|| missing+=("H1: platform quirks skip missing")
+		fi
 	fi
 	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then

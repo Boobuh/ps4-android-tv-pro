@@ -3,11 +3,19 @@ import base64,subprocess
 from PIL import Image
 root=Path(__file__).resolve().parents[1];a=root/'artwork';branding=a
 def url(path):return 'data:image/png;base64,'+base64.b64encode(Path(path).read_bytes()).decode()
-logo=url(branding/'android-tv-official.png');ps4=url(branding/'ps4-official.png');welcome=url(a/'android-first-run.png')
+logo=url(branding/'android-tv-official.png')
+# Prefer PS4 Pro example mark (from build-pro-branding.py); fall back to PS4-only.
+ps4_mark=a/'ps4-pro-mark.png' if (a/'ps4-pro-mark.png').is_file() else (
+    a/'ps4-pro-official.png' if (a/'ps4-pro-official.png').is_file() else branding/'ps4-official.png'
+)
+ps4=url(ps4_mark);welcome=url(a/'android-first-run.png')
+# Top-right corner: ~48px right margin. Example PS4+Pro mark is wider than PS4-only.
+_pro = ps4_mark.name in ('ps4-pro-mark.png', 'ps4-pro-official.png')
+ps4_w,ps4_x=(240,992) if _pro else (178,1038)
 base=f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="720" viewBox="0 0 1280 720">
 <defs><linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#071327"/><stop offset="1" stop-color="#123c73"/></linearGradient><linearGradient id="glass" x2=".9" y2="1"><stop stop-color="#273f60"/><stop offset="1" stop-color="#101b2c"/></linearGradient><radialGradient id="light"><stop stop-color="#337dd1" stop-opacity=".35"/><stop offset="1" stop-color="#337dd1" stop-opacity="0"/></radialGradient></defs>
 <rect width="1280" height="720" fill="url(#bg)"/><ellipse cx="920" cy="310" rx="480" ry="310" fill="url(#light)"/>
-<image x="64" y="48" width="270" height="46" xlink:href="{logo}"/><image x="1038" y="57" width="178" height="36" xlink:href="{ps4}"/>
+<image x="64" y="48" width="270" height="46" xlink:href="{logo}"/><image x="{ps4_x}" y="57" width="{ps4_w}" height="36" xlink:href="{ps4}"/>
 <path d="M64 123H1216" stroke="#ffffff" stroke-opacity=".12"/>
 <rect y="538" width="1280" height="182" fill="#080f1d"/><path d="M0 538H1280" stroke="#3a5274" stroke-opacity=".7"/>
 '''

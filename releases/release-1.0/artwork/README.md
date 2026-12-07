@@ -12,13 +12,13 @@
 **Installer slideshow** when the app runs uses `slide-0.png` … `slide-3.png` (`build-slides.py`).  
 Menu tooling **never** writes those slides.
 
-**PRO fork mark** (Library tile + launch splash):
+**PRO fork mark** (Library tile + launch splash + installer slides):
 
 ```bash
 python3 releases/release-1.0/artwork/build-pro-branding.py
 ```
 
-Stamps white geometric **PRO** to the right of the PS4 mark (PS4 Pro placement pattern) onto `icon0.png`, `pkg-launch-backdrop.png`, and `pic0.png`.
+Replaces every PS4 lockup with the user example (`ps4-pro-example.png` → `ps4-pro-mark.png`: PS4 + Pro pill) on `icon0.png`, `pkg-launch-backdrop.png` / `pic0.png`, and the top-right logo on `slide-0.png`…`slide-3.png`.
 
 Regenerate Orbis menu + launch strip:
 

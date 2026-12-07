@@ -93,5 +93,6 @@
   ],
   "source_of_truth": "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
   "uart_ladder": "docs/BAIKAL-BOOT-LOGGING.md",
-  "active_note": "quiesce CLOSED; b201 pending; UART ladder tracked — do not guess-fix rungs"
+  "active_note": "quiesce CLOSED; see docs/BAIKAL-REMAINING-TEST-MATRIX.json for open cells (b219 in test)",
+  "remaining_matrix": "docs/BAIKAL-REMAINING-TEST-MATRIX.json"
 }

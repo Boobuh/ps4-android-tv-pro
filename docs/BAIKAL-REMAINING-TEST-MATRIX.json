@@ -1,0 +1,133 @@
+{
+  "updated": "2026-12-07",
+  "closed_matrices": [
+    "baikal_quiesce_iommu_msi_gpu_8cells",
+    "orbis_handoff_through_stage9",
+    "initrd_low_vs_high_as_sole_lever",
+    "boot_profile_ladder_as_root_fix",
+    "soft_power_dram_scratch_as_uart_proxy"
+  ],
+  "active_build": "1.1-b225-l2-skip-page0-memset",
+  "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
+  "axes": {
+    "observability": ["uart", "hdd_init", "scratch"],
+    "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
+    "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
+    "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"]
+  },
+  "cells": {
+    "O1": {
+      "axis": "observability",
+      "name": "physical_UART_0xC890E000",
+      "status": "open",
+      "priority": 1,
+      "note": "Best discriminator for which UART-ladder rung dies. Do not re-enable builtin earlycon."
+    },
+    "O2": {
+      "axis": "observability",
+      "name": "reach_/init_for_HDD_bootstrap",
+      "status": "blocked_on_early_x86",
+      "priority": 1,
+      "note": "HDMI on-screen logs require /init; cannot shortcut with Orbis UI."
+    },
+    "D1": {
+      "axis": "decompress_stock_isolates",
+      "name": "parse_mem_encrypt_skip_alone",
+      "status": "no",
+      "build": "b219",
+      "priority": 2,
+      "note": "2026-12-07 ~18:18 deep pull: stamp b219, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap."
+    },
+    "D2": {
+      "axis": "decompress_stock_isolates",
+      "name": "true_stock_decompress_baseline",
+      "status": "no",
+      "build": "b220",
+      "priority": 2,
+      "note": "2026-12-07 ~20:00 deep pull: stamp b220, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap. Isolates presence/absence not the hang."
+    },
+    "D3": {
+      "axis": "decompress_stock_isolates",
+      "name": "handle_relocations_skip_alone",
+      "status": "do_not",
+      "priority": 99,
+      "note": "Unsafe without fixed load-addr proof — explicit ban in patch-flow."
+    },
+    "H1": {
+      "axis": "head64_stock_isolates",
+      "name": "platform_quirks_on_vs_off_clean_A_B",
+      "status": "no",
+      "build": "b221",
+      "priority": 3,
+      "note": "2026-12-07 ~20:27 deep pull: stamp b221, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap. Quirks on/off on D2 stock not the hang."
+    },
+    "H2": {
+      "axis": "head64_stock_isolates",
+      "name": "b185_cr4_tlb_restore",
+      "status": "n_a_on_minimal",
+      "priority": 4,
+      "note": "Only meaningful if CR4 was skipped first (b183 tower). Minimal path never skips CR4."
+    },
+    "R1": {
+      "axis": "reference",
+      "name": "e820_compare_vs_working_ps4_linux_baikal",
+      "status": "open",
+      "priority": 2,
+      "note": "Same console: capture working neocine/rtyker e820 vs our kexec-e820.log."
+    },
+    "R2": {
+      "axis": "reference",
+      "name": "known_good_baikal_linux_boot_once",
+      "status": "open",
+      "priority": 2,
+      "note": "Proves hardware HDMI/southbridge; separates 6.15 Android stack from console fault."
+    },
+    "R3": {
+      "axis": "reference",
+      "name": "gpu_fw_cpio_bytes_vs_neocine",
+      "status": "open",
+      "priority": 3,
+      "note": "We extract ~96KiB gladius; compare to working loader firmware_bytes."
+    },
+    "L1": {
+      "axis": "loader",
+      "name": "prejump_dry_run_no_lretq",
+      "status": "no",
+      "build": "b222",
+      "priority": 3,
+      "note": "2026-12-07 ~20:59: L1 armed (l1-dry-run-armed.log), stage9/state=2, scratch unknown_nonzero (hard-power pattern). No soft Orbis return evidence — hang in/before jump-gate prep."
+    },
+    "L2": {
+      "axis": "loader",
+      "name": "quiesce_page_tables_gdt_mtrr_variants",
+      "status": "in_test",
+      "build": "b225",
+      "priority": 4,
+      "note": "b223 MTRR No; b224 Orbis-ident No (2026-12-07 ~22:59 deep pull). Shipping ATV_L2_SKIP_PAGE0_MEMSET=1 alone as b225. If No: close L2; prefer O1/R2 — do not skip GDT/CR3 with jump."
+    },
+    "K1": {
+      "axis": "kernel_stack",
+      "name": "neocine_5.4_android_full_rebuild",
+      "status": "deferred",
+      "priority": 5,
+      "note": "Works for PS4 Linux; Android needs full kernel+module rebuild — large project, not a one-PKG A/B."
+    }
+  },
+  "do_not_repeat": [
+    "baikal quiesce cells 0-7",
+    "earlycon/earlyprintk CONFIG_CMDLINE 0xC890E000",
+    "Baikal HPET MMIO poke",
+    "profile ladder as root fix",
+    "soft-power DRAM scratch as UART substitute",
+    "feeRnt 6.15 DM/login amdgpu blackscreen patches for pre-/init",
+    "guess-fix a UART rung without last-line evidence",
+    "b205/b206/b208/b219 decompress isolates as sole hang (D1+D2 closed)",
+    "H1 platform quirks skip alone on D2 stock (b221 closed)",
+    "verify_cpu/load_ucode clean A/B before L1 (tower already No; stock runs them)",
+    "L1 dry-run as a fix once white LED / hard-power confirmed (b222 closed)",
+    "skip GDT/CR3 with jump on as first L2 cell",
+    "R3 gpu_fw bytes as white-LED / pre-/init PKG A/B",
+    "L2 setup_mtrr skip alone as sole hang (b223 closed)",
+    "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)"
+  ]
+}

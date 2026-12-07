@@ -15,9 +15,23 @@
 #include "kernel.h"
 #include "uart.h"
 #include "acpi.h"
+#include "reboot.h"
 #include "boot-control.h"
 #include "baikal-quiesce.h"
 #include "../sb_detect.h"
+
+#ifndef ATV_L1_PREJUMP_DRY_RUN
+#define ATV_L1_PREJUMP_DRY_RUN 0
+#endif
+#ifndef ATV_L2_SKIP_MTRR
+#define ATV_L2_SKIP_MTRR 0
+#endif
+#ifndef ATV_L2_SKIP_ORBIS_IDENT
+#define ATV_L2_SKIP_ORBIS_IDENT 0
+#endif
+#ifndef ATV_L2_SKIP_PAGE0_MEMSET
+#define ATV_L2_SKIP_PAGE0_MEMSET 0
+#endif
 
 extern u8 sb_id;
 
@@ -250,6 +264,7 @@ static void configure_vram(void)
     WR32(mmio_base + CONFIG_MEMSIZE, vram_mb * vram_size >> 20);
 }
 
+#if !ATV_L2_SKIP_MTRR
 #define IA32_MTRR_DEF_TYPE 0x2ff
 #define MTRR_BASE(i) (0x200 + 2*i)
 #define MTRR_MASK(i) (0x201 + 2*i)
@@ -283,6 +298,7 @@ static void setup_mtrr(void)
     cr0_write(cr0);
     enable_interrupts();
 }
+#endif
 
 static void cleanup_interrupts(void)
 {
@@ -323,8 +339,13 @@ static void cpu_quiesce_gate(void *arg)
     // Interrupt stuff local to each CPU
     cleanup_interrupts();
 
+#if ATV_L2_SKIP_MTRR
+    /* L2 / b223: skip loader MTRR rewrite alone (still jumps). */
+    uart_write_str("kexec: L2 skip setup_mtrr\n");
+#else
     // We want to set up MTRRs on all CPUs
     setup_mtrr();
+#endif
 
     if (curcpu() != 0) {
         // We're not on BSP. Try to halt.
@@ -342,15 +363,26 @@ static void cpu_quiesce_gate(void *arg)
     /* b194/b204: stamp after halt — dual NVS+soft-RAM mirror (UART proxy). */
     atv_early_scratch_set(ATV_EARLY_SCRATCH_QUIESCE);
 
+    u64 *pml4_base;
+    u64 *pdp_base;
+#if ATV_L2_SKIP_ORBIS_IDENT
+    /* L2 / b224: skip rewriting Orbis current-CR3 identity PDPs (still build new PTs). */
+    uart_write_str("kexec: L2 skip Orbis-ident map\n");
+#else
     //* Put ident mappings in current page tables
     // Should not be needed, but maybe helps for debugging?
     cr4_pge_disable();
-    u64 *pml4_base = (u64 *)PA_TO_DM(cr3_read() & 0x000ffffffffff000ull);
-    u64 *pdp_base = (u64 *)PA_TO_DM(*pml4_base & 0x000ffffffffff000ull);
+    pml4_base = (u64 *)PA_TO_DM(cr3_read() & 0x000ffffffffff000ull);
+    pdp_base = (u64 *)PA_TO_DM(*pml4_base & 0x000ffffffffff000ull);
     for (u64 i = 0; i < 4; i++) {
             pdp_base[i] = (i << 30) | PG_RW | PG_V | PG_U | PG_PS;
     }
+#endif
 
+#if ATV_L2_SKIP_PAGE0_MEMSET
+    /* L2 / b225: leave page0 / EBDA bytes alone (still build new PTs @ 0x1000). */
+    uart_write_str("kexec: L2 skip page0 memset\n");
+#else
     // Clear (really) low mem.
     // Linux reads from here to try and access EBDA...
     // get_bios_ebda reads u16 from 0x40e
@@ -359,6 +391,7 @@ static void cpu_quiesce_gate(void *arg)
     // LOWMEM_CAP(0x9f000)-1MB(0x100000) as reserved.
     // It doesn't match the ps4 e820 map, but that seems OK.
     memset((void *)0, 0, 0x1000);
+#endif
 
     // Create a new page table hierarchy out of the way of linux
     // Accessed via freebsd direct map
@@ -591,6 +624,19 @@ static void cpu_quiesce_gate(void *arg)
     atv_early_scratch_set(ATV_EARLY_SCRATCH_PREJUMP);
     uart_write_str("kexec: About to relocate and jump to kernel\n");
 
+#if ATV_L1_PREJUMP_DRY_RUN
+    /* L1: quiesce + ATV4 done; do not cr3-switch / lretq. Try Orbis return. */
+    uart_write_str("kexec: L1 dry-run skip lretq; kern_reboot\n");
+    (void)thunk_copy;
+    (void)copies_lo;
+    (void)bp_lo;
+    (void)pml4_base;
+    (void)gdt_ptr;
+    if (kern.kern_reboot)
+        kern.kern_reboot(RB_NOSYNC);
+    for (;;)
+        __asm__ volatile("hlt");
+#else
     ((jmp_to_linux_t)thunk_copy)(
             DM_TO_ID(copies_lo),
             DM_TO_ID(bp_lo),
@@ -600,6 +646,7 @@ static void cpu_quiesce_gate(void *arg)
 
     // should never reach here
     uart_write_str("kexec: unreachable (?)\n");
+#endif
 }
 
 // Hook for int icc_query_nowait(u8 icc_msg[0x7f0])

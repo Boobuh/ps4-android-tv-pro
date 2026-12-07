@@ -113,6 +113,31 @@ On-screen goal (b197+): `console=tty0` + no `modprobe.blacklist=amdgpu` so `/ini
 
 ---
 
+## Remaining test matrix (open cells only)
+
+Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRIX.json).  
+**Closed forever (unless new evidence):** quiesce 0–7, Orbis→stage9 handoff, initrd low/high as sole lever, profile ladder as root fix, soft-power DRAM scratch as UART proxy, builtin earlycon.
+
+| ID | Axis | Experiment | Pri | Status | Why / how |
+|----|------|------------|-----|--------|-----------|
+| **O1** | Observe | **Physical UART** @ `0xC890E000` (9600 8N1) | **1** | **Open** | Only way to see last rung without `/init`. Do **not** re-enable builtin earlycon. |
+| **O2** | Observe | Reach `/init` → HDD `bootstrap.log` + HDMI tty0 | **1** | Blocked | Goal; blocked on early x86. Orbis UI cannot substitute. |
+| **D1** | Decompress | Skip **`parse_mem_encrypt` alone** | **2** | **No (b219)** | **2026-12-07 ~18:18** stamp OK, kexec 9/state=2, no bootstrap. |
+| **D2** | Decompress | **True stock baseline** (no b205/b206/b208/b219 skips) | **2** | **No (b220)** | **2026-12-07 ~20:00** stamp OK, kexec 9/state=2, no bootstrap. |
+| **D3** | Decompress | Skip `handle_relocations` alone | — | **Do not** | Unsafe without fixed load-addr proof. |
+| **R1** | Reference | **e820 compare** vs working ps4-linux-baikal on **same** console | **2** | **Open** | Diff `kexec-e820.log` against a known-good Baikal boot. |
+| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine/rtyker) | **2** | **Open** | Separates “console HDMI dead” from “6.15 Android kexec dead”. |
+| **R3** | Reference | Compare **gladius firmware_bytes** (~96 KiB) to working loader | **3** | **Open** | Low cost; rules out bad FW extract as sole cause. |
+| **L1** | Loader | **Pre-jump dry-run**: stamp ATV4, soft-reboot Orbis, **no** `lretq` | **3** | **No (b222)** | Armed OK; scratch hard-power; no soft Orbis return. |
+| **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **In test (b225)** | b223/b224 **No**; now skip page0 EBDA memset alone. |
+| **H1** | head64 | Skip **platform quirks** alone on stock | **3** | **No (b221)** | 2026-12-07 ~20:27 — quirks on/off irrelevant on D2 stock. |
+| **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
+| **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | Large project; not a one-PKG A/B. |
+
+**Suggested order:** **L2-page0 (b225)** → if still white LED: close L2 → **O1**/`R2` (do not skip GDT/CR3 with jump).
+
+---
+
 ## UART ladder (predicted) — track, don’t guess-fix
 
 Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (§ UART prediction ladder).
@@ -136,7 +161,13 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | Builtin `earlycon` @ `0xC890E000` | **Do not re-enable** (b188) |
 | Soft-reboot after successful kexec | Orbis timer **cannot** run; soft power also **wipes** scratch DRAM |
 | Orbis stage-9 HDMI/HDD (b215–b218) | **Partial OK** — stage 9 visible; does **not** move past jump |
-| `parse_mem_encrypt` alone on minimal | **b219** — in test |
+| `parse_mem_encrypt` alone on minimal | **b219** — **No** (2026-12-07 ~18:18) |
+| True stock decompress (no b205–b219 skips) | **b220** — **No** (2026-12-07 ~20:00) |
+| Platform quirks skip alone on stock head64 | **b221** — **No** (2026-12-07 ~20:27) |
+| L1 pre-jump dry-run (no lretq) | **b222** — **No** (2026-12-07 ~20:59) |
+| L2 skip loader setup_mtrr alone | **b223** — **No** (2026-12-07 ~21:37) |
+| L2 skip Orbis-ident PDP rewrite alone | **b224** — **No** (2026-12-07 ~22:29) |
+| L2 skip page0 EBDA memset alone | **b225** — in test |
 
 **If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
 
@@ -224,7 +255,13 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b216 pro-art | *(same kernel)* | Library **icon0** + launch splash **PRO** (merged into b217 ship) | — | folded into b217 |
 | b217 preauth-log | *(same kernel)* | Write **handoff-armed + HDMI** **before** `released=1`; payload **~2.5s pause after stage 9**; PRO art; SFO **01.27** | **Partial** | **2026-12-07 ~06:15** deep pull: **`handoff-armed` pre-authorize OK**, kexec **9/state=2**, **no** bootstrap. Launcher closed after “10s without stage 9” then saw stage 9 — **unsigned `now` wrap** after long countdown |
 | b218 stage9-clock | *(same kernel)* | Refresh `now` after authorize; require `now>=auth_at` before timeout; 3.5s payload pause; late `stage9-seen` HDD; SFO **01.28** | **Partial** | **2026-12-07 ~17:52** pull: `handoff-armed` **stage9-seen-late** OK; kexec **9/state=2**; **no** bootstrap; scratch garbage (hard power) |
-| b219 nomemenc | `0xf20638a8` / initrd `0x3eb2a260` | Skip **`parse_mem_encrypt` alone** on kexec (stock minimal + b205/b206/b208); SFO **01.29** | **?** | **2026-12-07** ship — b175 never clean A/B |
+| b219 nomemenc | `0xf20638a8` / initrd `0x3eb2a260` | Skip **`parse_mem_encrypt` alone** on kexec (stock minimal + b205/b206/b208); SFO **01.29** | **No** | **2026-12-07 ~18:18** deep pull: stamp OK, verify 5/5, kexec **9/state=2**, `handoff-armed` stage9-seen-late — **no** bootstrap |
+| b220 stock-decomp | `0x3166fa17` / initrd `0x08ddca66` | **D2:** true stock decompress — strip b205/b206/b208/b219; keep minimal (no tower); SFO **01.30** | **No** | **2026-12-07 ~20:00** deep pull: stamp OK, verify 5/5, kexec **9/state=2**, stage9-seen-late — **no** bootstrap |
+| b221 noquirks | `0x5bef5ea8` / initrd `0x3b49e601` | **H1:** skip `x86_early_init_platform_quirks` alone on D2 stock; SFO **01.31** | **No** | **2026-12-07 ~20:27** deep pull: stamp OK, verify 5/5, kexec **9/state=2**, stage9-seen-late — **no** bootstrap |
+| b222 prejump-dryrun | `0x5bef5ea8` / initrd `0xff97a0d7` | **L1:** after ATV4 skip `lretq`, `kern_reboot`; SFO **01.32** | **No** | **2026-12-07 ~20:59** L1 armed, stage9/state=2, scratch unknown_nonzero — no soft return |
+| b223 l2-skip-mtrr | `0x5bef5ea8` / initrd `0x05c99946` | **L2:** skip loader `setup_mtrr()` alone; SFO **01.33** | **No** | **2026-12-07 ~21:37** stamp OK, kexec 9/state=2, scratch unknown_nonzero — no bootstrap |
+| b224 l2-skip-orbis-ident | `0x5bef5ea8` / initrd `0xc8e5498e` | **L2:** skip Orbis-ident PDP rewrite alone; SFO **01.34** | **No** | **2026-12-07 ~22:59** deep pull: stamp OK, `handoff-armed` **stage9-seen**, kexec **9/state=2**, scratch unknown_nonzero — **no** bootstrap |
+| b225 l2-skip-page0-memset | *(same kernel)* | **L2:** skip page0 EBDA `memset` alone; Orbis-ident restored; SFO **01.35** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -353,7 +390,13 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 37 | b202 | Dense ATV5/ATV6 decompress scratch + minimal + probe | FTP only — superseded by b203 before console install |
 | 38 | b203 | Bootlog-strip Orbis + dense scratch + probe | **No** — 2026-12-07 ~02:07 pre-`/init`; scratch garbage |
 | 39 | b204 | Dual-mirror scratch (NVS + soft-RAM) — UART ladder proxy | **No** — soft power wiped both mirrors |
-| 40 | b219 | Skip `parse_mem_encrypt` alone on stock minimal decompress | **Shipped** |
+| 40 | b219 | Skip `parse_mem_encrypt` alone on stock minimal decompress | **No** — 2026-12-07 ~18:18 |
+| 41 | b220 | True stock decompress (no b205/b206/b208/b219 skips) | **No** — 2026-12-07 ~20:00 |
+| 42 | b221 | Skip platform quirks alone on stock head64 (H1) | **No** — 2026-12-07 ~20:27 |
+| 43 | b222 | L1 pre-jump dry-run (skip lretq after ATV4) | **No** — 2026-12-07 ~20:59 |
+| 44 | b223 | L2 skip loader setup_mtrr alone (jump restored) | **No** — 2026-12-07 ~21:37 |
+| 45 | b224 | L2 skip Orbis-ident PDP rewrite alone | **No** — 2026-12-07 ~22:29 |
+| 46 | b225 | L2 skip page0 EBDA memset alone | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -370,9 +413,9 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b219** `1.1-b219-nomemenc` — skip `parse_mem_encrypt` alone on stock minimal decompress (keep VGA-zero / nosanitize / norsdp). Kernel rebuild.
+**Latest ship:** **b225** `1.1-b225-l2-skip-page0-memset` — L2 skip page0 EBDA memset alone; Orbis-ident restored.
 
-**Latest pull (2026-12-07 ~17:52):** **b218** — stamp OK, verify 5/5, kernel `0x666415c8`, initrd `0xbedddaba`, kexec-prep **9/state=2**, `handoff-armed` **stage9-seen-late**. **Still no** `bootstrap.log`. Orbis through stage 9 OK; death **after jump, before `/init`**. **b218** Orbis clock/UI path done — next is early-x86.
+**Latest pull (2026-12-07 ~22:29):** **b224** — stamp OK, kexec **9/state=2**, scratch **unknown_nonzero**, no bootstrap → **L2-ident ruled out** → next **L2-page0 (b225)**.
 
 **Prior pull (2026-12-07 ~02:07):** **b203** — no bootstrap; scratch garbage.
 

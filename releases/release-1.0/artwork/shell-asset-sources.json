@@ -6,7 +6,7 @@
     "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
   },
   "launch_pic0": {
-    "pic0_sha256": "43b94da4688e779b4c6de2859e361a1777e9be5e52689e8984c6249c2c54fd4b",
+    "pic0_sha256": "476bfb3703c409c32c7f40e210111d06c41a7c43b4640535b4002960052b3118",
     "size": "1920x1080",
     "source": "pkg-launch-backdrop.png"
   },
@@ -17,35 +17,127 @@
     "wav_loop_sha256": "d0c4b4d088f61484526c8052769c74bba070a5f2a8639dfb3560941e51756095"
   },
   "pro_branding": {
-    "note": "White geometric PRO to the right of PS4 mark (PS4 Pro placement pattern).",
+    "note": "Replace every PS4 lockup with user example PS4 + Pro pill mark.",
+    "example": "ps4-pro-example.png",
+    "mark": {
+      "size": "456x68",
+      "sha256": "7db12bd47d86f5d682e81a8ed49f7b5c6ddcbff8bf1e7554a4fe92a018114cc0",
+      "cached": true
+    },
     "icon0": {
       "source": "icon0-pristine.png",
       "size": "512x512",
-      "sha256": "731744e34bf474e497f38e7b0cc1af1ab0f1918356a0ca319b1c9aa64cf12f07",
-      "logo_bbox": [
+      "sha256": "28c6282b244d0f96cd8f679aff3d2228db3b3e04e993da120b1b46a8acf8faa2",
+      "old_logo_bbox": [
         101,
         306,
         401,
         369
       ],
-      "font_size": 44
+      "new_mark_bbox": [
+        40,
+        306,
+        462,
+        369
+      ],
+      "align": "center"
     },
     "pkg_launch_backdrop": {
       "source": "pkg-launch-backdrop-pristine.png",
       "size": "1920x1080",
-      "sha256": "b6ef5e4858262527c465d596fbe1890061d6c9e494f30740d9272a4b905c311a",
-      "logo_bbox": [
+      "sha256": "a8c1ddf273d011b0d1ed3f0f441afbc1d036c82296045d1777e73f041d9f0997",
+      "old_logo_bbox": [
         582,
         698,
         1337,
         854
       ],
-      "font_size": 96
+      "new_mark_bbox": [
+        436,
+        698,
+        1482,
+        854
+      ],
+      "align": "center"
     },
     "launch_pic0": {
-      "pic0_sha256": "43b94da4688e779b4c6de2859e361a1777e9be5e52689e8984c6249c2c54fd4b",
+      "pic0_sha256": "476bfb3703c409c32c7f40e210111d06c41a7c43b4640535b4002960052b3118",
       "size": "1920x1080",
       "source": "pkg-launch-backdrop.png"
+    },
+    "slides": {
+      "slide-0": {
+        "source": "slide-0-pristine.png",
+        "size": "1280x720",
+        "sha256": "1dcb0301271cbc28ec57afebb5b53c809b8b30a38e758b5589fb07572a2640f0",
+        "old_logo_bbox": [
+          1042,
+          57,
+          1206,
+          91
+        ],
+        "new_mark_bbox": [
+          1004,
+          57,
+          1232,
+          91
+        ],
+        "align": "top-right"
+      },
+      "slide-1": {
+        "source": "slide-1-pristine.png",
+        "size": "1280x720",
+        "sha256": "1634aff581c7cd84ea0e378efa9f5331259e64c768d02c510af621b6134c20b0",
+        "old_logo_bbox": [
+          1042,
+          57,
+          1206,
+          91
+        ],
+        "new_mark_bbox": [
+          1004,
+          57,
+          1232,
+          91
+        ],
+        "align": "top-right"
+      },
+      "slide-2": {
+        "source": "slide-2-pristine.png",
+        "size": "1280x720",
+        "sha256": "5142bc5b140c8b3889a22466f44e8de3b1eabfe7be54b1ad7ff23c02750ee69c",
+        "old_logo_bbox": [
+          1042,
+          57,
+          1206,
+          91
+        ],
+        "new_mark_bbox": [
+          1004,
+          57,
+          1232,
+          91
+        ],
+        "align": "top-right"
+      },
+      "slide-3": {
+        "source": "slide-3-pristine.png",
+        "size": "1280x720",
+        "sha256": "4b857d6c04ce0532c742bfdbe268bc9381e6a64b2ac0c5dd3228af71b0facbad",
+        "old_logo_bbox": [
+          1042,
+          57,
+          1206,
+          91
+        ],
+        "new_mark_bbox": [
+          1004,
+          57,
+          1232,
+          91
+        ],
+        "align": "top-right"
+      }
     }
   }
 }

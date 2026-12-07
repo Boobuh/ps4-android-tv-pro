@@ -482,6 +482,18 @@ int atv_launch_with_progress(void){
       else
        marker("handoff-armed.log write failed before authorize\n");
      }
+#if ATV_L1_PREJUMP_DRY_RUN
+     {
+      char l1[512];
+      int ln=snprintf(l1,sizeof(l1),
+       "build=%s\napp_ver=%s\nphase=l1-dry-run-armed\n"
+       "note=loader skips lretq after ATV4; expect Orbis return or hlt (no Linux)\n"
+       "look_for=white LED vs soft-recoverable Orbis; scratch may stay garbage\n",
+       ATV_BUILD_ID,ATV_APP_VER);
+      if(ln>0&&!atv_hdd_write_file(ROOT "/logs/l1-dry-run-armed.log",l1,(size_t)ln))
+       marker("Wrote logs/l1-dry-run-armed.log (L1 pre-jump dry-run)\n");
+     }
+#endif
      write_pre_jump_summary(NULL);
     }
     {

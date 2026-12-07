@@ -100,7 +100,13 @@ flowchart LR
 - **Tried b168 loader (ruled out as sole fix):** high initrd @ `0x8600000` before jump — handoff OK, still no logs (same kernel family as b167).
 - **Tried b170 (ruled out):** skip VGA / sanitize / RSDP / relocs on kexec (`0x7e74acb2`) — console 2026-11-29, no `bootstrap.log`.
 - **Tried b171–b173 (ruled out):** skip `console_init` + `init_default_io_ops` on kexec — still no `bootstrap.log`.
-- **Trying b219:** skip **`parse_mem_encrypt` alone** on stock minimal decompress (b175 bundled it with other changes + e820 wipe).
+- **Tried b219:** skip **`parse_mem_encrypt` alone** — **No** (2026-12-07 ~18:18, still pre-`/init`).
+- **Tried b220 / D2:** true stock decompress — **No** (2026-12-07 ~20:00, still pre-`/init`).
+- **Ruled out b221 / H1:** skip **`x86_early_init_platform_quirks` alone** on D2 stock — same white LED / no bootstrap.
+- **Ruled out b222 / L1:** dry-run still white-LED / hard-power scratch — hang is in **jump-gate prep** (MTRR/PT/GDT), not `lretq` alone.
+- **Ruled out b223 / L2-MTRR:** skip loader **`setup_mtrr()`** alone — same white LED / no bootstrap.
+- **Ruled out b224 / L2-ident:** Orbis-ident PDP rewrite skip alone — same white LED / no bootstrap.
+- **Trying b225 / L2-page0:** skip page0 EBDA **`memset((void*)0,0,0x1000)`** alone (`ATV_L2_SKIP_PAGE0_MEMSET=1`). If No → close L2; O1/R2.
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 
