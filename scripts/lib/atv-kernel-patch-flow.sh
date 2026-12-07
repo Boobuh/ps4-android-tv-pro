@@ -1685,6 +1685,68 @@ else:
 PY
 }
 
+# b204: dual-write every ATV scratch stamp (NVS + soft-RAM mirror) — UART proxy without wires.
+atv_kernel_ps4_b204_scratch_mirror_present() {
+	grep -q 'ps4 kexec b204 scratch mirror' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null \
+		&& grep -q '0x7f000000UL' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null \
+		&& grep -q '0x7f000000UL' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
+}
+
+atv_kernel_inject_b204_scratch_mirror() {
+	atv_kernel_ps4_b204_scratch_mirror_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	local head="$DEPS/arch/x86/kernel/head64.c"
+	[[ -f "$misc" && -f "$head" ]] || return 0
+	python3 - "$misc" "$head" <<'PY'
+import re, sys
+from pathlib import Path
+
+def dualize(text: str) -> str:
+	"""Stamp writes to 0x7efe8000 get NVS meta + soft-RAM mirror.
+	Brace-less `if (cond)\\n\\tstamp;` becomes a braced block (no -Wmisleading-indentation).
+	"""
+	out = []
+	lines = text.splitlines(keepends=True)
+	i = 0
+	while i < len(lines):
+		line = lines[i]
+		m = re.search(r"\*\(volatile unsigned int \*\)0x7efe8000UL = (0x4154563[0-6]U)", line)
+		already = i + 1 < len(lines) and "0x7f000000UL" in lines[i + 1]
+		if m and "b204" not in line and not already:
+			ind = re.match(r"(\s*)", line).group(1)
+			val = m.group(1)
+			mirror = [
+				f"{ind}*(volatile unsigned int *)0x7f000000UL = {val}; /* ps4 kexec b204 scratch mirror */\n",
+				f"{ind}*(volatile unsigned int *)0x7efe8010UL = 0x41545653U;\n",
+				f"{ind}*(volatile unsigned int *)0x7efe8014UL = {val};\n",
+			]
+			prev = out[-1] if out else ""
+			if re.match(r"\s*if \(.*\)\s*$", prev.rstrip("\n")) and "{" not in prev:
+				if_ind = re.match(r"(\s*)", prev).group(1)
+				out[-1] = prev.rstrip("\n") + " {\n"
+				out.append(line)
+				out.extend(mirror)
+				out.append(f"{if_ind}}}\n")
+			else:
+				out.append(line)
+				out.extend(mirror)
+			i += 1
+			continue
+		out.append(line)
+		i += 1
+	return "".join(out)
+
+for path in map(Path, sys.argv[1:]):
+	text = path.read_text()
+	new = dualize(text)
+	if new != text:
+		path.write_text(new)
+		print(f"b204 scratch mirror applied: {path}")
+	else:
+		print(f"b204 scratch mirror already present or no stamps: {path}")
+PY
+}
+
 atv_kernel_ps4_b187_kexec_skip_early_printk_present() {
 	grep -q 'ps4 kexec skip early_printk' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
 }
@@ -2404,6 +2466,7 @@ atv_kernel_inject_b163_kexec_arena() {
 	atv_kernel_inject_b167_kexec_kaslr_off
 	atv_kernel_inject_b192_early_scratch_markers
 	atv_kernel_inject_b202_dense_scratch_markers
+	atv_kernel_inject_b204_scratch_mirror
 	# b201: after full quiesce matrix No — drop experimental skip tower so decompress/
 	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
@@ -2480,6 +2543,7 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b167_kexec_kaslr_present || missing+=("b167 kexec kaslr off")
 	atv_kernel_ps4_b192_early_scratch_present || missing+=("b192 early scratch ATV2/ATV3 markers")
 	atv_kernel_ps4_b202_dense_scratch_present || missing+=("b202 dense scratch ATV5/ATV6 markers")
+	atv_kernel_ps4_b204_scratch_mirror_present || missing+=("b204 scratch NVS+RAM mirror")
 	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then
 		atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")

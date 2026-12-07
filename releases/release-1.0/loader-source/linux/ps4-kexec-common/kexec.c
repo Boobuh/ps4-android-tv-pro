@@ -207,13 +207,34 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
                     k_copyout(stack, uap->initramfs, want);
     }
     if (uap->image_size == ATV_BOOT_SCRATCH_DUMP) {
-        char stack[192], hx[12];
-        const char *decode, *p;
+        char stack[256], hx[12], hx2[12];
+        const char *decode, *p, *src;
         size_t pos = 0, want;
-        u32 scratch = *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA);
-        *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = 0;
+        volatile u32 *meta = (volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_META);
+        u32 primary = *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA);
+        u32 mirror = *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_MIRROR);
+        u32 meta_stamp = (meta[0] == ATV_EARLY_SCRATCH_MAGIC) ? meta[1] : 0;
+        u32 scratch = primary;
         if (!uap->initramfs || uap->initramfs_size < 32)
             return EINVAL;
+        /* Prefer a known ATV* from any surviving slot (b204 multi-mirror). */
+        {
+            u32 cands[3] = { primary, mirror, meta_stamp };
+            int ci;
+            for (ci = 0; ci < 3; ci++) {
+                u32 c = cands[ci];
+                if (c == ATV_EARLY_SCRATCH_QUIESCE || c == ATV_EARLY_SCRATCH_THUNK ||
+                    c == ATV_EARLY_SCRATCH_EXTRACT || c == ATV_EARLY_SCRATCH_START ||
+                    c == ATV_EARLY_SCRATCH_PREJUMP || c == ATV_EARLY_SCRATCH_DECOMP ||
+                    c == ATV_EARLY_SCRATCH_ENTRY) {
+                    scratch = c;
+                    break;
+                }
+            }
+        }
+        *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = 0;
+        *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_MIRROR) = 0;
+        meta[0] = meta[1] = meta[2] = meta[3] = 0;
         decode = scratch == ATV_EARLY_SCRATCH_QUIESCE ? "ATV0_after_cpus_halted" :
                  scratch == ATV_EARLY_SCRATCH_THUNK ? "ATV1_thunk_before_jump" :
                  scratch == ATV_EARLY_SCRATCH_EXTRACT ? "ATV2_extract_kernel" :
@@ -221,25 +242,33 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
                  scratch == ATV_EARLY_SCRATCH_PREJUMP ? "ATV4_hw_cleanup_prejump" :
                  scratch == ATV_EARLY_SCRATCH_DECOMP ? "ATV5_decompress_ok" :
                  scratch == ATV_EARLY_SCRATCH_ENTRY ? "ATV6_enter_decompressed" :
-                 scratch ? "unknown_nonzero" : "zero";
+                 scratch ? "unknown_nonzero_hard_power_or_nvs_wipe" : "zero";
         {
             static const char *hexd = "0123456789abcdef";
-            unsigned v = scratch;
+            unsigned v = scratch, v2 = mirror;
             int i;
             for (i = 0; i < 8; i++)
                 hx[7 - i] = hexd[v & 15], v >>= 4;
             hx[8] = 0;
+            for (i = 0; i < 8; i++)
+                hx2[7 - i] = hexd[v2 & 15], v2 >>= 4;
+            hx2[8] = 0;
         }
         for (p = "scratch=0x"; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         for (p = hx; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
+        for (p = " mirror=0x"; *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
+        for (p = hx2; *p && pos + 1 < sizeof(stack); p++)
+            stack[pos++] = *p;
         for (p = "\ndecode="; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         for (p = decode; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
-        for (p = "\nnote=soft-power only; ATV0=cpus ATV4=prejump ATV1=thunk ATV2=extract ATV5=decomp ATV6=enter ATV3=start\n";
-             *p && pos + 1 < sizeof(stack); p++)
+        src = "\nnote=b204 dual NVS@7efe8000+RAM@7f000000; soft-power ONLY (unplug wipes); "
+              "ATV0=cpus ATV4=prejump ATV1=thunk ATV2=extract ATV5=decomp ATV6=enter ATV3=start\n";
+        for (p = src; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         stack[pos] = 0;
         want = pos + 1;

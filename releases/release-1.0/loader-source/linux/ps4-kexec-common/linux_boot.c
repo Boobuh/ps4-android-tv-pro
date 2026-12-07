@@ -339,8 +339,8 @@ static void cpu_quiesce_gate(void *arg)
 
     uart_write_str("kexec: Secondary CPUs quiesced\n");
 
-    /* b194: stamp immediately after halt barrier — survives only across soft reboot. */
-    *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = ATV_EARLY_SCRATCH_QUIESCE;
+    /* b194/b204: stamp after halt — dual NVS+soft-RAM mirror (UART proxy). */
+    atv_early_scratch_set(ATV_EARLY_SCRATCH_QUIESCE);
 
     //* Put ident mappings in current page tables
     // Should not be needed, but maybe helps for debugging?
@@ -586,7 +586,7 @@ static void cpu_quiesce_gate(void *arg)
         *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
     }
 
-    *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = ATV_EARLY_SCRATCH_PREJUMP;
+    atv_early_scratch_set(ATV_EARLY_SCRATCH_PREJUMP);
     uart_write_str("kexec: About to relocate and jump to kernel\n");
 
     ((jmp_to_linux_t)thunk_copy)(

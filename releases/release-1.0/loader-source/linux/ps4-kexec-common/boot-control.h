@@ -9,8 +9,16 @@
 /* b192: copy prior-boot early scratch word (ramoops PA) then clear it. */
 #define ATV_BOOT_SCRATCH_DUMP 0x41545605ULL
 #define ATV_BOOT_REPORT_MAGIC 0x41545631U
-/* Physical scratch in ACPI NVS / ramoops window — soft reboot may preserve it. */
-#define ATV_EARLY_SCRATCH_PA 0x7efe8000ULL
+/*
+ * b204: soft-reboot scratch is a UART substitute (no physical UART).
+ * Primary: ACPI NVS / ramoops @ 0x7efe8000 (b192+). Console b203 still saw
+ * unknown_nonzero after soft path — NVS may be wiped on Orbis return.
+ * Mirror: e820 type-1 soft RAM @ 0x7f000000 + structured slot @ +0x10.
+ */
+#define ATV_EARLY_SCRATCH_PA        0x7efe8000ULL
+#define ATV_EARLY_SCRATCH_PA_MIRROR 0x7f000000ULL
+#define ATV_EARLY_SCRATCH_PA_META   0x7efe8010ULL /* magic, stamp, prev, count */
+#define ATV_EARLY_SCRATCH_MAGIC     0x41545653U   /* 'ATVS' */
 #define ATV_EARLY_SCRATCH_QUIESCE 0x41545630U /* 'ATV0' — BSP after secondary CPUs halted */
 #define ATV_EARLY_SCRATCH_THUNK   0x41545631U /* 'ATV1' — linux_thunk before lretq */
 #define ATV_EARLY_SCRATCH_EXTRACT 0x41545632U /* 'ATV2' — extract_kernel entered */
@@ -18,6 +26,19 @@
 #define ATV_EARLY_SCRATCH_PREJUMP 0x41545634U /* 'ATV4' — HW cleanup done, about to jump */
 #define ATV_EARLY_SCRATCH_DECOMP  0x41545635U /* 'ATV5' — __decompress returned OK */
 #define ATV_EARLY_SCRATCH_ENTRY   0x41545636U /* 'ATV6' — about to enter decompressed kernel */
+#ifdef PA_TO_DM
+static inline void atv_early_scratch_set(unsigned stamp)
+{
+	volatile unsigned *meta = (volatile unsigned *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_META);
+	unsigned prev = *(volatile unsigned *)PA_TO_DM(ATV_EARLY_SCRATCH_PA);
+	*(volatile unsigned *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = stamp;
+	*(volatile unsigned *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_MIRROR) = stamp;
+	meta[0] = ATV_EARLY_SCRATCH_MAGIC;
+	meta[2] = prev;
+	meta[1] = stamp;
+	meta[3] = meta[3] + 1;
+}
+#endif
 struct atv_boot_report {
     unsigned int magic, state; /* 0 empty, 1 prepared, 2 armed */
     unsigned long long image_pa, image_bytes, initrd_pa, initrd_bytes;
