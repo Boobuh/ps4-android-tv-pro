@@ -577,38 +577,12 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * b228: MINIMAL still omits IOMMU/MSI (matrix closed), but linux-1024mb
-         * always configure_vram + eeply softreset. R2@1024 (b227) soft-push reboot
-         * + blue/white LED ⇒ ICC/kernel likely alive; HDMI needs GPU bring-up.
+         * b228: configure_vram + eeply softreset → 15s hard hold (ICC dead).
+         * b229: configure_vram alone (no softreset). b227 (neither) was one-push.
          */
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM+GPU softreset (b228)\n");
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI/softreset omitted; configure_vram only (b229)\n");
         uart_write_str("kexec: Reconfiguring VRAM...\n");
         configure_vram();
-        uart_write_str("kexec: Resetting GPU...\n");
-        *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
-        *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
-        *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe480d848) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe480c300) = 0;
-        *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000;
-        *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
-        *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
-        *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
-        *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
-        *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
-        *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
-        *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
-        *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
-        *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
-        *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
-        *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
-        *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
-        *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
-        *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
-        *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
-        *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
 #endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;

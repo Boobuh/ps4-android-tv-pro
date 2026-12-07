@@ -3,8 +3,8 @@
  *
  * MATRIX CLOSED (b200): every cell 0–7 console-tested No (pre-/init).
  * b201+: ATV_MINIMAL_BOOT omits Baikal IOMMU/MSI MMIO.
- * b228+: MINIMAL still skips IOMMU/MSI, but always runs configure_vram + eeply
- *        GPU softreset (linux-1024mb parity) — new evidence from R2@1024 soft-push.
+ * b228: configure_vram + eeply softreset → 15s hard hold (ruled out as combo).
+ * b229: configure_vram only (no softreset) under MINIMAL — isolate softreset.
  *
  * Axes (historical — do not re-test without new evidence):
  *   ATV_BQ_IOMMU  clear bit0 at 0xfc000018

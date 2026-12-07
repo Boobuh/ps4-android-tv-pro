@@ -7,7 +7,7 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b228-r2-baikal-gpu-vram",
+  "active_build": "1.1-b229-r2-configure-vram-only",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
@@ -79,9 +79,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b228",
+      "build": "b229",
       "priority": 2,
-      "note": "b227: vram_mb=1024 OK; blue/white LED + ONE-PUSH reboot (not 15s hold) ⇒ ICC/southbridge alive, HDMI missing. b228: MINIMAL + configure_vram/eeply softreset (linux-1024mb parity). Not a full quiesce re-open (IOMMU/MSI still off)."
+      "note": "b227 one-push (no GPU MMIO). b228 configure_vram+eeply softreset → 15s HARD hold (No). b229 configure_vram only. Power-button behavior is the discriminator."
     },
     "R3": {
       "axis": "reference",
@@ -134,6 +134,7 @@
     "L2 GDT/CR3 skip-with-jump (explicit ban)",
     "R2 mark from b226 alone (vram forced 4096 — use b227)",
     "treat b227 one-push reboot as hard CPU freeze (it is not)",
-    "re-open full quiesce IOMMU/MSI cells without new evidence"
+    "re-open full quiesce IOMMU/MSI cells without new evidence",
+    "eeply GPU softreset under MINIMAL with neocine (b228 → 15s hard hold)"
   ]
 }
