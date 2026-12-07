@@ -126,7 +126,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **D2** | Decompress | **True stock baseline** (no b205/b206/b208/b219 skips) | **2** | **No (b220)** | **2026-12-07 ~20:00** stamp OK, kexec 9/state=2, no bootstrap. |
 | **D3** | Decompress | Skip `handle_relocations` alone | — | **Do not** | Unsafe without fixed load-addr proof. |
 | **R1** | Reference | **e820 compare** vs working ps4-linux-baikal on **same** console | **2** | **Open** | Diff `kexec-e820.log` against a known-good Baikal boot. |
-| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **In test (b227)** | b226 contaminated (forced 4096); b227 honors `vram.txt=1024`. |
+| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b227→b228)** | @1024 OK; soft one-push reboot; HDMI missing → GPU VRAM parity. |
 | **R3** | Reference | Compare **gladius firmware_bytes** (~96 KiB) to working loader | **3** | **Open** | Low cost; rules out bad FW extract as sole cause. |
 | **L1** | Loader | **Pre-jump dry-run**: stamp ATV4, soft-reboot Orbis, **no** `lretq` | **3** | **No (b222)** | Armed OK; scratch hard-power; no soft Orbis return. |
 | **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **No (b223–b225)** | MTRR / Orbis-ident / page0 all No — **CLOSED**; do not skip GDT/CR3 with jump. |
@@ -134,7 +134,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | Large project; not a one-PKG A/B. |
 
-**Suggested order:** **R2 retest (b227 @ true 1024)** → if No: diff ATV loader vs `linux-1024mb` / **O1** UART (do not skip GDT/CR3 with jump).
+**Suggested order:** **b228 GPU VRAM softreset** → if still no HDMI: diff remaining ATV vs `linux-1024mb` / **O1** UART.
 
 ---
 
@@ -168,8 +168,9 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | L2 skip loader setup_mtrr alone | **b223** — **No** (2026-12-07 ~21:37) |
 | L2 skip Orbis-ident PDP rewrite alone | **b224** — **No** (2026-12-07 ~22:29) |
 | L2 skip page0 EBDA memset alone | **b225** — **No** (2026-12-07 ~23:27) — **L2 CLOSED** |
-| R2 known-good neocine via ATV kexec | **b226** contaminated (kexec used 4096 not 1024) → **b227** retest |
+| R2 known-good neocine via ATV kexec | **b226** contaminated → **b227** @1024 **partial** (soft-push) → **b228** GPU VRAM |
 | Profile0 force-4096 over vram.txt&lt;4096 | **b226 evidence** — fixed in **b227** |
+| MINIMAL omit configure_vram on Baikal | **b227 evidence** (alive ICC, no HDMI) — fixed in **b228** |
 
 **If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
 
@@ -265,7 +266,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b224 l2-skip-orbis-ident | `0x5bef5ea8` / initrd `0xc8e5498e` | **L2:** skip Orbis-ident PDP rewrite alone; SFO **01.34** | **No** | **2026-12-07 ~22:59** deep pull: stamp OK, `handoff-armed` **stage9-seen**, kexec **9/state=2**, scratch unknown_nonzero — **no** bootstrap |
 | b225 l2-skip-page0-memset | `0x5bef5ea8` / initrd `0x4d222652` | **L2:** skip page0 EBDA `memset` alone; SFO **01.35** | **No** | **2026-12-07 ~23:27** deep pull: stamp OK, stage9-seen-late, kexec **9/state=2**, scratch unknown_nonzero — **no** bootstrap → **L2 CLOSED** |
 | b226 r2-neocine-ref | `0xffffffff` / initrd `0x180e16c1` | **R2:** neocine via ATV kexec; `vram.txt=1024` but **kexec used 4096** (profile0 force); SFO **01.36** | **Contaminated** | **2026-12-08 ~00:06** stage9-seen + **stage=11**, white LED, no bootstrap; HDD vram=1024 vs logs vram_mb=4096 |
-| b227 r2-vram1024-honor | *(same neocine)* | **R2 retest:** profile0 honors `vram.txt` first; expect **vram_mb=1024**; SFO **01.37** | **?** | **Shipping** |
+| b227 r2-vram1024-honor | `0xffffffff` / initrd `0x180e16c1` | **R2:** honor `vram.txt` → **vram_mb=1024**; SFO **01.37** | **Partial** | **2026-12-08 ~00:23** stamp OK, vram=1024, stage9; blue/white LED; **one-push reboot** (not 15s) — ICC alive, no HDMI/bootstrap |
+| b228 r2-baikal-gpu-vram | *(same neocine)* | MINIMAL + **configure_vram + eeply softreset** (linux-1024mb parity); SFO **01.38** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -402,7 +404,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 45 | b224 | L2 skip Orbis-ident PDP rewrite alone | **No** — 2026-12-07 ~22:29 |
 | 46 | b225 | L2 skip page0 EBDA memset alone | **No** — 2026-12-07 ~23:27 — **L2 CLOSED** |
 | 47 | b226 | R2 neocine via ATV kexec | **Contaminated** — profile0 forced 4096 (2026-12-08 ~00:06) |
-| 48 | b227 | Honor vram.txt first; R2 retest @ true 1024 | **Shipped** |
+| 48 | b227 | Honor vram.txt first; R2 @ true 1024 | **Partial** — soft one-push; no HDMI (2026-12-08 ~00:23) |
+| 49 | b228 | Baikal configure_vram + GPU softreset under MINIMAL | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -419,11 +422,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b227** `1.1-b227-r2-vram1024-honor` — honor `vram.txt` on profile 0; R2 retest @ true 1024.
+**Latest ship:** **b228** `1.1-b228-r2-baikal-gpu-vram` — MINIMAL + Baikal `configure_vram`/eeply softreset (linux-1024mb parity).
 
-**Latest pull (2026-12-08 ~00:06):** **b226** — neocine stamp OK, stage9-seen, **stage=11**, white LED; **`vram.txt=1024` but `vram_mb=4096`** → R2 contaminated → **b227**. Waiting longer alone unlikely if LED stuck after stage11; still wait **2–3 min** for HDMI before soft power on next try.
+**Latest pull (2026-12-08 ~00:23):** **b227** — `vram_mb=1024` OK; stage9; blue/white LED; user: **one power-button push reboots** (was 15s hold) → ICC/southbridge responsive, not hard CPU freeze; still black HDMI / no bootstrap → **b228 GPU VRAM**.
 
-**Prior pull (2026-12-07 ~23:27):** **b225** — L2-page0 **No** / L2 CLOSED.
+**Prior pull (2026-12-08 ~00:06):** **b226** — R2 contaminated (forced 4096).
 
 **Prior pull (2026-12-07 ~02:07):** **b203** — no bootstrap; scratch garbage.
 

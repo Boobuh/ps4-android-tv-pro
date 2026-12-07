@@ -2,7 +2,9 @@
  * Baikal Pro kexec quiesce matrix (HPET always off — b189 ruled poke harmful).
  *
  * MATRIX CLOSED (b200): every cell 0–7 console-tested No (pre-/init).
- * b201+: ATV_MINIMAL_BOOT omits Baikal IOMMU/MSI/GPU MMIO; focus early kernel.
+ * b201+: ATV_MINIMAL_BOOT omits Baikal IOMMU/MSI MMIO.
+ * b228+: MINIMAL still skips IOMMU/MSI, but always runs configure_vram + eeply
+ *        GPU softreset (linux-1024mb parity) — new evidence from R2@1024 soft-push.
  *
  * Axes (historical — do not re-test without new evidence):
  *   ATV_BQ_IOMMU  clear bit0 at 0xfc000018
