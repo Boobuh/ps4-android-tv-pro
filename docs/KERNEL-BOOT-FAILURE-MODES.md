@@ -112,7 +112,8 @@ flowchart LR
 - **Ruled out b228:** configure_vram + **eeply softreset** → **15s hard hold** (ICC dead vs b227 one-push).
 - **Ruled out b229:** **configure_vram only** → **15s hard hold** (same as softreset combo).
 - **Ruled out b230:** Pro `@60D`/`pci=nocrs` bootargs on R2 neocine → **white-only 15s hard** (worse than b227).
-- **Trying b231:** soft cmdline restored + Baikal **IOMMU clear alone** (linux-1024mb first step; no MSI/GPU).
+- **Ruled out b231:** Baikal **IOMMU-only** → pure white, delayed power response, then white/blue; ~5s hold (not clean soft).
+- **Trying b232:** restore no Baikal MMIO + **skip ATV Gladius FW cpio prepend** (neocine already has edid; injected FW may hang HDMI).
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 

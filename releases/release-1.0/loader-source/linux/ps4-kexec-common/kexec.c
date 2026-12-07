@@ -20,6 +20,10 @@
 #include "boot-control.h"
 #include "boot-validation.h"
 
+#ifndef ATV_SKIP_GPU_FW
+#define ATV_SKIP_GPU_FW 0
+#endif
+
 u8 sb_id = 0;
 
 static int k_copyin(const void *uaddr, void *kaddr, size_t len)
@@ -325,13 +329,15 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     if (!atv_valid_header(&header, uap->image_size))
         return EINVAL;
     /* b168: prefer high initrd after kernel workspace (ps4-linux / neocine on Pro).
-     * Low @ 0x01800000 was for stale initrd_addr_max; header is 0x7fffffff now. */
-    if (atv_boot_layout(&header, uap->initramfs_size + FW_CPIO_SIZE,
+     * Low @ 0x01800000 was for stale initrd_addr_max; header is 0x7fffffff now.
+     * b232: ATV_SKIP_GPU_FW omits FW_CPIO prepend (neocine init already has edid). */
+    size_t fw_budget = ATV_SKIP_GPU_FW ? 0 : (size_t)FW_CPIO_SIZE;
+    if (atv_boot_layout(&header, uap->initramfs_size + fw_budget,
                         &initrd_dst, &dest_end, &allocation_high))
         kern.printf("ATV layout: high initrd at %#llx (dest_end %#llx)\n",
                     (unsigned long long)initrd_dst,
                     (unsigned long long)dest_end);
-    else if (atv_boot_layout_low_initrd(&header, uap->initramfs_size + FW_CPIO_SIZE,
+    else if (atv_boot_layout_low_initrd(&header, uap->initramfs_size + fw_budget,
                                         &initrd_dst, &dest_end, &allocation_high))
         kern.printf("ATV layout: low initrd at %#llx (kernel workspace ends %#llx)\n",
                     (unsigned long long)initrd_dst,
@@ -437,6 +443,15 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                 "kernel");
     if (err) goto cleanup;
 
+#if ATV_SKIP_GPU_FW
+    /* b232: do not prepend Orbis-extracted Gladius FW cpio (R2 neocine A/B). */
+    kern.printf("ATV kexec: SKIP GPU FW prepend (b232)\n");
+    firmware_size = 0;
+    (void)firmware;
+    err = stage(copyin, uap->initramfs, initramfs_size, initrd_dst, &initrd_crc,
+                "initramfs");
+    if (err) goto cleanup;
+#else
     // The GPU firmware archive goes first in the initramfs, followed by the
     // initramfs from the launcher.
     firmware = alloc_whole(FW_CPIO_SIZE);
@@ -463,6 +478,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                 initrd_dst + firmware_size, &initrd_crc, "initramfs");
     if (err) goto cleanup;
     initramfs_size += firmware_size;
+#endif
 
     // Copy in cmdline
     cmd_line_maxlen = ((struct boot_params *)image)->hdr.cmdline_size + 1;

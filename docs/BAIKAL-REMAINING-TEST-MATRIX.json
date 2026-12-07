@@ -7,7 +7,7 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b231-r2-iommu-only",
+  "active_build": "1.1-b232-r2-skip-gpu-fw",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
@@ -79,16 +79,17 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b231",
+      "build": "b232",
       "priority": 2,
-      "note": "b227 soft. b228/b229 GPU MMIO hard. b230 @60D cmdline → white-only 15s hard (No). b231: soft cmdline + Baikal IOMMU-only (linux-1024mb first step; MSI/GPU off)."
+      "note": "b231 IOMMU-only: pure white then delayed power → white/blue seq; ~5s hold (not 1-push, not 15s). b232: drop IOMMU; skip ATV Gladius FW prepend (expect gpu_fw=0)."
     },
     "R3": {
       "axis": "reference",
       "name": "gpu_fw_cpio_bytes_vs_neocine",
-      "status": "open",
-      "priority": 3,
-      "note": "We extract ~96KiB gladius; compare to working loader firmware_bytes."
+      "status": "in_test",
+      "build": "b232",
+      "priority": 2,
+      "note": "b232 skips FW prepend entirely on R2 neocine (soft-path alive). Not a byte-diff PKG — presence/absence A/B."
     },
     "L1": {
       "axis": "loader",
@@ -137,6 +138,7 @@
     "re-open full quiesce IOMMU/MSI cells without new evidence",
     "eeply GPU softreset under MINIMAL with neocine (b228 → 15s hard hold)",
     "configure_vram alone under MINIMAL with neocine (b229 → 15s hard hold)",
-    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)"
+    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
+    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)"
   ]
 }

@@ -6,7 +6,8 @@
  * b228: configure_vram + eeply softreset → 15s hard hold.
  * b229: configure_vram only → 15s hard hold (ruled out).
  * b230: @60D bootargs + no GPU MMIO → white-only 15s hard.
- * b231: soft cmdline restored; Baikal IOMMU clear alone (no MSI/GPU).
+ * b231: IOMMU-only → delayed power / white-blue (No for clean soft).
+ * b232: omit all Baikal IOMMU/MSI/GPU MMIO again; skip GPU FW prepend.
  *
  * Axes (historical — do not re-test without new evidence):
  *   ATV_BQ_IOMMU  clear bit0 at 0xfc000018
