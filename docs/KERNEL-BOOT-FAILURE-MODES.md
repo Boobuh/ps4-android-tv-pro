@@ -100,6 +100,7 @@ flowchart LR
 - **Tried b168 loader (ruled out as sole fix):** high initrd @ `0x8600000` before jump — handoff OK, still no logs (same kernel family as b167).
 - **Tried b170 (ruled out):** skip VGA / sanitize / RSDP / relocs on kexec (`0x7e74acb2`) — console 2026-11-29, no `bootstrap.log`.
 - **Tried b171–b173 (ruled out):** skip `console_init` + `init_default_io_ops` on kexec — still no `bootstrap.log`.
+- **Trying b219:** skip **`parse_mem_encrypt` alone** on stock minimal decompress (b175 bundled it with other changes + e820 wipe).
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 

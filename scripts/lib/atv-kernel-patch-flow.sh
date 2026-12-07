@@ -1685,6 +1685,46 @@ else:
 PY
 }
 
+# b219: on stock decompress, skip parse_mem_encrypt alone (b175 bundled it with
+# console_init restore + a loader e820 wipe; never clean A/B on b201+ minimal).
+atv_kernel_ps4_b219_kexec_nomemenc_present() {
+	grep -q 'ps4 kexec b219 skip parse_mem_encrypt' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b219_kexec_nomemenc() {
+	atv_kernel_ps4_b219_kexec_nomemenc_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec b219 skip parse_mem_encrypt */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+needle = "\tparse_mem_encrypt(&boot_params_ptr->hdr);\n"
+idx = text.find(needle)
+if idx < 0:
+	raise SystemExit("b219: parse_mem_encrypt call not found in misc.c")
+window = text[max(0, idx - 160) : idx]
+if "type_of_loader != 0xd0" in window:
+	# Already gated (b175 tower); stamp b219 mark.
+	text = text.replace(needle, mark + needle, 1)
+else:
+	text = text.replace(
+		needle,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tparse_mem_encrypt(&boot_params_ptr->hdr);\n",
+		1,
+	)
+misc.write_text(text)
+print("injected b219 skip parse_mem_encrypt into misc.c")
+PY
+}
+
 # b208: on stock decompress, skip get_rsdp_addr only (acpi=off was Orbis cmdline;
 # RSDP poke in decompress was never isolated on the b201+ stock path).
 # Do NOT skip handle_relocations alone — needs fixed load addr (unsafe A/B).
@@ -2610,10 +2650,11 @@ atv_kernel_inject_b163_kexec_arena() {
 	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
 		echo "ATV_MINIMAL_KEXEC_INJECT=1 — skipping b166–b191 experimental kexec skips"
-		# b205 VGA-zero, b206 sanitize, b208 get_rsdp — each isolated on stock.
+		# b205 VGA-zero, b206 sanitize, b208 get_rsdp, b219 mem_encrypt — each isolated on stock.
 		atv_kernel_inject_b205_kexec_novga_console
 		atv_kernel_inject_b206_kexec_nosanitize
 		atv_kernel_inject_b208_kexec_norsdp
+		atv_kernel_inject_b219_kexec_nomemenc
 		return 0
 	fi
 	atv_kernel_inject_b166_kexec_decompress_harden
@@ -2691,6 +2732,7 @@ atv_kernel_assert_baikal_policy() {
 		atv_kernel_ps4_b205_kexec_novga_console_present || missing+=("b205 VGA-zero on stock decompress")
 		atv_kernel_ps4_b206_kexec_nosanitize_present || missing+=("b206 skip sanitize_boot_params")
 		atv_kernel_ps4_b208_kexec_norsdp_present || missing+=("b208 skip get_rsdp_addr")
+		atv_kernel_ps4_b219_kexec_nomemenc_present || missing+=("b219 skip parse_mem_encrypt")
 	fi
 	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then

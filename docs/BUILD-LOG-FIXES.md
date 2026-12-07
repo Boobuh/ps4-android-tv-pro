@@ -26,6 +26,7 @@
 | White LED after b192 | stage=11 + scratch≠ATV* → hang in quiesce GPU/VRAM MMIO before thunk | **b193:** skip Baikal configure_vram/softreset/pins; stamp ATV0 |
 | White LED after b193 | kexec OK, scratch garbage (power-cycle); GPU-skip insufficient | **b194:** skip Baikal MSI+GPU; ATV0 after halt; ATV4 prejump |
 | White LED after b194 | kexec OK; MSI+GPU skip insufficient | **b195:** skip Baikal IOMMU poke too (last quiesce MMIO) |
+| White LED after b218 (Orbis stage9 OK) | handoff validated; death still pre-`/init`; `parse_mem_encrypt` never clean A/B on minimal | **b219:** skip `parse_mem_encrypt` alone on kexec |
 | `ipt_ECN.c` / `xt_CONNMARK` / dirty git after `reset --hard` on Mac | **Case-insensitive** `/Users/Shared` kernel git tree | Docker: **`ATV_KERNEL_DOCKER_TREE=1`** (default) — clone+build under `/var/tmp` in container |
 | `corrupt ps4-bpcie.c` / `bpcie_msi_unmask` duplicated | Half-applied v60 slices on Docker volume | `git reset --hard && clean -fdx` in volume (see `atv-kernel-crashniels-tree.sh`); `docker volume rm -f atv-kernel-src` if still bad |
 | `rm: cannot remove '/var/tmp/atv-crashniels-linux': Device or resource busy` | `ATV_KERNEL_RECLONE=1` + mounted volume | Do **not** `rm -rf` the mount; reset git in-place or remove volume while no container runs |

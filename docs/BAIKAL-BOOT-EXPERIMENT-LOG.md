@@ -135,6 +135,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | feeRnt DM/login amdgpu blackscreen | **Wrong layer** for pre-`/init` |
 | Builtin `earlycon` @ `0xC890E000` | **Do not re-enable** (b188) |
 | Soft-reboot after successful kexec | Orbis timer **cannot** run; soft power also **wipes** scratch DRAM |
+| Orbis stage-9 HDMI/HDD (b215–b218) | **Partial OK** — stage 9 visible; does **not** move past jump |
+| `parse_mem_encrypt` alone on minimal | **b219** — in test |
 
 **If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
 
@@ -221,7 +223,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b215 stage9-ui | *(same kernel)* | Hold **Orbis VideoOut through stage 9** + `handoff-armed.log`; **not** amdgpu/tty0 (post-`/init` only); SFO **01.25** | **No** (race) | **2026-12-07 ~05:42** deep pull: stamp **b215**, kexec-prep **stage=9 state=2**, launcher ends at authorize — **no** `handoff-armed.log`, **no** bootstrap. Authorize-then-poll **raced** past Orbis UI. |
 | b216 pro-art | *(same kernel)* | Library **icon0** + launch splash **PRO** (merged into b217 ship) | — | folded into b217 |
 | b217 preauth-log | *(same kernel)* | Write **handoff-armed + HDMI** **before** `released=1`; payload **~2.5s pause after stage 9**; PRO art; SFO **01.27** | **Partial** | **2026-12-07 ~06:15** deep pull: **`handoff-armed` pre-authorize OK**, kexec **9/state=2**, **no** bootstrap. Launcher closed after “10s without stage 9” then saw stage 9 — **unsigned `now` wrap** after long countdown |
-| b218 stage9-clock | *(same kernel)* | Refresh `now` after authorize; require `now>=auth_at` before timeout; 3.5s payload pause; late `stage9-seen` HDD; SFO **01.28** | **?** | **Shipping** |
+| b218 stage9-clock | *(same kernel)* | Refresh `now` after authorize; require `now>=auth_at` before timeout; 3.5s payload pause; late `stage9-seen` HDD; SFO **01.28** | **Partial** | **2026-12-07 ~17:52** pull: `handoff-armed` **stage9-seen-late** OK; kexec **9/state=2**; **no** bootstrap; scratch garbage (hard power) |
+| b219 nomemenc | `0xf20638a8` / initrd `0x3eb2a260` | Skip **`parse_mem_encrypt` alone** on kexec (stock minimal + b205/b206/b208); SFO **01.29** | **?** | **2026-12-07** ship — b175 never clean A/B |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -349,7 +352,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 36 | b201 | Minimal kexec injects (drop b166–b191 skip tower) + probe | **No** — 2026-12-07 ~01:36 pre-`/init` |
 | 37 | b202 | Dense ATV5/ATV6 decompress scratch + minimal + probe | FTP only — superseded by b203 before console install |
 | 38 | b203 | Bootlog-strip Orbis + dense scratch + probe | **No** — 2026-12-07 ~02:07 pre-`/init`; scratch garbage |
-| 39 | b204 | Dual-mirror scratch (NVS + soft-RAM) — UART ladder proxy | **Shipping** — soft power ONLY |
+| 39 | b204 | Dual-mirror scratch (NVS + soft-RAM) — UART ladder proxy | **No** — soft power wiped both mirrors |
+| 40 | b219 | Skip `parse_mem_encrypt` alone on stock minimal decompress | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -366,11 +370,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest pull (2026-12-07 ~02:07):** **b203** installed, kernel `0x51068b21`, initrd `0x1d6796e3`, verify 5/5, kexec-prep **9/state=2**, **no** `bootstrap.log`. Scratch `0x437a8687` = unknown (not ATV0–6) — single NVS word did not survive; treat as hard-power or Orbis NVS wipe. Bootlog-strip does not fix pre-`/init`.
+**Latest ship:** **b219** `1.1-b219-nomemenc` — skip `parse_mem_encrypt` alone on stock minimal decompress (keep VGA-zero / nosanitize / norsdp). Kernel rebuild.
 
-**Prior pull (2026-12-07 ~01:52):** Console still **b201** — superseded.
+**Latest pull (2026-12-07 ~17:52):** **b218** — stamp OK, verify 5/5, kernel `0x666415c8`, initrd `0xbedddaba`, kexec-prep **9/state=2**, `handoff-armed` **stage9-seen-late**. **Still no** `bootstrap.log`. Orbis through stage 9 OK; death **after jump, before `/init`**. **b218** Orbis clock/UI path done — next is early-x86.
 
-**Latest ship (pending install):** **b204** `1.1-b204-scratch-mirror` — dual-mirror UART-ladder scratch (NVS + `0x7f000000` soft-RAM + meta). **Soft power ONLY** (unplug wipes). Keep strip + probe.
+**Prior pull (2026-12-07 ~02:07):** **b203** — no bootstrap; scratch garbage.
 
 **Note:** feeRnt 6.15.4 blackscreen patches are **DM/login-time amdgpu** (Aeolia/Belize) — **wrong layer** for this pre-`/init` hang.
 
