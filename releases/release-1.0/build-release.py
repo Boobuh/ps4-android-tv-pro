@@ -111,11 +111,13 @@ def run(args):subprocess.run([str(x) for x in args],cwd=b,env=env,check=True)
 run([tools/'create-fself','-in=launcher.elf','-out=launcher.oelf','--eboot','eboot.bin','--paid','0x3800000000000011'])
 # Library APP_VER/VERSION are SFO fields (max 8). Real debug stamp is ATV_BUILD_ID on-screen / logs.
 _bid_h=(root/'source'/'build-id.h').read_text()
-_m=__import__('re').search(r'#define\s+ATV_BUILD_ID\s+"([^"]+)"',_bid_h)
+_re=__import__('re')
+_m=_re.search(r'#define\s+ATV_BUILD_ID\s+"([^"]+)"',_bid_h)
 _atv_build=_m.group(1) if _m else '1.1-unknown'
-# Keep x.y form for Orbis; bump when shipping a new boot experiment train.
-_app_ver='01.15'
-_title=('Android TV '+_atv_build)[:128]
+_mv=_re.search(r'#define\s+ATV_APP_VER\s+"([^"]+)"',_bid_h)
+_app_ver=_mv.group(1) if _mv else '01.16'
+# TITLE carries APP_VER so Library refresh is obvious even if Orbis caches APP_VER oddly.
+_title=('ATV '+_app_ver+' '+_atv_build)[:128]
 for key,value in [('CONTENT_ID',cid),('APP_VER',_app_ver),('VERSION',_app_ver),('TITLE',_title)]:run([tools/'PkgTool.Core','sfo_setentry','sce_sys/param.sfo',key,'--type','Utf8','--maxsize','48' if key=='CONTENT_ID' else '128' if key=='TITLE' else '8','--value',value])
 # Structural PKG validation does not enforce agreement with param.sfo.
 import struct

@@ -156,13 +156,16 @@ static void fill_screen_extras(void *unused){
    }
   }
  }
+ /* b206: show SFO APP_VER on Orbis UI — Library "v 01.xx" is this field, not ATV_BUILD_ID. */
  if(silent)
   snprintf(screen_extras,sizeof(screen_extras),
-   ATV_BUILD_ID "\nProfile %d | last: no Linux logs%s",profile,scratch_note);
+   "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d | last: no Linux logs%s",profile,scratch_note);
  else if(prev_stage[0])
-  snprintf(screen_extras,sizeof(screen_extras),ATV_BUILD_ID "\nProfile %d\n%s%s",profile,prev_stage,scratch_note);
+  snprintf(screen_extras,sizeof(screen_extras),
+   "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d\n%s%s",profile,prev_stage,scratch_note);
  else
-  snprintf(screen_extras,sizeof(screen_extras),ATV_BUILD_ID "\nProfile %d%s",profile,scratch_note);
+  snprintf(screen_extras,sizeof(screen_extras),
+   "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d%s",profile,scratch_note);
 }
 static int flag_at(off_t offset){
  unsigned int flag=1;

@@ -203,6 +203,20 @@ static int package_build_commit(void){
  int ok=write(fd,ATV_BUILD_ID,len)==len&&write(fd,"\n",1)==1&&fsync(fd)==0;
  close(fd);
  if(!ok||rename(tmp,path))return -1;
+ /* b206: HDD proof of SFO APP_VER (Library tile) vs ATV_BUILD_ID (boot stamp). */
+ {
+  char vpath[160],vtmp[168],vline[96];
+  snprintf(vpath,sizeof(vpath),ROOT "/logs/sfo-app-ver.txt");
+  snprintf(vtmp,sizeof(vtmp),"%s.next",vpath);
+  int vlen=snprintf(vline,sizeof(vline),"APP_VER=" ATV_APP_VER "\nBUILD=" ATV_BUILD_ID "\n");
+  int vfd=open(vtmp,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+  if(vfd>=0){
+   int vok=vlen>0&&write(vfd,vline,(size_t)vlen)==vlen&&fsync(vfd)==0;
+   close(vfd);
+   if(vok)rename(vtmp,vpath);
+   else unlink(vtmp);
+  }
+ }
  return sync_directory(ROOT)?-1:0;
 }
 static int g_pkg_force_refresh,g_boot_files_updated;

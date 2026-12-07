@@ -1,5 +1,5 @@
 #!/bin/sh
-# b204: minimal rdinit — no Android. Prove userspace, shout on tty0, write HDD logs, reboot.
+# b206: minimal rdinit — no Android. Prove userspace, shout on tty0, write HDD logs, reboot.
 # Paired with dual-mirror ATV scratch (NVS+soft-RAM) + Orbis bootlog-strip.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 /bin/busybox --install -s /bin 2>/dev/null
@@ -11,7 +11,7 @@ mount -t tmpfs tmpfs /run 2>/dev/null
 mount -t tmpfs tmpfs /tmp 2>/dev/null
 
 UP=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
-MSG="*** ATV b204 PROBE: Linux reached /init @ ${UP}s — early boot OK ***"
+MSG="*** ATV b206 PROBE: Linux reached /init @ ${UP}s — early boot OK ***"
 echo "$MSG" >/dev/kmsg
 for _t in /dev/tty0 /dev/tty1 /dev/console; do
   [ -w "$_t" ] || continue
@@ -47,7 +47,7 @@ early_hdd_logs() {
  grep -q ' /mnt/ps4-early-log ' /proc/mounts || return 1
  mkdir -p "$dest"
  {
-  echo "PROBE b204 — minimal init (no Android). rdinit=/init reached userspace"
+  echo "PROBE b206 — minimal init (no Android). rdinit=/init reached userspace"
   echo "Uptime: $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s"
   echo "Cmdline: $(cat /proc/cmdline 2>/dev/null)"
   echo "Southbridge: $southbridge"

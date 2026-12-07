@@ -1685,6 +1685,45 @@ else:
 PY
 }
 
+# b206: on stock decompress, skip sanitize_boot_params only (not full b170).
+atv_kernel_ps4_b206_kexec_nosanitize_present() {
+	grep -q 'ps4 kexec b206 skip sanitize_boot_params' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b206_kexec_nosanitize() {
+	atv_kernel_ps4_b206_kexec_nosanitize_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec b206 skip sanitize_boot_params */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+needle = "\tsanitize_boot_params(boot_params_ptr);\n"
+idx = text.find(needle)
+if idx < 0:
+	raise SystemExit("b206: sanitize_boot_params call not found in misc.c")
+window = text[max(0, idx - 160) : idx]
+if "type_of_loader != 0xd0" in window:
+	# Already gated (b170); just stamp b206 mark.
+	text = text.replace(needle, mark + needle, 1)
+else:
+	text = text.replace(
+		needle,
+		mark
+		+ "\tif (boot_params_ptr->hdr.type_of_loader != 0xd0)\n"
+		"\t\tsanitize_boot_params(boot_params_ptr);\n",
+		1,
+	)
+misc.write_text(text)
+print("injected b206 skip sanitize_boot_params into misc.c")
+PY
+}
+
 # b205: on stock decompress (minimal tower), VGA-port zero ONLY.
 # Keep console_init (HDMI/tty0 goal). Do NOT re-apply full b170 or b171 —
 # those were Console-No; this isolates VGA MMIO alone on the b201+ stock path.
@@ -2531,9 +2570,9 @@ atv_kernel_inject_b163_kexec_arena() {
 	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
 		echo "ATV_MINIMAL_KEXEC_INJECT=1 — skipping b166–b191 experimental kexec skips"
-		# b205: soft-reboot scratch ruled out; retest VGA/console_init skip on *stock*
-		# decompress (b170/b171 only ran with the old experimental tower).
+		# b205: VGA-zero alone on stock (console_init kept). b206: sanitize skip alone.
 		atv_kernel_inject_b205_kexec_novga_console
+		atv_kernel_inject_b206_kexec_nosanitize
 		return 0
 	fi
 	atv_kernel_inject_b166_kexec_decompress_harden
@@ -2608,7 +2647,8 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b202_dense_scratch_present || missing+=("b202 dense scratch ATV5/ATV6 markers")
 	atv_kernel_ps4_b204_scratch_mirror_present || missing+=("b204 scratch NVS+RAM mirror")
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
-		atv_kernel_ps4_b205_kexec_novga_console_present || missing+=("b205 novga/console on stock decompress")
+		atv_kernel_ps4_b205_kexec_novga_console_present || missing+=("b205 VGA-zero on stock decompress")
+		atv_kernel_ps4_b206_kexec_nosanitize_present || missing+=("b206 skip sanitize_boot_params")
 	fi
 	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then
