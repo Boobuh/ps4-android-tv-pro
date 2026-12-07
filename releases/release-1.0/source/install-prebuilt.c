@@ -395,8 +395,19 @@ static int compatible_installation(void){
  else if(errno!=ENOENT)return 0;
  return 1;
 }
+static void log_in_app_checks_to_hdd(void *unused){
+ (void)unused;
+ notice("Logging in-app checks to HDD (logs/in-app-preflight.log)");
+ (void)atv_in_app_checks_log_to_hdd(notice);
+}
 static void install_or_boot(void *unused){
  (void)unused;struct stat st;
+ /* Elevated: persist every in-app check to HDD for FTP pull. */
+ notice("Logging in-app checks to HDD (logs/in-app-preflight.log)");
+ if(atv_in_app_checks_log_to_hdd(notice)){
+  failure("In-app checks hard-failed — see logs/in-app-preflight.log");
+  return;
+ }
 #ifdef RECOVERY_ONLY
  if(!installation_ready()){notice("Boot repair requires an existing completed Android TV installation.");return;}
  files[6]=open(ROOT "/system.sfs",O_RDONLY|O_NOFOLLOW);
@@ -473,9 +484,16 @@ static void install_or_boot(void *unused){
 int main(void){
  sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
  installer_ui_init();notice("HDD-only: /user/app/ps4-android on internal disk (no USB stick for assets or logs)");
- notice("In-app checks: HDD paths + SFO APP_VER (advisory)");
- if(atv_in_app_preflight(notice)){
-  failure("In-app preflight failed — USB/HDD path policy");
+ atv_preflight_capture_begin(notice);
+ {
+  char head[192];
+  snprintf(head,sizeof(head),"==== in-app checks (pre-root) ====\nbuild=%s\napp_ver=%s\n",ATV_BUILD_ID,ATV_APP_VER);
+  atv_preflight_capture_line(head);
+ }
+ notice("In-app checks: HDD paths + SFO APP_VER (advisory) — also buffered for HDD log");
+ if(atv_in_app_preflight(atv_preflight_capture_fn())){
+  (void)ps4_as_root(log_in_app_checks_to_hdd,NULL);
+  failure("In-app preflight failed — USB/HDD path policy (see logs/in-app-preflight.log)");
   goto end;
  }
  notice("Checking installation and free space");
@@ -487,8 +505,9 @@ int main(void){
  const char *name=i<BASE_ASSET_COUNT?names[i]:bundled_apps[i-BASE_ASSET_COUNT].file;
  char path[128];snprintf(path,sizeof(path),ASSET_ROOT "/%s",name);files[i]=open(path,O_RDONLY);if(files[i]<0){notice("Package content missing. Nothing installed.");goto end;}}
  notice("Checking package linux.elf size/CRC");
- if(atv_package_linux_elf_check(notice)){
-  failure("Package linux.elf check failed — reinstall PKG");
+ if(atv_package_linux_elf_check(atv_preflight_capture_fn())){
+  (void)ps4_as_root(log_in_app_checks_to_hdd,NULL);
+  failure("Package linux.elf check failed — see logs/in-app-preflight.log");
   goto end;
  }
  if(ps4_as_root(install_or_boot,NULL)){boot_requested=0;notice("Could not obtain or restore required console filesystem access.");}

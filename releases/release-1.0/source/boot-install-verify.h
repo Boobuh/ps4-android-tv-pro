@@ -13,6 +13,13 @@ int atv_hdd_only_paths_ok(atv_boot_verify_log_fn log);
 int atv_sfo_app_ver_check(atv_boot_verify_log_fn log);
 /* Size+CRC of package linux.elf under /app0/assets. 0 ok, -1 bad. */
 int atv_package_linux_elf_check(atv_boot_verify_log_fn log);
-/* Run all pre-install/boot gates; returns 0 if every check passes. */
+/* Run light pre-root gates; returns 0 if every hard check passes. */
 int atv_in_app_preflight(atv_boot_verify_log_fn log);
+/* Buffer UI/check lines in memory until HDD flush (pre-root). */
+void atv_preflight_capture_begin(atv_boot_verify_log_fn ui);
+void atv_preflight_capture_line(const char *line);
+atv_boot_verify_log_fn atv_preflight_capture_fn(void);
+/* After elevation: write buffered + full re-check to logs/in-app-preflight.log
+ * and logs/boot-verify-crc.log. Returns 0 ok, -1 hard fail (USB policy). */
+int atv_in_app_checks_log_to_hdd(atv_boot_verify_log_fn ui);
 #endif

@@ -214,7 +214,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (Â
 | b208 norsdp-hdd | `0x666415c8` / initrd `0x4f0c6c82` | Skip **`get_rsdp_addr` alone** on stock; append boot-path-check; HDD `pre-jump-summary.log`; SFO **01.18** | **?** | May be superseded by b209 before console mark |
 | b209 hdd-only | `0x666415c8` / initrd `0x3cd59f08` | Enforce **HDD-only** (skip removable USB; p27 only); stronger verify; SFO **01.19** | **?** | Superseded by b210 before console mark |
 | b210 ui-checks | `0x666415c8` / initrd `0x02ee2b01` | In-app preflight (HDD/SFO/linux.elf) + **boot CRC** + safe-area **word wrap**; SFO **01.20** | **?** | Preflight false-fail on console before stamp refresh |
-| b211 preflight-fix | `0x666415c8` / initrd `0x968d5f86` | SFO advisory; `/app0` open without `O_NOFOLLOW`; linux.elf after asset open; SFO **01.21** | **?** | **Shipping** |
+| b211 preflight-fix | `0x666415c8` / initrd `0x968d5f86` | SFO advisory; `/app0` open without `O_NOFOLLOW`; linux.elf after asset open; SFO **01.21** | **?** | Superseded by b212 |
+| b212 check-logs | `0x666415c8` / initrd `0xd4e78b36` | Persist all in-app checks to `logs/in-app-preflight.log` + `boot-verify-crc.log`; SFO **01.22** | **?** | **Shipping** |
 
 **Yes â€” track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

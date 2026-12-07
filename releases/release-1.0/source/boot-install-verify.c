@@ -465,3 +465,155 @@ int atv_in_app_preflight(atv_boot_verify_log_fn log)
 	(void)atv_sfo_app_ver_check(log);
 	return failures ? -1 : 0;
 }
+
+/* ---- HDD log capture (FTP: logs/in-app-preflight.log, boot-verify-crc.log) ---- */
+#define ATV_PREFLIGHT_CAP_MAX 12288
+static char g_preflight_cap[ATV_PREFLIGHT_CAP_MAX];
+static size_t g_preflight_cap_len;
+static atv_boot_verify_log_fn g_preflight_ui;
+static char g_crc_cap[ATV_PREFLIGHT_CAP_MAX];
+static size_t g_crc_cap_len;
+static int g_crc_mode;
+
+static void atv_buf_append(char *buf, size_t *len, size_t max, const char *line)
+{
+	size_t n;
+	if (!line || !buf || !len || max < 2)
+		return;
+	n = strlen(line);
+	if (n == 0)
+		return;
+	if (*len + n + 2 >= max)
+		return;
+	memcpy(buf + *len, line, n);
+	*len += n;
+	if (line[n - 1] != '\n' && *len + 1 < max)
+		buf[(*len)++] = '\n';
+	buf[*len] = 0;
+}
+
+static void atv_preflight_cap_reset(void)
+{
+	g_preflight_cap_len = 0;
+	g_preflight_cap[0] = 0;
+}
+
+void atv_preflight_capture_begin(atv_boot_verify_log_fn ui)
+{
+	g_preflight_ui = ui;
+	g_crc_mode = 0;
+	atv_preflight_cap_reset();
+}
+
+void atv_preflight_capture_line(const char *line)
+{
+	if (!line)
+		return;
+	if (g_preflight_ui)
+		g_preflight_ui(line);
+	atv_buf_append(g_preflight_cap, &g_preflight_cap_len, sizeof(g_preflight_cap), line);
+	if (g_crc_mode)
+		atv_buf_append(g_crc_cap, &g_crc_cap_len, sizeof(g_crc_cap), line);
+}
+
+atv_boot_verify_log_fn atv_preflight_capture_fn(void)
+{
+	return atv_preflight_capture_line;
+}
+
+static int atv_write_root_log(const char *name, const char *body, size_t body_len)
+{
+	char dir[sizeof(ROOT) + 8], path[sizeof(ROOT) + 64], tmp[sizeof(ROOT) + 72];
+	int fd, ok;
+
+	snprintf(dir, sizeof(dir), "%s/logs", ROOT);
+	(void)mkdir(ROOT, 0755);
+	(void)mkdir(dir, 0755);
+	snprintf(path, sizeof(path), "%s/logs/%s", ROOT, name);
+	snprintf(tmp, sizeof(tmp), "%s.next", path);
+	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+	if (fd < 0)
+		return -1;
+	ok = 1;
+	if (body_len > 0 && write(fd, body, body_len) != (ssize_t)body_len)
+		ok = 0;
+	if (ok && fsync(fd))
+		ok = 0;
+	close(fd);
+	if (!ok) {
+		unlink(tmp);
+		return -1;
+	}
+	if (rename(tmp, path)) {
+		unlink(tmp);
+		return -1;
+	}
+	return 0;
+}
+
+static void atv_cap_section(const char *title)
+{
+	char line[160];
+	snprintf(line, sizeof(line), "\n== %s ==\n", title);
+	atv_preflight_capture_line(line);
+}
+
+int atv_in_app_checks_log_to_hdd(atv_boot_verify_log_fn ui)
+{
+	char header[320];
+	int hard = 0;
+	int crc_rc;
+
+	g_preflight_ui = ui;
+	snprintf(header, sizeof(header),
+		 "\n==== in-app checks (post-root) ====\nbuild=%s\napp_ver=%s\nroot=%s\n",
+		 ATV_BUILD_ID, ATV_APP_VER, ROOT);
+	atv_preflight_capture_line(header);
+
+	atv_cap_section("HDD-only paths");
+	if (atv_hdd_only_paths_ok(atv_preflight_capture_line))
+		hard = 1;
+
+	atv_cap_section("SFO APP_VER");
+	(void)atv_sfo_app_ver_check(atv_preflight_capture_line);
+
+	atv_cap_section("package linux.elf");
+	if (atv_package_linux_elf_check(atv_preflight_capture_line))
+		hard = 1;
+
+	atv_cap_section("package-build-id stamp");
+	atv_package_build_stamp_note(atv_preflight_capture_line);
+
+	atv_cap_section("boot/ size+CRC verify");
+	g_crc_cap_len = 0;
+	g_crc_cap[0] = 0;
+	g_crc_mode = 1;
+	snprintf(header, sizeof(header), "build=%s\nboot_root=%s/boot\n", ATV_BUILD_ID, ROOT);
+	atv_preflight_capture_line(header);
+	crc_rc = atv_boot_assets_verify(ROOT "/boot", atv_preflight_capture_line);
+	g_crc_mode = 0;
+	snprintf(header, sizeof(header), "boot_verify_rc=%d\n", crc_rc);
+	atv_preflight_capture_line(header);
+
+	atv_cap_section("boot path preflight");
+	(void)atv_boot_path_preflight(ROOT "/boot", atv_preflight_capture_line);
+
+	snprintf(header, sizeof(header), "\n==== result: %s ====\n", hard ? "HARD_FAIL" : "OK_OR_WARN");
+	atv_preflight_capture_line(header);
+
+	if (atv_write_root_log("in-app-preflight.log", g_preflight_cap, g_preflight_cap_len)) {
+		if (ui)
+			ui("WARN: could not write logs/in-app-preflight.log\n");
+	} else if (ui) {
+		ui("Wrote logs/in-app-preflight.log (HDD)\n");
+	}
+
+	if (atv_write_root_log("boot-verify-crc.log", g_crc_cap, g_crc_cap_len)) {
+		if (ui)
+			ui("WARN: could not write logs/boot-verify-crc.log\n");
+	} else if (ui) {
+		ui("Wrote logs/boot-verify-crc.log (HDD)\n");
+	}
+
+	return hard ? -1 : 0;
+}
