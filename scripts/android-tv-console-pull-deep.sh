@@ -88,7 +88,7 @@ if [[ -f "$PREV" ]]; then
 fi
 
 echo "--- log presence (current logs/) ---"
-for want in progress.log bootstrap.log kernel.log kernel-tail.log hardware.txt \
+for want in early-boot-scratch.log progress.log bootstrap.log kernel.log kernel-tail.log hardware.txt \
   android-stages.log android.log running.log display-ready.log; do
   p="$OUT/$(echo "${PREFIX}/logs/${want}" | tr '/' '_')"
   [[ -f "$p" ]] && echo "HAVE $want ($(wc -c <"$p") bytes)" || echo "MISSING $want"

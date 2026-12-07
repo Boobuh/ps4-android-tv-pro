@@ -6,6 +6,7 @@ PS4_ATV_KNOWN_LOGS="$(cat <<'EOF'
 launcher.log|logs/launcher.log|Every app open (Orbis prep)
 kexec-prep.log|logs/kexec-prep.log|Pre-jump kexec diag (b154+, no UART)
 kexec-e820.log|logs/kexec-e820.log|e820 map at handoff (b155+, FTP)
+early-boot-scratch.log|logs/early-boot-scratch.log|ATV0–ATV6 soft-reboot scratch (b192+)
 pstore-last-boot.txt|logs/pstore-last-boot.txt|Prior kernel console from ramoops (b156+)
 progress.log|logs/progress.log|Linux initramfs started
 bootstrap.log|logs/bootstrap.log|Early init (cmdline snapshot)

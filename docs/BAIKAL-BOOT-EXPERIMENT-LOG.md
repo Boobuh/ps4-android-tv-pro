@@ -122,7 +122,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | Loader Baikal quiesce (8 cells) | **CLOSED — all No** (b200) |
 | Probe `/init` without new kernel path | **No** bootstrap (b178, b198–b200) |
 | Experimental kexec skip tower / minimal injects | **No** — **b201** 2026-12-07 ~01:36 still pre-`/init` |
-| Dense scratch ATV5/ATV6 (UART proxy) | **b202** shipped — soft power then read `early-boot-scratch.log` |
+| Dense scratch ATV5/ATV6 (UART proxy) | **b202**→**b203** — soft power then read `early-boot-scratch.log` |
+| Orbis bootlog-strip (no Android refresh) | **b203** — countdown + boot sync only; same kernel path |
 | feeRnt DM/login amdgpu blackscreen | **Wrong layer** for pre-`/init` |
 | Builtin `earlycon` @ `0xC890E000` | **Do not re-enable** (b188) |
 | Soft-reboot after successful kexec | Orbis timer **cannot** run; use console soft power for scratch |
@@ -196,7 +197,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b199 qcell6-probe | `0xb08ddaec` / initrd `0x058eee3f` | Matrix **cell 6** MSI\|GPU + probe | **No** | **2026-12-07 ~01:04** — kexec **9/state=2**, no bootstrap |
 | b200 qcell2-probe | `0xb08ddaec` / initrd `0x96a08483` | Matrix **cell 2** MSI only + probe | **No** | **2026-12-07 ~01:19** — matrix **CLOSED** |
 | b201 minimal-probe | `0xc22d4e54` / initrd `0x3de5c3d8` | Minimal injects + probe | **No** | **2026-12-07 ~01:36** — kexec OK, no bootstrap |
-| b202 dense-scratch | `0x51068b21` / initrd `0xfd30e377` | ATV5 after decompress_kernel, ATV6 before enter; minimal+probe | **?** | **Shipped** — soft power; read `early-boot-scratch.log` |
+| b202 dense-scratch | `0x51068b21` / initrd `0xfd30e377` | ATV5 after decompress_kernel, ATV6 before enter; minimal+probe | **?** | FTP only — console never Package-Installed before b203 |
+| b203 bootlog-strip | `0x51068b21` / initrd `0x1d6796e3` | Orbis strip: boot sync + HDMI countdown + probe/HDD only; keep ATV5/ATV6 | **?** | **Shipping** — soft power for scratch |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -322,7 +324,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 34 | b199 | Matrix cell 6 MSI\|GPU + keep probe | **No** — 2026-12-07 ~01:04 pre-`/init` |
 | 35 | b200 | Matrix cell 2 MSI only + probe | **No** — 2026-12-07 ~01:19 — **matrix CLOSED** |
 | 36 | b201 | Minimal kexec injects (drop b166–b191 skip tower) + probe | **No** — 2026-12-07 ~01:36 pre-`/init` |
-| 37 | b202 | Dense ATV5/ATV6 decompress scratch + minimal + probe | **Shipped** — soft power for scratch |
+| 37 | b202 | Dense ATV5/ATV6 decompress scratch + minimal + probe | FTP only — superseded by b203 before console install |
+| 38 | b203 | Bootlog-strip Orbis (skip Android refresh) + dense scratch + probe | **Shipping** — soft power for scratch |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -339,9 +342,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest pull (2026-12-07 ~01:36):** **b201** installed, kernel `0xc22d4e54`, verify 5/5, kexec **9/state=2**, **no** `bootstrap.log`. Minimal injects **ruled out** as sole fix.
+**Latest pull (2026-12-07 ~01:52):** Console still **b201** (`0xc22d4e54`), verify 5/5, kexec-prep **9/state=2**, **no** `bootstrap.log`. Scratch `0xa7b30c61` = `unknown_nonzero` (power-cycle garbage — not ATV0–6). **b202 never installed.**
 
-**Latest ship (pending install):** **b202** `1.1-b202-dense-scratch` — ATV5/ATV6 dense scratch (UART ladder without wires) + minimal + probe. **Soft power** after hang → reopen app → check `early-boot-scratch.log` / on-screen scratch decode.
+**Prior pull (2026-12-07 ~01:36):** **b201** — minimal injects **ruled out** as sole fix.
+
+**Latest ship (pending install):** **b203** `1.1-b203-bootlog-strip` — Orbis strip to boot+HDMI/HDD logs; keeps b202 ATV5/ATV6 dense scratch + probe. **Soft power** after hang → reopen → `early-boot-scratch.log` / on-screen decode.
 
 **Note:** feeRnt 6.15.4 blackscreen patches are **DM/login-time amdgpu** (Aeolia/Belize) — **wrong layer** for this pre-`/init` hang.
 
@@ -374,7 +379,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 | Idea | Why deferred |
 |------|----------------|
 | Physical UART @ `0xC890E000` 9600 8N1 | Best signal for **pre-`bootstrap`**; needs hardware — see **UART ladder** above (predict lines; need last rung) |
-| Denser decompress scratch stamps (no wires) | **b202 shipping** — ATV5/ATV6; soft power required |
+| Denser decompress scratch stamps (no wires) | **b203** carries b202 ATV5/ATV6 — soft power required |
 | Bluetooth as serial | **Not possible** — separate Marvell SDIO; dead before Android |
 | Swap to 5.4 neocine kernel | Full Android stack rebuild |
 | More boot profile sweeps | Policy: no matrix until `bootstrap.log` once |

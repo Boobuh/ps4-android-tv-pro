@@ -375,10 +375,21 @@ static void install_or_boot(void *unused){
 #endif
  if(!compatible_installation()){notice("Different storage edition or unknown installation. Existing data preserved.");return;}
  if(installation_ready()){
-  notice("Checking installed files against this package (boot sync runs every launch)");
   uint64_t check_start=sceKernelGetProcessTime();
   if(path_stat(ROOT "/system.sfs",&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=SYSTEM_BYTES){
    failure("Installed image is missing or has the wrong size");return;}
+#if defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT
+  /* b203: boot sequence + on-screen / HDD logs only — skip Android asset refresh. */
+  notice("MINIMAL boot: sync kernel/initramfs only (no Android/graphics/wifi refresh)");
+  if(install_boot()){boot_failure("Boot files need recovery; Android data preserved");return;}
+  {char took[96];uint64_t ms=(sceKernelGetProcessTime()-check_start)/1000;
+   snprintf(took,sizeof(took),"Boot sync in %llu.%01llu s",(unsigned long long)(ms/1000),(unsigned long long)(ms%1000/100));notice(took);}
+  show_previous_failure();
+  notice("MINIMAL: Linux handoff — soft power after white LED for scratch/HDD logs");
+  request_boot();
+  return;
+#else
+  notice("Checking installed files against this package (boot sync runs every launch)");
   if(install_translation()){failure("Cannot install app compatibility files; Android data preserved");return;}
   if(install_bundled_apps()){failure("Cannot install bundled apps; Android data preserved");return;}
   if(install_graphics()){failure("Cannot update graphics files; Android data preserved");return;}
@@ -391,6 +402,7 @@ static void install_or_boot(void *unused){
   pause_before_linux();
   request_boot();
   return;
+#endif
  }
  struct statfs space;int disk=open("/user",O_RDONLY|O_DIRECTORY);
  if(disk<0){failure("Cannot open internal storage");return;}

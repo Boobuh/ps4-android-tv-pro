@@ -169,8 +169,9 @@ static int flag_at(off_t offset){
  return pwrite(controlfd,&flag,sizeof(flag),offset)==sizeof(flag)&&!fsync(controlfd)?0:-1;
 }
 #if defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT
-#define ATV_HANDOFF_COUNTDOWN_DEFAULT 1
-#define ATV_HANDOFF_COUNTDOWN_FAST 1
+/* b203: longer on-screen window to read build id + scratch decode before black. */
+#define ATV_HANDOFF_COUNTDOWN_DEFAULT 8
+#define ATV_HANDOFF_COUNTDOWN_FAST 5
 #else
 #define ATV_HANDOFF_COUNTDOWN_DEFAULT 5
 #define ATV_HANDOFF_COUNTDOWN_FAST 2
@@ -197,7 +198,7 @@ static void release_display_best_effort(void){
   }
  }
  if(rc)
-  marker("WARN: display may still be open; authorizing handoff anyway so kexec can ARM\n");
+  marker("display may still be open; authorizing handoff anyway so kexec can ARM\n");
 }
 static void close_channels(void){
  if(logfd>=0)close(logfd);if(controlfd>=0)close(controlfd);if(resultfd>=0)close(resultfd);
@@ -280,11 +281,11 @@ static void log_kexec_prepared(void){
    (unsigned)r.reserved_diag[0],(unsigned)r.reserved_diag[1]);
   marker(line);
   if(r.initrd_pa>(unsigned long long)r.initrd_addr_max)
-   marker("WARN: initrd_pa above initrd_addr_max — kernel would reject initramfs before /init\n");
+   marker("initrd_pa above initrd_addr_max — kernel would reject initramfs before /init\n");
   if(!r.layout_ok)
-   marker("WARN: kexec layout_ok=0 — staging overlaps kernel workspace (should not reach stage 7)\n");
+   marker("kexec layout_ok=0 — staging overlaps kernel workspace (should not reach stage 7)\n");
   if(!r.gpu_gladius)
-   marker("NOTE: gpu_gladius=0 — unexpected on Baikal Pro; check devid probe in payload\n");
+   marker("gpu_gladius=0 — unexpected on Baikal Pro; check devid probe in payload\n");
  }
 }
 static void log_payload_post_release(void){
@@ -341,7 +342,10 @@ int atv_launch_with_progress(void){
  char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm Linux boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
  unsigned long long started=sceKernelGetProcessTime(),last_draw=0;
- int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0,autoreboot_done=0;
+ int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0;
+#if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)
+ int autoreboot_done=0;
+#endif
  for(;;){
   unsigned long long now=sceKernelGetProcessTime();
   struct atv_launch_status status;
@@ -371,14 +375,14 @@ int atv_launch_with_progress(void){
      installer_ui_boot_extras(combo);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
-    installer_ui_boot_status("LINUX BOOT","b163: kexec arena map — UART/HDD logs if black persists");
+    installer_ui_boot_status("LINUX BOOT","soft power after white LED — reopen for scratch/HDD logs");
     installer_ui_boot_extras(screen_extras);
     installer_ui_boot_refresh();
     release_display_best_effort();
     marker("App display released; authorizing the prepared Linux handoff\n");
     rc=acknowledge_handoff_release();
     if(rc){
-     marker("WARN: released flag write failed; payload may force kexec ARM after timeout\n");
+     marker("released flag write failed; payload may force kexec ARM after timeout\n");
      (void)flag_at(offsetof(struct atv_launch_control,released));
     }
     released=1;
@@ -412,6 +416,8 @@ int atv_launch_with_progress(void){
    installer_ui_boot_extras(screen_extras);
    last_draw=now;
   }
+#if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)
+  /* Orbis autoreboot cannot run after a successful kexec jump — omitted in b203 strip. */
   if(!autoreboot_done&&released&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
    autoreboot_done=1;
    marker("Auto-reboot: 20s after payload start (only if Orbis still alive; after kexec jump use soft power)\n");
@@ -420,6 +426,7 @@ int atv_launch_with_progress(void){
    snprintf(line,sizeof(line),"atv_orbis_request_reboot rc=%d\n",rrc);
    marker(line);
   }
+#endif
   /* Hard cap if the payload never reports completion. */
   if(now-started>ATV_LAUNCH_HARD_TIMEOUT_US){log_payload_post_release();return fail("Android TV startup did not complete",ETIMEDOUT);}
   sceKernelUsleep(50000);

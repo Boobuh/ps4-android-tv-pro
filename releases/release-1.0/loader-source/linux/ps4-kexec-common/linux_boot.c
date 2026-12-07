@@ -604,25 +604,22 @@ static void cpu_quiesce_gate(void *arg)
 int hook_icc_query_nowait(u8 *icc_msg)
 {
     kern.printf("hook_icc_query_nowait called\n");
-    
-    // We need reset bt/wifi, so disable it, we re-enable it when the kernel boot
-    //In alternative we can re-enable it here, but sometimes that give problems.. 
+
+#if !defined(ATV_MINIMAL_BOOT) || !ATV_MINIMAL_BOOT
+    /* Full path: reset BT/WiFi before jump (re-enabled by Linux). */
     kern.wlanbt(0x2);
+#endif
 
+    /* ACPI fix is required for the Linux boot contract — keep even in minimal. */
     fix_acpi_tables((void*)PA_TO_DM(0xe0000), 0xe0000);
-
     kern.printf("ACPI tables fixed\n");
 
-    // Transition to BSP and halt other cpus
-    // smp_no_rendevous_barrier is just nullsub, but it is treated specially by
-    // smp_rendezvous. This is the easiest way to do this, since we can't assume
-    // we're already running on BSP. Since smp_rendezvous normally waits on all
-    // cpus to finish the callbacks, we just never return...
+    /* Transition to BSP and halt other cpus. smp_no_rendevous_barrier is nullsub
+     * but treated specially by smp_rendezvous; we never return from the gate. */
     kern.smp_rendezvous(kern.smp_no_rendevous_barrier,
                         cpu_quiesce_gate,
                         kern.smp_no_rendevous_barrier, NULL);
 
-    // should never reach here
     kern.printf("hook_icc_query_nowait: unreachable (?)\n");
     return 0;
 }
