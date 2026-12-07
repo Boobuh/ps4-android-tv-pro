@@ -1,17 +1,23 @@
 # Internal HDD only (no USB for Android TV)
 
-This Baikal Pro fork does **not** require a USB stick for:
+This Baikal Pro fork’s **app and Linux runtime never use a USB stick** for install, Android, boot assets, or logs.
 
 | Task | Where it happens |
 | --- | --- |
-| **PKG install** | GoldHEN Package Installer from `/data/pkg/` (FTP upload) or USB — *optional* USB only to copy the PKG file |
-| **Android system** | `/user/app/ps4-android/` on the PS4 **internal** user partition |
+| **PKG file delivery** | Prefer FTP → `/data/pkg/` then GoldHEN Package Installer. Copying the PKG on a USB stick is *only* a way to feed Package Installer — our app never reads that stick. |
+| **Android system** | `/user/app/ps4-android/` on the PS4 **internal** user partition (disk **partition 27**) |
 | **Boot assets** | `/user/app/ps4-android/boot/` (kernels, initramfs, cmdline) |
-| **All logs** | `/user/app/ps4-android/logs/` and `logs/previous/` — pull with GoldHEN FTP |
+| **All logs** | `/user/app/ps4-android/logs/` (+ `logs/previous/`) — pull with GoldHEN FTP |
 
-Linux syncs logs to that folder every **10 s** while starting (`keep_logs` in `androidtv-ps4-start`). Orbis writes `launcher.log` before kexec.
+### How Linux picks the drive
 
-**You do not need to plug in a USB stick for logs.** Optional USB–UART is only for serial kernel printk (see `docs/BAIKAL-BOOT-LOGGING.md`).
+`androidtv-ps4-start` / probe `init` select **`/dev/sdX27` only**, and **skip** `sysfs …/removable=1` (USB mass-storage sticks). The internal HDD is found by Sony’s partition 27 + EAP key, not by “first USB disk”.
+
+### Not USB storage
+
+- DualShock / “USB CONTROLLER” onboarding slides = gamepad, not a stick  
+- `hardware.txt` may list USB **controllers** for diag; that is not log export  
+- Optional USB–UART is serial printk only (`docs/BAIKAL-BOOT-LOGGING.md`), never a filesystem for logs  
 
 ### Verify a build
 
@@ -36,4 +42,4 @@ Then reinstall the PKG and open the app (expect long GiB copy, not a 2-second sk
 | **Black after handoff** | Linux took HDMI — **Lineage only appears if the 6.15 kernel actually boots** |
 | **White / blue LED, frozen** | Linux likely **never** started → no Lineage, no `progress.log` on HDD |
 
-Each new PKG build (`1.1-b148-sync-ui`, …) **forces** refresh of `bzImage-baikal` + `initramfs.cpio.xz` on HDD when you open the app once (`package-build-id` stamp). Android **system** (`system.sfs` / `data.img`) is **not** wiped unless you run the wipe script.
+Each new PKG build forces refresh of `bzImage-baikal` + `initramfs.cpio.xz` on HDD when you open the app once (`package-build-id` stamp). Android **system** (`system.sfs` / `data.img`) is **not** wiped unless you run the wipe script.

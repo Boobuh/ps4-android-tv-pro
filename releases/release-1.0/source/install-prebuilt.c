@@ -29,6 +29,8 @@
 #ifndef ROOT
 #define ROOT "/user/app/ps4-android"
 #endif
+/* HDD-only: ROOT is always the internal PS4 user partition path. Do not add
+ * USB /mnt/usb* fallbacks for assets or logs. */
 /* Boot files live in this app's own folder. The shared /data/linux/boot is
  * left alone, because another PS4 Linux setup may already own it. */
 #ifndef BOOT_PARENT
@@ -461,7 +463,7 @@ static void install_or_boot(void *unused){
 }
 int main(void){
  sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
- installer_ui_init();notice("Android TV uses the internal HDD only (no USB stick for install or logs)");
+ installer_ui_init();notice("HDD-only: /user/app/ps4-android on internal disk (no USB stick for assets or logs)");
  notice("Checking installation and free space");
  for(int i=0;i<ASSET_COUNT;i++)files[i]=-1;
  for(int i=0;i<ASSET_COUNT;i++){

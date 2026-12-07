@@ -103,9 +103,13 @@ def main():
     if auto_name in entries and start_name in entries:
         entries[auto_name] = (entries[auto_name][0], entries[start_name][1])
     start_blob = entries[start_name][1].decode('utf-8', errors='replace')
-    for forbidden in ('/mnt/usb-report', 'AndroidTV-PS4-logs', 'plug in a FAT', 'plug in a USB'):
+    for forbidden in ('/mnt/usb-report', '/mnt/usb', 'AndroidTV-PS4-logs',
+                      'AndroidTV-PS4-startup-logs', 'plug in a FAT', 'plug in a USB',
+                      'exFAT USB', 'copy logs to a USB'):
         if forbidden in start_blob:
             raise SystemExit(f'HDD-only policy: {start_name} must not mention {forbidden!r}')
+    if 'removable' not in start_blob or '27' not in start_blob:
+        raise SystemExit('HDD-only policy: start script must select internal p27 and skip removable disks')
     source=ROOT/'power/android-supervisor.c'
     power=build_android_supervisor(source)
     name='usr/sbin/android-supervisor';entries[name]=(entries[name][0],power)

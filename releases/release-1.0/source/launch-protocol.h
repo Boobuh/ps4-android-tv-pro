@@ -10,6 +10,8 @@
 #ifndef ATV_RESULT_PATH
 #define ATV_RESULT_PATH "/data/atv-payload-result.bin"
 #endif
+/* HDD-only: Orbis app, boot assets, and logs live on the internal user
+ * partition. Never use USB mass-storage paths for install or diagnostics. */
 #ifndef ATV_APP_ROOT
 #define ATV_APP_ROOT "/user/app/ps4-android"
 #endif

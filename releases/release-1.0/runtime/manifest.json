@@ -2,9 +2,9 @@
   "initramfs_sha256": "8c0436f3501030386fd2229ded0839ff03924d5e0bb1bf76a2a64a0e697c846d",
   "text_files": {
     "init": "df13c69bc8d029ce57c49101301d9d938310be611c54f3fafb374cf6c53ac74d",
-    "usr/sbin/androidtv-ps4-start": "2e6e6ad952296d2e73360ab17eaad82d36ef2babf59a580a39338810b3f28ba3",
+    "usr/sbin/androidtv-ps4-start": "46f029b7b9139ff4de98495822c94568578cb4757df62b7e21ca2614253b1891",
     "opt/androidtv-ps4/android-child.sh": "4a1551aff5ead43e307faf96a8e943eef9234fe5c24f3355d58da253801156b3",
-    "opt/androidtv-ps4/autoboot.sh": "2e6e6ad952296d2e73360ab17eaad82d36ef2babf59a580a39338810b3f28ba3",
+    "opt/androidtv-ps4/autoboot.sh": "46f029b7b9139ff4de98495822c94568578cb4757df62b7e21ca2614253b1891",
     "opt/androidtv-ps4/androidtv-ps4.rc": "bd50600a0616cedcb48a2a6189a45fe25a7d14c6ebf52ced33c7524d2e44dd15",
     "opt/androidtv-ps4/bpfloader.rc": "aef3af91463902a43d4c00c6e8ed641f35e66db69ba04f3ee533c6a4246d0670",
     "opt/androidtv-ps4/init.rc": "a6ab53bde38ceb183068e48ccade1c8aafe68c4b14e904c875c2857d608cc672",

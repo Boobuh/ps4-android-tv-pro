@@ -43,7 +43,7 @@ hardware_report() {
    drv=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)
    echo " ${d##*/} $(cat "$d/vendor"):$(cat "$d/device") ${drv:-none}"
   done
-  echo; echo "USB devices:"
+  echo; echo "USB controllers (diag only — install/logs use internal HDD p27, never a USB stick):"
   for d in /sys/bus/usb/devices/*; do
    [ -r "$d/idVendor" ] && echo " ${d##*/} $(cat "$d/idVendor"):$(cat "$d/idProduct") $(cat "$d/product" 2>/dev/null)"
   done
@@ -120,12 +120,14 @@ on_exit() {
 }
 trap on_exit EXIT
 touch /run/androidtv-ps4/bootstrap-active
-# The internal drive is the disk with Sony's partition 27; no USB stick has
-# one. A stick left in from installing the PKG can take the sda name first.
+# HDD-only: Sony user partition 27 on the internal drive. USB sticks never have
+# p27; also skip sysfs removable=1 so a stick cannot win even if mis-partitioned.
 internal_disk() {
  for disk in /sys/block/sd*; do
-  [ -b "/dev/${disk##*/}27" ] || continue
-  echo "/dev/${disk##*/}27"; return 0
+  name=${disk##*/}
+  [ -b "/dev/${name}27" ] || continue
+  [ "$(cat "$disk/removable" 2>/dev/null)" = "1" ] && continue
+  echo "/dev/${name}27"; return 0
  done
  return 1
 }
