@@ -4,7 +4,7 @@ When Linux never writes `bootstrap.log` / `progress.log` after handoff, the next
 
 | Profile | VRAM (then fallbacks) | Cmdline |
 |--------|------------------------|---------|
-| 0 | `vram.txt`, 4096, 2048 | `bootargs.txt` (package) |
+| 0 | **`vram.txt` first** (then 4096 / 2048) | `bootargs.txt` (package) — b227+ honors file even when &lt;4096 |
 | 1 | 4096, 2048, 3072 | Neocine-like (working PS4 Linux on Pro) |
 | 2 | 4096, 3072, 2048 | Minimal `nomodeset` |
 | 3 | 2048, 4096, 3072 | Neocine-like (Slim-style map) |

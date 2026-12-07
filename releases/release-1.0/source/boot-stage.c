@@ -342,7 +342,7 @@ static void write_pre_jump_summary(void *unused){
  n=snprintf(sum,sizeof(sum),
   "build=%s\napp_ver=%s\nboot_dir=%s\nbaikal_kernel=bzImage-baikal\n"
   "stage=7 handoff_next=1\n"
-  "note=after jump expect black HDMI until /init; soft power then pull logs/\n"
+  "note=after jump: black HDMI OK; wait 2-3 min if LED stays lit before soft power; pull logs/\n"
   "look_for=bootstrap.log progress.log boot-path-check.log kexec-prep.log "
   "in-app-preflight.log boot-verify-crc.log boot-screen.log\n"
   "%s",

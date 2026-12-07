@@ -7,7 +7,7 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b226-r2-neocine-ref",
+  "active_build": "1.1-b227-r2-vram1024-honor",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
@@ -79,9 +79,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "in_test",
-      "build": "b226",
+      "build": "b227",
       "priority": 2,
-      "note": "b226: feeRnt 5.4.247-neocine bzImage + rescue initramfs (xz) via ATV kexec; vram=1024; L2 off. Yes=HDMI/Linux via our loader → 6.15 stack. No=white LED → ATV loader vs linux-1024mb."
+      "note": "b226 contaminated: vram.txt=1024 but profile0 forced kexec vram_mb=4096 (stage11 OK, white LED). b227 honors vram.txt first; expect vram_mb=1024 in kexec-prep. Wait 2-3min for HDMI before soft power if LED stays lit."
     },
     "R3": {
       "axis": "reference",
@@ -131,6 +131,7 @@
     "L2 setup_mtrr skip alone as sole hang (b223 closed)",
     "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)",
     "L2 page0 EBDA memset skip alone as sole hang (b225 closed)",
-    "L2 GDT/CR3 skip-with-jump (explicit ban)"
+    "L2 GDT/CR3 skip-with-jump (explicit ban)",
+    "R2 mark from b226 alone (vram forced 4096 — use b227)"
   ]
 }

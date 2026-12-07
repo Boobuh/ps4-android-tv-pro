@@ -166,13 +166,17 @@ static inline void atv_profile_vram_triplet(int profile, int vram_file, int *a, 
 		*c = 0;
 		return;
 	default:
-		/* Pro must try 4G VRAM first (matches working PS4 Linux); file is authoritative when >= 4096. */
-		if (vram_file >= 4096)
+		/* Profile 0: vram.txt is authoritative when present (b227).
+		 * b226 R2 shipped vram.txt=1024 for linux-1024mb parity but this path
+		 * forced 4096 first — kexec_load succeeded @4G so 1024 never ran. */
+		if (vram_file > 0)
 			*a = vram_file;
 		else
 			*a = 4096;
-		*b = (vram_file > 0 && vram_file != *a) ? vram_file : 3072;
-		*c = 2048;
+		*b = (*a != 4096) ? 4096 : 3072;
+		*c = (*a != 2048 && *b != 2048) ? 2048 : 1024;
+		if (*c == *a || *c == *b)
+			*c = 0;
 		return;
 	}
 }

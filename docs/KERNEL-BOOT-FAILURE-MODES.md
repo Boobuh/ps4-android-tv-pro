@@ -107,7 +107,8 @@ flowchart LR
 - **Ruled out b223 / L2-MTRR:** skip loader **`setup_mtrr()`** alone — same white LED / no bootstrap.
 - **Ruled out b224 / L2-ident:** Orbis-ident PDP rewrite skip alone — same white LED / no bootstrap.
 - **Ruled out b225 / L2-page0:** skip page0 EBDA **`memset((void*)0,0,0x1000)`** alone — same white LED / no bootstrap → **L2 CLOSED**.
-- **Trying b226 / R2:** feeRnt **5.4 neocine** + rescue initramfs through **ATV kexec** (vram 1024). Separates loader vs 6.15 stack.
+- **b226 / R2 contaminated:** neocine via ATV kexec reached **stage=11** / white LED, but profile0 **forced vram_mb=4096** despite `vram.txt=1024`.
+- **Trying b227:** honor `vram.txt` first on profile 0; retest R2 at **true 1024** (linux-1024mb parity).
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 
