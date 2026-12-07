@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "closed_matrices": [
     "baikal_quiesce_iommu_msi_gpu_8cells",
     "orbis_handoff_through_stage9",
@@ -7,13 +7,14 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b232-r2-skip-gpu-fw",
+  "active_build": "1.1-b233-r2-skip-gpu-freq",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
     "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
     "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
-    "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"]
+    "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
+    "loader": ["gpu_freq_pstate"]
   },
   "cells": {
     "O1": {
@@ -79,17 +80,17 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b232",
+      "build": "b233",
       "priority": 2,
-      "note": "b231 IOMMU-only: pure white then delayed power → white/blue seq; ~5s hold (not 1-push, not 15s). b232: drop IOMMU; skip ATV Gladius FW prepend (expect gpu_fw=0)."
+      "note": "b232: gpu_fw=0 confirmed; white→blue@15-25s (kernel alive) but 15s hard hold, no HDMI. neocine initramfs has liverpool_* only — restore Gladius prepend. b233: skip Orbis GPU freq/pstate."
     },
     "R3": {
       "axis": "reference",
       "name": "gpu_fw_cpio_bytes_vs_neocine",
-      "status": "in_test",
+      "status": "partial",
       "build": "b232",
-      "priority": 2,
-      "note": "b232 skips FW prepend entirely on R2 neocine (soft-path alive). Not a byte-diff PKG — presence/absence A/B."
+      "priority": 3,
+      "note": "2026-12-08 ~01:36: skip FW alone Partial — white→blue@15-25s, 15s hard, no bootstrap/HDMI. Do not re-test skip-FW alone."
     },
     "L1": {
       "axis": "loader",
@@ -106,6 +107,14 @@
       "build": "b225",
       "priority": 4,
       "note": "CLOSED 2026-12-07 ~23:27: b223 MTRR / b224 Orbis-ident / b225 page0 all No (stage9 OK, no bootstrap). Do not skip GDT/CR3 with jump."
+    },
+    "L3": {
+      "axis": "loader",
+      "name": "skip_orbis_gpu_freq_pstate_vddnp",
+      "status": "in_test",
+      "build": "b233",
+      "priority": 2,
+      "note": "Restore Gladius FW (needed for Pro); skip set_gpu_freq/set_pstate/update_vddnp/cu_power_gate before jump. No Baikal MMIO."
     },
     "K1": {
       "axis": "kernel_stack",
@@ -128,7 +137,7 @@
     "verify_cpu/load_ucode clean A/B before L1 (tower already No; stock runs them)",
     "L1 dry-run as a fix once white LED / hard-power confirmed (b222 closed)",
     "skip GDT/CR3 with jump on as first L2 cell",
-    "R3 gpu_fw bytes as white-LED / pre-/init PKG A/B",
+    "R3 skip-FW alone as sole HDMI fix (b232 Partial — white→blue, 15s hard)",
     "L2 setup_mtrr skip alone as sole hang (b223 closed)",
     "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)",
     "L2 page0 EBDA memset skip alone as sole hang (b225 closed)",

@@ -23,6 +23,9 @@
 #ifndef ATV_SKIP_GPU_FW
 #define ATV_SKIP_GPU_FW 0
 #endif
+#ifndef ATV_SKIP_GPU_FREQ
+#define ATV_SKIP_GPU_FREQ 0
+#endif
 
 u8 sb_id = 0;
 
@@ -381,7 +384,11 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     }
 
 
-    // Set gpu frequencies and pstate   
+#if ATV_SKIP_GPU_FREQ
+    /* b233: leave Orbis GPU clocks alone (Pro set_gpu_freq/pstate/vddnp). */
+    kern.printf("ATV kexec: SKIP GPU freq/pstate (b233)\n");
+#else
+    // Set gpu frequencies and pstate
     //                      FAT&SLIM / PRO
     if (kern.gpu_devid_is_9924()){
         // PS4 PRO
@@ -390,7 +397,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         kern.set_gpu_freq(4, 911); //800 //911
         kern.set_gpu_freq(5, 800); //711 //800
         kern.set_gpu_freq(6, 984); //711 //984
-        
+
         kern.set_cu_power_gate(0x24);
     }else{
         // PS4 FAT/SLIM
@@ -410,6 +417,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     kern.set_gpu_freq(3, 800); //800 //800
     kern.set_gpu_freq(7, 673); //673 //673
     kern.update_vddnp(0x12);
+#endif
 
 
     // Copy in the kernel's setup sectors whole (boot params are built from

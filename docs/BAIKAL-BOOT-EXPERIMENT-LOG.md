@@ -126,15 +126,16 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **D2** | Decompress | **True stock baseline** (no b205/b206/b208/b219 skips) | **2** | **No (b220)** | **2026-12-07 ~20:00** stamp OK, kexec 9/state=2, no bootstrap. |
 | **D3** | Decompress | Skip `handle_relocations` alone | — | **Do not** | Unsafe without fixed load-addr proof. |
 | **R1** | Reference | **e820 compare** vs working ps4-linux-baikal on **same** console | **2** | **Open** | Diff `kexec-e820.log` against a known-good Baikal boot. |
-| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b232)** | IOMMU delayed-power; try skip GPU FW prepend. |
-| **R3** | Reference | Compare **gladius firmware_bytes** (~96 KiB) to working loader | **3** | **Open** | Low cost; rules out bad FW extract as sole cause. |
+| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b233)** | Soft path best @b227; skip-FW alive-signal; restore FW + skip GPU freq. |
+| **R3** | Reference | Skip ATV Gladius FW prepend (`gpu_fw=0`) | **3** | **Partial (b232)** | White→blue@15–25s (kernel alive) but **15s hard hold**, no HDMI; neocine cpio is liverpool-only. |
+| **L3** | Loader | Skip Orbis `set_gpu_freq`/`pstate`/`vddnp` | **2** | **In test (b233)** | New axis; restore Gladius FW prepend. |
 | **L1** | Loader | **Pre-jump dry-run**: stamp ATV4, soft-reboot Orbis, **no** `lretq` | **3** | **No (b222)** | Armed OK; scratch hard-power; no soft Orbis return. |
 | **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **No (b223–b225)** | MTRR / Orbis-ident / page0 all No — **CLOSED**; do not skip GDT/CR3 with jump. |
 | **H1** | head64 | Skip **platform quirks** alone on stock | **3** | **No (b221)** | 2026-12-07 ~20:27 — quirks on/off irrelevant on D2 stock. |
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | Large project; not a one-PKG A/B. |
 
-**Suggested order:** **b232 skip GPU FW** → if soft+no HDMI: remaining loader delta / **O1** UART.
+**Suggested order:** **b233 restore FW + skip GPU freq** → if soft+no HDMI: remaining loader delta / **O1** UART / **R1** e820.
 
 ---
 
@@ -168,12 +169,13 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | L2 skip loader setup_mtrr alone | **b223** — **No** (2026-12-07 ~21:37) |
 | L2 skip Orbis-ident PDP rewrite alone | **b224** — **No** (2026-12-07 ~22:29) |
 | L2 skip page0 EBDA memset alone | **b225** — **No** (2026-12-07 ~23:27) — **L2 CLOSED** |
-| R2 known-good neocine via ATV kexec | soft→GPU hard→`@60D` hard→IOMMU delayed→**b232** skip FW |
+| R2 known-good neocine via ATV kexec | soft→GPU hard→`@60D` hard→IOMMU delayed→skip FW→**b233** skip GPU freq |
 | Profile0 force-4096 over vram.txt&lt;4096 | **b226 evidence** — fixed in **b227** |
 | MINIMAL + eeply GPU softreset | **b228** — **No** (15s hold) |
 | MINIMAL + configure_vram only | **b229** — **No** (15s hold) |
 | R2 Pro `@60D`/`pci=nocrs` bootargs | **b230** — **No** (white-only 15s hard) |
 | Baikal IOMMU-only under MINIMAL | **b231** — **No** (delayed power / white-blue) |
+| Skip Gladius FW prepend alone (`gpu_fw=0`) | **b232** — **Partial** (white→blue@15–25s; 15s hard; no HDMI) |
 
 **If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
 
@@ -274,7 +276,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b229 r2-configure-vram-only | `0xffffffff` / initrd `0x180e16c1` | MINIMAL + **configure_vram only**; SFO **01.39** | **No** | **2026-12-08 ~00:49** stamp OK; **15s hard hold** — configure_vram alone ruled out |
 | b230 r2-no-gpu-mmio-60d | `0xffffffff` / initrd `0x180e16c1` | no GPU MMIO + Pro `@60D` bootargs; SFO **01.40** | **No** | **2026-12-08 ~01:06** stamp OK; **white-only 15s hard** — `@60D` cmdline ruled out on R2 |
 | b231 r2-iommu-only | `0xffffffff` / initrd `0x180e16c1` | Soft cmdline + IOMMU-only; SFO **01.41** | **No** | **2026-12-08 ~01:19** pure white → delayed power → white/blue; ~5s hold — IOMMU-only ruled out |
-| b232 r2-skip-gpu-fw | *(same neocine)* | no Baikal MMIO + **skip Gladius FW prepend**; SFO **01.42** | **?** | **Shipping** — expect `gpu_fw=0` |
+| b232 r2-skip-gpu-fw | *(same neocine)* | no Baikal MMIO + **skip Gladius FW prepend**; SFO **01.42** | **Partial** | **2026-12-08 ~01:36** stamp OK, `gpu_fw=0`, stage9; pure white → blue/white@15–25s; **15s hard hold**; no bootstrap — FW skip ≠ sole fix; neocine cpio liverpool-only |
+| b233 r2-skip-gpu-freq | *(same neocine)* | restore Gladius FW + **skip Orbis GPU freq/pstate/vddnp**; no Baikal MMIO; SFO **01.43** | **?** | **Shipping** — expect `gpu_fw≠0` + SKIP GPU freq |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -416,7 +419,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 50 | b229 | configure_vram only (no softreset) | **No** — 15s hard hold (2026-12-08 ~00:49) |
 | 51 | b230 | no-GPU-MMIO + Pro @60D bootargs | **No** — white-only 15s hard (2026-12-08 ~01:06) |
 | 52 | b231 | Soft cmdline + Baikal IOMMU-only | **No** — delayed power / white-blue (2026-12-08 ~01:19) |
-| 53 | b232 | Skip ATV GPU FW prepend; no Baikal MMIO | **Shipped** |
+| 53 | b232 | Skip ATV GPU FW prepend; no Baikal MMIO | **Partial** — white→blue@15–25s; 15s hard; no HDMI (2026-12-08 ~01:36) |
+| 54 | b233 | Restore Gladius FW; skip Orbis set_gpu_freq/pstate/vddnp | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -433,9 +437,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b232** `1.1-b232-r2-skip-gpu-fw` — no Baikal MMIO + skip Gladius FW prepend.
+**Latest ship:** **b233** `1.1-b233-r2-skip-gpu-freq` — restore Gladius FW + skip Orbis GPU freq/pstate/vddnp; no Baikal MMIO.
 
-**Latest pull (2026-12-08 ~01:19):** **b231** — stamp OK; pure white → delayed power → white/blue; ~5s hold → IOMMU-only **No** → **b232**.
+**Latest pull (2026-12-08 ~01:36):** **b232** — stamp OK, `gpu_fw=0`, stage9/state=2; pure white → blue/white@15–25s; **15s hard hold**; no bootstrap → **Partial** → **b233**.
+
+**Prior pull (2026-12-08 ~01:19):** **b231** — IOMMU-only **No**.
 
 **Prior pull (2026-12-08 ~01:06):** **b230** — `@60D` **No**.
 
