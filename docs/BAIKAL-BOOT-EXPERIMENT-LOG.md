@@ -220,7 +220,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b214 root-io | `0x666415c8` / initrd `0xdab1cd1f` | `atv_hdd_*` + post-root `/app0`/stale CRC **advisory only**; hard-fail USB policy only; SFO **01.24** | **No** (boot) | **2026-12-07 ~05:23** deep pull: stamp OK, pre-jump/boot-screen/preflight OK, kexec **9/state=2**, **no** bootstrap — Orbis logs work; still pre-`/init` |
 | b215 stage9-ui | *(same kernel)* | Hold **Orbis VideoOut through stage 9** + `handoff-armed.log`; **not** amdgpu/tty0 (post-`/init` only); SFO **01.25** | **No** (race) | **2026-12-07 ~05:42** deep pull: stamp **b215**, kexec-prep **stage=9 state=2**, launcher ends at authorize — **no** `handoff-armed.log`, **no** bootstrap. Authorize-then-poll **raced** past Orbis UI. |
 | b216 pro-art | *(same kernel)* | Library **icon0** + launch splash **PRO** (merged into b217 ship) | — | folded into b217 |
-| b217 preauth-log | *(same kernel)* | Write **handoff-armed + HDMI** **before** `released=1`; payload **~2.5s pause after stage 9**; PRO art; SFO **01.27** | **?** | **Shipping** |
+| b217 preauth-log | *(same kernel)* | Write **handoff-armed + HDMI** **before** `released=1`; payload **~2.5s pause after stage 9**; PRO art; SFO **01.27** | **Partial** | **2026-12-07 ~06:15** deep pull: **`handoff-armed` pre-authorize OK**, kexec **9/state=2**, **no** bootstrap. Launcher closed after “10s without stage 9” then saw stage 9 — **unsigned `now` wrap** after long countdown |
+| b218 stage9-clock | *(same kernel)* | Refresh `now` after authorize; require `now>=auth_at` before timeout; 3.5s payload pause; late `stage9-seen` HDD; SFO **01.28** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
