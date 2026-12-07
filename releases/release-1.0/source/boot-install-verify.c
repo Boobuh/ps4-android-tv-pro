@@ -77,9 +77,9 @@ static unsigned int crc32_update(unsigned int crc, const unsigned char *buf, siz
 	return ~crc;
 }
 
-static int path_stat_local(const char *path, struct stat *st)
+static int path_stat_flags(const char *path, struct stat *st, int flags)
 {
-	int fd = open(path, O_RDONLY | O_NOFOLLOW);
+	int fd = open(path, O_RDONLY | flags);
 	if (fd < 0)
 		return -1;
 	int result = fstat(fd, st);
@@ -89,11 +89,24 @@ static int path_stat_local(const char *path, struct stat *st)
 	return result;
 }
 
-static int file_crc32(const char *path, unsigned int *out_crc)
+static int path_stat_local(const char *path, struct stat *st)
+{
+	/* HDD install tree: do not follow symlinks. */
+	return path_stat_flags(path, st, O_NOFOLLOW);
+}
+
+static int path_stat_pkg(const char *path, struct stat *st)
+{
+	/* /app0 package files: match launcher open() (no O_NOFOLLOW). Some Orbis
+	 * sandboxes return EPERM/EACCES on O_NOFOLLOW for sce_sys/assets. */
+	return path_stat_flags(path, st, 0);
+}
+
+static int file_crc32_flags(const char *path, unsigned int *out_crc, int flags)
 {
 	unsigned char buf[65536];
 	unsigned int crc = 0;
-	int fd = open(path, O_RDONLY | O_NOFOLLOW);
+	int fd = open(path, O_RDONLY | flags);
 	if (fd < 0)
 		return -1;
 	for (;;) {
@@ -111,6 +124,11 @@ static int file_crc32(const char *path, unsigned int *out_crc)
 	close(fd);
 	*out_crc = crc;
 	return 0;
+}
+
+static int file_crc32(const char *path, unsigned int *out_crc)
+{
+	return file_crc32_flags(path, out_crc, O_NOFOLLOW);
 }
 
 static int path_looks_like_usb(const char *path)
@@ -156,23 +174,24 @@ int atv_sfo_app_ver_check(atv_boot_verify_log_fn log)
 {
 	unsigned char buf[8192];
 	char line[256];
-	int fd = open(SFO_PATH, O_RDONLY | O_NOFOLLOW);
+	int fd = open(SFO_PATH, O_RDONLY);
 	if (fd < 0) {
-		snprintf(line, sizeof(line), "SFO check FAIL: cannot open %s\n", SFO_PATH);
+		snprintf(line, sizeof(line), "SFO check WARN: cannot open %s (errno %d) — continuing\n", SFO_PATH,
+			 errno);
 		log(line);
-		return -1;
+		return 0; /* advisory: do not block boot */
 	}
 	ssize_t n = read(fd, buf, sizeof(buf));
 	close(fd);
 	if (n < 20) {
-		log("SFO check FAIL: param.sfo too short\n");
-		return -1;
+		log("SFO check WARN: param.sfo too short — continuing\n");
+		return 0;
 	}
 	/* Minimal PSF parse: index table → key/data offsets for Utf8 APP_VER. */
 	unsigned magic = (unsigned)buf[0] | ((unsigned)buf[1] << 8) | ((unsigned)buf[2] << 16) | ((unsigned)buf[3] << 24);
 	if (magic != 0x46535000U) {
-		log("SFO check FAIL: bad PSF magic\n");
-		return -1;
+		log("SFO check WARN: bad PSF magic — continuing\n");
+		return 0;
 	}
 	unsigned key_off = (unsigned)buf[8] | ((unsigned)buf[9] << 8) | ((unsigned)buf[10] << 16) | ((unsigned)buf[11] << 24);
 	unsigned data_off = (unsigned)buf[12] | ((unsigned)buf[13] << 8) | ((unsigned)buf[14] << 16) | ((unsigned)buf[15] << 24);
@@ -184,6 +203,8 @@ int atv_sfo_app_ver_check(atv_boot_verify_log_fn log)
 		if (base + 16 > (unsigned)n)
 			break;
 		unsigned krel = (unsigned)buf[base] | ((unsigned)buf[base + 1] << 8);
+		unsigned dlen = (unsigned)buf[base + 4] | ((unsigned)buf[base + 5] << 8) |
+				((unsigned)buf[base + 6] << 16) | ((unsigned)buf[base + 7] << 24);
 		unsigned drel = (unsigned)buf[base + 12] | ((unsigned)buf[base + 13] << 8) |
 				((unsigned)buf[base + 14] << 16) | ((unsigned)buf[base + 15] << 24);
 		unsigned kpos = key_off + krel;
@@ -193,16 +214,18 @@ int atv_sfo_app_ver_check(atv_boot_verify_log_fn log)
 		const char *key = (const char *)(buf + kpos);
 		if (strcmp(key, "APP_VER") != 0)
 			continue;
-		size_t avail = (size_t)n - dpos;
+		size_t avail = dlen;
 		if (avail > sizeof(got) - 1)
 			avail = sizeof(got) - 1;
+		if (dpos + avail > (unsigned)n)
+			avail = (size_t)n - dpos;
 		memcpy(got, buf + dpos, avail);
 		got[avail] = 0;
-		/* Trim at first NUL already present; strip trailing junk. */
+		/* Trim at first NUL / control / trailing spaces. */
 		for (size_t j = 0; j < sizeof(got); j++) {
 			if (got[j] == 0)
 				break;
-			if ((unsigned char)got[j] < 32) {
+			if ((unsigned char)got[j] <= 32) {
 				got[j] = 0;
 				break;
 			}
@@ -211,15 +234,15 @@ int atv_sfo_app_ver_check(atv_boot_verify_log_fn log)
 		break;
 	}
 	if (!found) {
-		log("SFO check FAIL: APP_VER key missing in param.sfo\n");
-		return -1;
+		log("SFO check WARN: APP_VER key missing — continuing\n");
+		return 0;
 	}
 	if (strcmp(got, ATV_APP_VER) != 0) {
 		snprintf(line, sizeof(line),
-			 "SFO check FAIL: param.sfo APP_VER=%s embedded=%s (Library tile ≠ this binary)\n", got,
-			 ATV_APP_VER);
+			 "SFO check WARN: param.sfo APP_VER=%s embedded=%s (reinstall PKG if Library tile is stale)\n",
+			 got, ATV_APP_VER);
 		log(line);
-		return -1;
+		return 0; /* advisory */
 	}
 	snprintf(line, sizeof(line), "SFO check OK: APP_VER=%s matches embedded\n", got);
 	log(line);
@@ -233,8 +256,8 @@ int atv_package_linux_elf_check(atv_boot_verify_log_fn log)
 	unsigned int crc = 0;
 
 	snprintf(path, sizeof(path), "%s/linux.elf", ASSET_ROOT);
-	if (path_stat_local(path, &st)) {
-		snprintf(line, sizeof(line), "Package check FAIL: missing %s\n", path);
+	if (path_stat_pkg(path, &st)) {
+		snprintf(line, sizeof(line), "Package check FAIL: missing %s (errno %d)\n", path, errno);
 		log(line);
 		return -1;
 	}
@@ -250,7 +273,7 @@ int atv_package_linux_elf_check(atv_boot_verify_log_fn log)
 		log(line);
 		return -1;
 	}
-	if (file_crc32(path, &crc) || crc != ATV_LINUX_ELF_CRC32) {
+	if (file_crc32_flags(path, &crc, 0) || crc != ATV_LINUX_ELF_CRC32) {
 		snprintf(line, sizeof(line),
 			 "Package check FAIL: linux.elf crc=0x%08x expected=0x%08x\n", crc, ATV_LINUX_ELF_CRC32);
 		log(line);
@@ -433,13 +456,12 @@ void atv_package_build_stamp_note(atv_boot_verify_log_fn log)
 
 int atv_in_app_preflight(atv_boot_verify_log_fn log)
 {
+	/* Hard fail only on USB-path policy. SFO is advisory (Library cache / open
+	 * races must not brick boot). linux.elf is checked after assets open. */
 	unsigned failures = 0;
 
 	if (atv_hdd_only_paths_ok(log))
 		failures++;
-	if (atv_sfo_app_ver_check(log))
-		failures++;
-	if (atv_package_linux_elf_check(log))
-		failures++;
+	(void)atv_sfo_app_ver_check(log);
 	return failures ? -1 : 0;
 }

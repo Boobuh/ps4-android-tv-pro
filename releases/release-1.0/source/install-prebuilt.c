@@ -473,9 +473,9 @@ static void install_or_boot(void *unused){
 int main(void){
  sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
  installer_ui_init();notice("HDD-only: /user/app/ps4-android on internal disk (no USB stick for assets or logs)");
- notice("In-app checks: HDD paths, SFO APP_VER, package linux.elf");
+ notice("In-app checks: HDD paths + SFO APP_VER (advisory)");
  if(atv_in_app_preflight(notice)){
-  failure("In-app preflight failed — see status (HDD-only / SFO / linux.elf)");
+  failure("In-app preflight failed — USB/HDD path policy");
   goto end;
  }
  notice("Checking installation and free space");
@@ -486,6 +486,11 @@ int main(void){
 #endif
  const char *name=i<BASE_ASSET_COUNT?names[i]:bundled_apps[i-BASE_ASSET_COUNT].file;
  char path[128];snprintf(path,sizeof(path),ASSET_ROOT "/%s",name);files[i]=open(path,O_RDONLY);if(files[i]<0){notice("Package content missing. Nothing installed.");goto end;}}
+ notice("Checking package linux.elf size/CRC");
+ if(atv_package_linux_elf_check(notice)){
+  failure("Package linux.elf check failed — reinstall PKG");
+  goto end;
+ }
  if(ps4_as_root(install_or_boot,NULL)){boot_requested=0;notice("Could not obtain or restore required console filesystem access.");}
 end:
  for(int i=0;i<ASSET_COUNT;i++)if(files[i]>=0){close(files[i]);files[i]=-1;}

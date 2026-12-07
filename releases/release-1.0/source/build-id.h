@@ -1,8 +1,8 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b210-ui-checks"
+#define ATV_BUILD_ID "1.1-b211-preflight-fix"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.20"
-/* b210: in-app preflight (HDD-only, SFO APP_VER, linux.elf, boot CRC) + safe-area
- * word wrap (space/path token breaks) so status text stays inside the HDMI frame. */
+#define ATV_APP_VER "01.21"
+/* b211: fix false preflight fail — SFO advisory; /app0 opens without O_NOFOLLOW;
+ * linux.elf CRC after asset open. Keep b210 safe-area wrap + boot CRC. */
 #define ATV_B155_PROFILE_LADDER 0
 #define ATV_MINIMAL_BOOT 1
