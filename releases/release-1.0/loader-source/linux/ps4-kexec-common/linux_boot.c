@@ -577,10 +577,12 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * b228/b229: any Baikal configure_vram / eeply softreset under MINIMAL →
-         * 15s hard hold (ICC dead). b227 (no GPU MMIO) was one-push — restore that.
+         * b228/b229: GPU MMIO → 15s hard. b230 @60D bootargs → white-only 15s hard.
+         * b231: restore soft cmdline path; try Baikal IOMMU clear alone (linux-1024mb
+         * does IOMMU before VRAM/GPU). MSI/GPU still omitted.
          */
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b230)\n");
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU only (b231); MSI/GPU omitted\n");
+        *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
 #endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;

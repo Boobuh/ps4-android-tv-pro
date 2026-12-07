@@ -7,7 +7,7 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b230-r2-no-gpu-mmio-60d",
+  "active_build": "1.1-b231-r2-iommu-only",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
@@ -79,9 +79,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b230",
+      "build": "b231",
       "priority": 2,
-      "note": "b227 one-push. b228/b229 any configure_vram → 15s HARD (No). b230 restore no-GPU-MMIO + Pro @60D/pci=nocrs bootargs. Expect one-push again; watch HDMI."
+      "note": "b227 soft. b228/b229 GPU MMIO hard. b230 @60D cmdline → white-only 15s hard (No). b231: soft cmdline + Baikal IOMMU-only (linux-1024mb first step; MSI/GPU off)."
     },
     "R3": {
       "axis": "reference",
@@ -136,6 +136,7 @@
     "treat b227 one-push reboot as hard CPU freeze (it is not)",
     "re-open full quiesce IOMMU/MSI cells without new evidence",
     "eeply GPU softreset under MINIMAL with neocine (b228 → 15s hard hold)",
-    "configure_vram alone under MINIMAL with neocine (b229 → 15s hard hold)"
+    "configure_vram alone under MINIMAL with neocine (b229 → 15s hard hold)",
+    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)"
   ]
 }

@@ -5,7 +5,8 @@
  * b201+: ATV_MINIMAL_BOOT omits Baikal IOMMU/MSI MMIO.
  * b228: configure_vram + eeply softreset → 15s hard hold.
  * b229: configure_vram only → 15s hard hold (ruled out).
- * b230: restore omit all Baikal GPU MMIO under MINIMAL (b227 soft-push baseline).
+ * b230: @60D bootargs + no GPU MMIO → white-only 15s hard.
+ * b231: soft cmdline restored; Baikal IOMMU clear alone (no MSI/GPU).
  *
  * Axes (historical — do not re-test without new evidence):
  *   ATV_BQ_IOMMU  clear bit0 at 0xfc000018
