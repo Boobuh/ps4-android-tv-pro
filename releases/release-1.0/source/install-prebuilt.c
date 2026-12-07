@@ -22,6 +22,7 @@
 #include "installer-ui.h"
 #include "boot-profile-launcher.h"
 #include "boot-install-verify.h"
+#include "atv-hdd-io.h"
 #include "build-id.h"
 #ifndef EDITION_GIB
 #error Edition required
@@ -214,19 +215,13 @@ static int package_build_commit(void){
  int ok=write(fd,ATV_BUILD_ID,len)==len&&write(fd,"\n",1)==1&&fsync(fd)==0;
  close(fd);
  if(!ok||rename(tmp,path))return -1;
- /* b206: HDD proof of SFO APP_VER (Library tile) vs ATV_BUILD_ID (boot stamp). */
+ /* b206/b214: HDD proof of SFO APP_VER — always via atv_hdd_* (elevates). */
  {
-  char vpath[160],vtmp[168],vline[96];
-  snprintf(vpath,sizeof(vpath),ROOT "/logs/sfo-app-ver.txt");
-  snprintf(vtmp,sizeof(vtmp),"%s.next",vpath);
+  char vpath[160],vline[96];
   int vlen=snprintf(vline,sizeof(vline),"APP_VER=" ATV_APP_VER "\nBUILD=" ATV_BUILD_ID "\n");
-  int vfd=open(vtmp,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
-  if(vfd>=0){
-   int vok=vlen>0&&write(vfd,vline,(size_t)vlen)==vlen&&fsync(vfd)==0;
-   close(vfd);
-   if(vok)rename(vtmp,vpath);
-   else unlink(vtmp);
-  }
+  snprintf(vpath,sizeof(vpath),ROOT "/logs/sfo-app-ver.txt");
+  (void)atv_hdd_ensure_logs_dir();
+  if(vlen>0)(void)atv_hdd_write_file(vpath,vline,(size_t)vlen);
  }
  return sync_directory(ROOT)?-1:0;
 }
@@ -402,12 +397,15 @@ static void log_in_app_checks_to_hdd(void *unused){
 }
 static void install_or_boot(void *unused){
  (void)unused;struct stat st;
- /* Elevated: persist every in-app check to HDD for FTP pull. */
+ /* Elevated: persist every in-app check to HDD for FTP pull.
+  * Hard-fail only on USB/HDD path policy — stale initrd/stamp/CRC are
+  * refreshed by install_boot next (b213 false-fail: post-root /app0 ENOENT). */
  notice("Logging in-app checks to HDD (logs/in-app-preflight.log)");
  if(atv_in_app_checks_log_to_hdd(notice)){
-  failure("In-app checks hard-failed — see logs/in-app-preflight.log");
+  failure("HDD-only path policy failed — see logs/in-app-preflight.log");
   return;
  }
+ notice("In-app checks logged — continuing (stale boot files refresh next if needed)");
 #ifdef RECOVERY_ONLY
  if(!installation_ready()){notice("Boot repair requires an existing completed Android TV installation.");return;}
  files[6]=open(ROOT "/system.sfs",O_RDONLY|O_NOFOLLOW);

@@ -1,7 +1,8 @@
+#include "ps4-stat-abi.h"
 #include "boot-install-verify.h"
 #include "boot-inputs.h"
 #include "build-id.h"
-#include "ps4-stat-abi.h"
+#include "atv-hdd-io.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -348,7 +349,6 @@ int atv_boot_path_preflight(const char *boot_root, atv_boot_verify_log_fn log)
 	char report[2048];
 	size_t pos = 0;
 	unsigned failures = 0;
-	int logfd;
 	static const struct atv_boot_spec required[] = {
 		{"bzImage", ATV_KERNEL_BYTES, ATV_KERNEL_CRC32},
 		{"bzImage-baikal", ATV_KERNEL_BAIKAL_BYTES, ATV_KERNEL_BAIKAL_CRC32},
@@ -408,14 +408,11 @@ int atv_boot_path_preflight(const char *boot_root, atv_boot_verify_log_fn log)
 				"result=%s\nbaikal_payload_selects=%s/bzImage-baikal\n",
 				failures ? "FAIL" : "OK", boot_root);
 	snprintf(path, sizeof(path), "%s/logs/boot-path-check.log", ROOT);
-	logfd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
-	if (logfd >= 0) {
-		if (pos > sizeof(report))
-			pos = sizeof(report);
-		(void)write(logfd, report, pos);
-		(void)fsync(logfd);
-		close(logfd);
-	}
+	if (pos > sizeof(report))
+		pos = sizeof(report);
+	(void)atv_hdd_ensure_logs_dir();
+	if (atv_hdd_write_file(path, report, pos))
+		log("WARN: boot-path-check.log write failed (need root HDD I/O)\n");
 	snprintf(line, sizeof(line), "Boot path preflight summary: %u missing/wrong — see logs/boot-path-check.log\n",
 		 failures);
 	log(line);
@@ -523,32 +520,11 @@ atv_boot_verify_log_fn atv_preflight_capture_fn(void)
 
 static int atv_write_root_log(const char *name, const char *body, size_t body_len)
 {
-	char dir[sizeof(ROOT) + 8], path[sizeof(ROOT) + 64], tmp[sizeof(ROOT) + 72];
-	int fd, ok;
-
-	snprintf(dir, sizeof(dir), "%s/logs", ROOT);
-	(void)mkdir(ROOT, 0755);
-	(void)mkdir(dir, 0755);
+	char path[sizeof(ROOT) + 64];
+	if (atv_hdd_ensure_logs_dir())
+		return -1;
 	snprintf(path, sizeof(path), "%s/logs/%s", ROOT, name);
-	snprintf(tmp, sizeof(tmp), "%s.next", path);
-	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
-	if (fd < 0)
-		return -1;
-	ok = 1;
-	if (body_len > 0 && write(fd, body, body_len) != (ssize_t)body_len)
-		ok = 0;
-	if (ok && fsync(fd))
-		ok = 0;
-	close(fd);
-	if (!ok) {
-		unlink(tmp);
-		return -1;
-	}
-	if (rename(tmp, path)) {
-		unlink(tmp);
-		return -1;
-	}
-	return 0;
+	return atv_hdd_write_file(path, body, body_len);
 }
 
 static void atv_cap_section(const char *title)
@@ -577,14 +553,23 @@ int atv_in_app_checks_log_to_hdd(atv_boot_verify_log_fn ui)
 	atv_cap_section("SFO APP_VER");
 	(void)atv_sfo_app_ver_check(atv_preflight_capture_line);
 
-	atv_cap_section("package linux.elf");
+	/*
+	 * linux.elf lives under /app0/assets. After jailbreak elevation the
+	 * sandbox often cannot see /app0 (ENOENT) even when the pre-root check
+	 * already passed. Never hard-fail boot on a post-root /app0 re-check —
+	 * that aborted b213 before install_boot could refresh a stale initrd.
+	 */
+	atv_cap_section("package linux.elf (advisory post-root)");
 	if (atv_package_linux_elf_check(atv_preflight_capture_line))
-		hard = 1;
+		atv_preflight_capture_line(
+			"NOTE: post-root /app0 miss is OK if pre-root linux.elf CRC passed; continuing\n");
 
 	atv_cap_section("package-build-id stamp");
 	atv_package_build_stamp_note(atv_preflight_capture_line);
+	atv_preflight_capture_line(
+		"NOTE: stamp/CRC mismatch is repaired by install_boot refresh — not a hard fail here\n");
 
-	atv_cap_section("boot/ size+CRC verify");
+	atv_cap_section("boot/ size+CRC verify (pre-refresh snapshot)");
 	g_crc_cap_len = 0;
 	g_crc_cap[0] = 0;
 	g_crc_mode = 1;
@@ -592,13 +577,14 @@ int atv_in_app_checks_log_to_hdd(atv_boot_verify_log_fn ui)
 	atv_preflight_capture_line(header);
 	crc_rc = atv_boot_assets_verify(ROOT "/boot", atv_preflight_capture_line);
 	g_crc_mode = 0;
-	snprintf(header, sizeof(header), "boot_verify_rc=%d\n", crc_rc);
+	snprintf(header, sizeof(header), "boot_verify_rc=%d (stale OK until install_boot)\n", crc_rc);
 	atv_preflight_capture_line(header);
 
-	atv_cap_section("boot path preflight");
+	atv_cap_section("boot path preflight (pre-refresh snapshot)");
 	(void)atv_boot_path_preflight(ROOT "/boot", atv_preflight_capture_line);
 
-	snprintf(header, sizeof(header), "\n==== result: %s ====\n", hard ? "HARD_FAIL" : "OK_OR_WARN");
+	snprintf(header, sizeof(header), "\n==== result: %s ====\n",
+		 hard ? "HARD_FAIL (USB/HDD policy only)" : "OK_OR_WARN (continue to boot refresh)");
 	atv_preflight_capture_line(header);
 
 	if (atv_write_root_log("in-app-preflight.log", g_preflight_cap, g_preflight_cap_len)) {

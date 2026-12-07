@@ -2,6 +2,7 @@
 #define ATV_BOOT_PROFILE_LAUNCHER_H
 #include "boot-profile-data.h"
 #include "build-id.h"
+#include "atv-hdd-io.h"
 #include <fcntl.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -15,28 +16,22 @@
 #define ATV_BOOT_PROFILE_PRIMARY ATV_APP_ROOT "/logs/boot-profile.txt"
 #define ATV_BOOT_PROFILE_MIRROR ATV_APP_ROOT "/boot/boot-profile.txt"
 
-static inline int atv_boot_profile_write_one(const char *path, int profile)
-{
-	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
-	if (fd < 0)
-		return -1;
-	char line[16];
-	int n = snprintf(line, sizeof(line), "%d\n", profile);
-	int ok = n > 0 && write(fd, line, (size_t)n) == n;
-	close(fd);
-	return ok ? 0 : -1;
-}
-
 static inline int atv_boot_profile_write(int profile)
 {
+	char line[16];
+	int n;
 	if (profile < 0)
 		profile = 0;
 	if (profile >= ATV_BOOT_PROFILE_COUNT)
 		profile = ATV_BOOT_PROFILE_COUNT - 1;
-	int ok = atv_boot_profile_write_one(ATV_BOOT_PROFILE_PRIMARY, profile);
-	/* Mirror for FTP visibility; ignore failure if boot/ is not writable. */
-	(void)atv_boot_profile_write_one(ATV_BOOT_PROFILE_MIRROR, profile);
-	return ok;
+	n = snprintf(line, sizeof(line), "%d\n", profile);
+	if (n <= 0)
+		return -1;
+	/* Always elevate via atv_hdd_write_file — never bare open(O_CREAT) on ROOT. */
+	if (atv_hdd_write_file(ATV_BOOT_PROFILE_PRIMARY, line, (size_t)n))
+		return -1;
+	(void)atv_hdd_write_file(ATV_BOOT_PROFILE_MIRROR, line, (size_t)n);
+	return 0;
 }
 
 static inline int atv_log_newer_than(const char *path, const struct stat *ref, int *have)

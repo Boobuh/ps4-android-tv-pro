@@ -21,6 +21,7 @@
 #include "launch-protocol.h"
 #include "boot-profile-launcher.h"
 #include "boot-install-verify.h"
+#include "atv-hdd-io.h"
 #ifndef ROOT
 #define ROOT "/user/app/ps4-android"
 #endif
@@ -328,20 +329,14 @@ static void log_kexec_prepared(void){
    marker("gpu_gladius=0 — unexpected on Baikal Pro; check devid probe in payload\n");
  }
 }
-/* b213: must run as root — plain open() after priv-drop silently skips the file. */
+/* b214: always via atv_hdd_* (elevates). Never plain open(O_CREAT) on ROOT. */
 static void write_pre_jump_summary(void *unused){
  (void)unused;
  char sum[2048];
- char path[sizeof(ATV_PRE_JUMP_SUMMARY_LOG)+8];
  char screen_path[sizeof(ROOT)+64];
- int sfd,n,ok;
- (void)mkdir(ROOT "/logs",0755);
- snprintf(path,sizeof(path),"%s",ATV_PRE_JUMP_SUMMARY_LOG);
- sfd=open(path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
- if(sfd<0){
-  char err[160];
-  snprintf(err,sizeof(err),"pre-jump-summary open FAIL path=%s errno=%d\n",path,errno);
-  marker(err);
+ int n;
+ if(atv_hdd_ensure_logs_dir()){
+  marker("HDD logs/ mkdir FAIL (atv_hdd_ensure_logs_dir)\n");
   return;
  }
  n=snprintf(sum,sizeof(sum),
@@ -353,27 +348,24 @@ static void write_pre_jump_summary(void *unused){
   "%s",
   ATV_BUILD_ID,ATV_APP_VER,ATV_BOOT_DIR,
   g_kexec_hdd[0]?g_kexec_hdd:"(kexec report not captured yet)\n");
- ok=n>0&&write(sfd,sum,(size_t)n)==(ssize_t)n&&fsync(sfd)==0;
- close(sfd);
- if(!ok){
-  marker("pre-jump-summary write/fsync FAIL\n");
+ if(n<=0||atv_hdd_write_file(ATV_PRE_JUMP_SUMMARY_LOG,sum,(size_t)n)){
+  char err[128];
+  snprintf(err,sizeof(err),"pre-jump-summary write FAIL errno=%d\n",errno);
+  marker(err);
   return;
  }
- marker("Wrote logs/pre-jump-summary.log (HDD forensics under root)\n");
- /* Mirror the on-screen handoff text for FTP without guessing the TV frame. */
+ marker("Wrote logs/pre-jump-summary.log (HDD via atv_hdd_write_file/root)\n");
  snprintf(screen_path,sizeof(screen_path),"%s/logs/boot-screen.log",ROOT);
- sfd=open(screen_path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
- if(sfd>=0){
-  n=snprintf(sum,sizeof(sum),
-   "build=%s\napp_ver=%s\n"
-   "screen_extras=\n%s\n"
-   "kexec=\n%s\n",
-   ATV_BUILD_ID,ATV_APP_VER,screen_extras,
-   g_kexec_screen[0]?g_kexec_screen:"(none)");
-  if(n>0)(void)write(sfd,sum,(size_t)n);
-  (void)fsync(sfd);close(sfd);
-  marker("Wrote logs/boot-screen.log (on-screen text mirror)\n");
- }
+ n=snprintf(sum,sizeof(sum),
+  "build=%s\napp_ver=%s\n"
+  "screen_extras=\n%s\n"
+  "kexec=\n%s\n",
+  ATV_BUILD_ID,ATV_APP_VER,screen_extras,
+  g_kexec_screen[0]?g_kexec_screen:"(none)");
+ if(n>0&&!atv_hdd_write_file(screen_path,sum,(size_t)n))
+  marker("Wrote logs/boot-screen.log (on-screen text mirror via root)\n");
+ else
+  marker("boot-screen.log write FAIL\n");
 }
 static void log_payload_post_release(void){
  struct atv_launch_status st;char line[256];
@@ -455,8 +447,8 @@ int atv_launch_with_progress(void){
     char line_note[160];
     snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (fallback ARM if app stalls)\n",countdown);
     marker(line_note);
-    /* b213: write under root (b208 plain open was silently skipped after priv-drop). */
-    (void)ps4_as_root(write_pre_jump_summary,NULL);
+    /* b214: atv_hdd_write_file elevates; no bare open on ROOT. */
+    write_pre_jump_summary(NULL);
     for(;countdown>0;countdown--){
      char combo[700];
      snprintf(combo,sizeof(combo),

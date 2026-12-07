@@ -64,3 +64,50 @@ check_src "$ROOT/releases/release-1.0/runtime/opt/androidtv-ps4/autoboot.sh"
 check_src "$ROOT/releases/release-1.0/runtime-probe/init"
 [[ "$FAIL" -eq 0 ]] || exit 1
 echo "OK: androidtv-ps4-start / autoboot / probe init are HDD-only"
+
+# Orbis: new ROOT log creates must use atv_hdd_* (elevates). Allowlist:
+#  - atv-hdd-io.c (the helper)
+#  - boot-stage open_channels (runs under ps4_as_root, keeps logfd open)
+#  - install-prebuilt install path (whole install_or_boot under ps4_as_root)
+python3 - "$ROOT/releases/release-1.0/source" <<'PY'
+import pathlib, re, sys
+src = pathlib.Path(sys.argv[1])
+# Launcher Orbis sources only — payload (GoldHEN) and Linux helpers are different contexts.
+allow = {
+    "atv-hdd-io.c",
+    "install-prebuilt.c",
+    "image-copy.c",
+    "boot-payload.c",
+    "display-ready.c",
+    "bluetooth-sd8797.c",
+}
+launcher = {
+    "boot-stage.c",
+    "boot-install-verify.c",
+    "install-prebuilt.c",
+    "installer-ui.c",
+    "payload-send.c",
+    "ps4-orbis-reboot.c",
+}
+pat = re.compile(r'open\s*\([^;]{0,200}O_CREAT', re.S)
+bad = []
+for f in sorted(src.glob("*.c")):
+    if f.name not in launcher and f.name not in {"boot-install-verify.c"}:
+        continue
+    if f.name in allow:
+        continue
+    text = f.read_text(errors="replace")
+    for m in pat.finditer(text):
+        snippet = m.group(0)
+        if "logs/" in snippet or 'ROOT "' in snippet or "/user/app/ps4-android" in snippet:
+            # boot-stage open_channels: keep logfd open under ps4_as_root
+            if f.name == "boot-stage.c" and "launcher.log" in snippet:
+                continue
+            if f.name == "boot-stage.c" and "atv-launch" in snippet:
+                continue
+            bad.append(f"{f.name}: bare open(O_CREAT) on HDD path — use atv_hdd_write_file()")
+if bad:
+    print("FAIL: non-root HDD create risk:\n  " + "\n  ".join(bad))
+    sys.exit(1)
+print("OK: Orbis HDD creates go through atv_hdd_* / allowlisted install paths")
+PY

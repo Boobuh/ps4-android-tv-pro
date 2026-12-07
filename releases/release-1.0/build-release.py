@@ -77,7 +77,7 @@ boot_inputs.append('#define ATV_ASSET_IDS {'+','.join(asset_ids)+'}')
 (b/'boot-inputs.h').write_text('\n'.join(boot_inputs)+'\n')
 subprocess.run(['python3',str(root/'build-payload.py'),'--build',str(b),'--probe-build',str(a.probe_build),'--probe-linker',str(a.probe_linker)],check=True)
 compiled={}
-for name in ['install-prebuilt.c','image-copy.c','installer-ui.c','payload-send.c','boot-stage.c','boot-install-verify.c','ps4-orbis-reboot.c']:
+for name in ['install-prebuilt.c','image-copy.c','installer-ui.c','payload-send.c','boot-stage.c','boot-install-verify.c','atv-hdd-io.c','ps4-orbis-reboot.c']:
  dest=b/(name+'.o');subprocess.run(common+[str(src/name),'-o',str(dest)],check=True);compiled[name]=str(dest)
 # prepare-build.py compiles these helpers from pinned libjbc source and the
 # local credential wrapper. Record the supplied object hashes in each build.
@@ -86,7 +86,7 @@ for name in ['privileged.o','jailbreak.o','kernelrw.o']:
  f=a.objects/name;helper_hashes[name]=hashlib.file_digest(f.open('rb'),'sha256').hexdigest();helpers.append(str(f.resolve()))
 def link(name,sources,libraries):
  subprocess.run(['ld.lld-18','-m','elf_x86_64','-pie','--script',str(sdk/'link.x'),'--eh-frame-hdr','-L'+str(sdk/'lib'),*[compiled[s] for s in sources],*helpers,str(sdk/'lib/crt1.o'),'-lc','-lkernel','-lSceSystemService','-lSceSysmodule',*libraries,'-o',str(b/name)],check=True)
-link('launcher.elf',['install-prebuilt.c','image-copy.c','installer-ui.c','boot-stage.c','boot-install-verify.c','payload-send.c','ps4-orbis-reboot.c'],['-lSceVideoOut'])
+link('launcher.elf',['install-prebuilt.c','image-copy.c','installer-ui.c','boot-stage.c','boot-install-verify.c','atv-hdd-io.c','payload-send.c','ps4-orbis-reboot.c'],['-lSceVideoOut'])
 boot_symbols=subprocess.check_output(['nm',str(b/'launcher.elf')],text=True)
 assert 'ps4_launch_local_payload' not in boot_symbols
 assert 'atv_send_payload' in boot_symbols

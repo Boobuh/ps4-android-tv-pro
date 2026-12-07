@@ -216,7 +216,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b210 ui-checks | `0x666415c8` / initrd `0x02ee2b01` | In-app preflight (HDD/SFO/linux.elf) + **boot CRC** + safe-area **word wrap**; SFO **01.20** | **?** | Preflight false-fail on console before stamp refresh |
 | b211 preflight-fix | `0x666415c8` / initrd `0x968d5f86` | SFO advisory; `/app0` open without `O_NOFOLLOW`; linux.elf after asset open; SFO **01.21** | **No** (boot) | **2026-12-07 ~04:59** deep pull: stamp OK, kexec **9/state=2**, CRC OK, **no** bootstrap; `pre-jump-summary` missing (silent non-root open) |
 | b212 check-logs | `0x666415c8` / initrd `0xd4e78b36` | Persist all in-app checks to `logs/in-app-preflight.log` + `boot-verify-crc.log`; SFO **01.22** | **?** | Superseded by b213 before console mark |
-| b213 handoff-ui | `0x666415c8` / initrd `0x7c7996c7` | Root-write `pre-jump-summary` + `boot-screen.log`; on-TV CRC/layout 12s; SFO **01.23** | **?** | **Shipping** — observability only (no new decompress/quiesce) |
+| b213 handoff-ui | `0x666415c8` / initrd `0x7c7996c7` | Root-write `pre-jump-summary` + `boot-screen.log`; on-TV CRC/layout 12s; SFO **01.23** | **No** (app) | **2026-12-07** `in-app-preflight.log`: HARD_FAIL on post-root `/app0/linux.elf` ENOENT + stale initrd size — aborted before refresh |
+| b214 root-io | `0x666415c8` / initrd `0xdab1cd1f` | `atv_hdd_*` + post-root `/app0`/stale CRC **advisory only**; hard-fail USB policy only; SFO **01.24** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
