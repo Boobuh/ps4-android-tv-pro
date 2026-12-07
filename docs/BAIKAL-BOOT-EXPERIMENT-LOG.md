@@ -129,7 +129,9 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | Orbis bootlog-strip (no Android refresh) | **b203** — still pre-`/init`; strip kept |
 | Dual-mirror scratch NVS+soft-RAM | **b204** — **No** as UART proxy: soft power wipes NVS@7efe8000 **and** RAM@7f000000 (`0x1a85c579` / `0x1d4f50d9`, not ATV*) |
 | Soft-power DRAM scratch telemetry | **Ruled out** — only **HDD** logs survive power; need `/init` or physical UART |
-| Library still shows **v 01.14** | SFO `APP_VER` ≠ `ATV_BUILD_ID`. **b205** set 01.15 but tile can lag; **b206** → **01.16**, TITLE=`ATV 01.16 $BUILD`, on-screen `SFO 01.16`, HDD `logs/sfo-app-ver.txt`. Delete+reinstall title if Orbis caches APP_VER |
+| Library still shows **v 01.14** | SFO `APP_VER` ≠ `ATV_BUILD_ID`. **b207** on console shows `APP_VER=01.17` in `logs/sfo-app-ver.txt` — fixed when Package Install runs |
+| **b206 sanitize skip on stock** (+ VGA from b205) | Same kernel as b207 `0xd7a833c3` — **2026-12-07 ~04:15** kexec OK, no bootstrap — **ruled out** |
+| **b207 boot path gate** | **2026-12-07 ~04:15** `boot-path-check.log` loaded_ok; both kernels on HDD — path issue **ruled out** |
 | feeRnt DM/login amdgpu blackscreen | **Wrong layer** for pre-`/init` |
 | Builtin `earlycon` @ `0xC890E000` | **Do not re-enable** (b188) |
 | Soft-reboot after successful kexec | Orbis timer **cannot** run; soft power also **wipes** scratch DRAM |
@@ -207,8 +209,9 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b203 bootlog-strip | `0x51068b21` / initrd `0x1d6796e3` | Orbis strip + dense scratch + probe | **No** | **2026-12-07 ~02:07** — kexec OK; scratch `0x437a8687` unknown (not ATV*) |
 | b204 scratch-mirror | `0xe4690ad6` / initrd `0x762a2509` | Dual-write ATV* to NVS@7efe8000 + RAM@7f000000 + meta | **No** | **2026-12-07** soft power: both mirrors unknown_nonzero; kexec OK; no bootstrap — scratch telemetry **ruled out** |
 | b205 vga0-sfo | `0x96f0cd8e` / initrd `0x800b8594` | VGA-zero only on stock decompress (keep `console_init`); SFO **01.15** | **No** | **2026-12-07 ~03:50** deep pull: stamp OK, kexec **9/state=2**, scratch `0x437a8687` unknown, **no** bootstrap — VGA-alone **ruled out** |
-| b206 nosan-sfo | `0xd7a833c3` / initrd `0x47e15b36` | Keep b205 VGA-zero; **skip `sanitize_boot_params` alone** on stock; SFO **01.16** + TITLE with APP_VER; on-screen/HDD SFO stamp | **?** | Console may still be on b205; b207 adds path gate |
-| b207 bootpath | `0xd7a833c3` / initrd `0x98d423a7` | Pre-load check: both kernels+initrd under `/user/app/ps4-android/boot`; `logs/boot-path-check.log`; clear UI if missing | **?** | **Shipping** — SFO **01.17**; Package Install |
+| b206 nosan-sfo | `0xd7a833c3` / initrd `0x47e15b36` | Keep b205 VGA-zero; **skip `sanitize_boot_params` alone** on stock; SFO **01.16** | **No** | Same kernel as b207 console pull — still pre-`/init` |
+| b207 bootpath | `0xd7a833c3` / initrd `0x98d423a7` | Pre-load path gate + SFO **01.17** | **No** (boot) / **Yes** (paths) | **2026-12-07 ~04:15** path OK, kexec **9/state=2**, no bootstrap; scratch still wiped |
+| b208 norsdp-hdd | `0x666415c8` / initrd `0x4f0c6c82` | Skip **`get_rsdp_addr` alone** on stock; append boot-path-check; HDD `pre-jump-summary.log`; SFO **01.18** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

@@ -380,10 +380,27 @@ int atv_launch_with_progress(void){
     char line_note[160];
     snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (fallback ARM if app stalls)\n",countdown);
     marker(line_note);
+    /* b208: HDD snapshot that survives soft power (DRAM scratch does not). */
+    {
+     char sum[640];
+     int sfd=open(ATV_PRE_JUMP_SUMMARY_LOG,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+     if(sfd>=0){
+      int n=snprintf(sum,sizeof(sum),
+       "build=" ATV_BUILD_ID "\napp_ver=" ATV_APP_VER "\n"
+       "boot_dir=/user/app/ps4-android/boot\n"
+       "baikal_kernel=bzImage-baikal\n"
+       "stage=7 handoff_next=1\n"
+       "note=after jump expect black HDMI until /init; soft power then pull logs/\n"
+       "look_for=bootstrap.log progress.log boot-path-check.log kexec-prep.log\n");
+      if(n>0)(void)write(sfd,sum,(size_t)n);
+      (void)fsync(sfd);close(sfd);
+      marker("Wrote logs/pre-jump-summary.log (HDD forensics)\n");
+     }
+    }
     for(;countdown>0;countdown--){
      char combo[400];
-     snprintf(combo,sizeof(combo),"Handoff in %d s\n%s",countdown,screen_extras);
-     installer_ui_boot_status("LINUX READY (stage 7)","Read now — then black screen");
+     snprintf(combo,sizeof(combo),"Handoff in %d s\nSFO " ATV_APP_VER "\n%s",countdown,screen_extras);
+     installer_ui_boot_status("LINUX READY (stage 7)","Read SFO/build — then black; HDD logs only after /init");
      installer_ui_boot_extras(combo);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }

@@ -147,15 +147,22 @@ static void write_early_scratch_log(void *mem){
  close(fd);
 }
 static void write_boot_path_note(const char *path,const char *what,int rc,size_t want){
+ /* b208: append entries so kernel + initrd both survive in the HDD log. */
  char buf[512];size_t pos=0;int fd;
- str_append(buf,sizeof(buf),&pos,"build=" ATV_BUILD_ID "\n");
- str_append(buf,sizeof(buf),&pos,"boot_dir=" ATV_BOOT_DIR "\n");
- str_append(buf,sizeof(buf),&pos,"selected=");str_append(buf,sizeof(buf),&pos,path);
+ static int header_done;
+ if(!header_done){
+  str_append(buf,sizeof(buf),&pos,"build=" ATV_BUILD_ID "\n");
+  str_append(buf,sizeof(buf),&pos,"boot_dir=" ATV_BOOT_DIR "\n");
+  fd=open(ATV_BOOT_PATH_CHECK_LOG,O_WRONLY|O_CREAT|O_TRUNC,0644);
+  if(fd>=0){(void)write(fd,buf,pos);close(fd);}
+  header_done=1;pos=0;
+ }
+ str_append(buf,sizeof(buf),&pos,"---\nselected=");str_append(buf,sizeof(buf),&pos,path);
  str_append(buf,sizeof(buf),&pos,"\ncheck=");str_append(buf,sizeof(buf),&pos,what);
  str_append(buf,sizeof(buf),&pos,"\nrc=");dec_append(buf,sizeof(buf),&pos,rc);
  str_append(buf,sizeof(buf),&pos," want_bytes=");dec_append(buf,sizeof(buf),&pos,(int)want);
  str_append(buf,sizeof(buf),&pos,"\n");
- fd=open(ATV_BOOT_PATH_CHECK_LOG,O_WRONLY|O_CREAT|O_TRUNC,0644);
+ fd=open(ATV_BOOT_PATH_CHECK_LOG,O_WRONLY|O_CREAT|O_APPEND,0644);
  if(fd<0)return;
  (void)write(fd,buf,pos);
  close(fd);

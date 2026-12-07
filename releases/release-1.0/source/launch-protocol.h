@@ -66,6 +66,9 @@ static inline int atv_status_valid(const struct atv_launch_status *s,unsigned lo
 #ifndef ATV_BOOT_PATH_CHECK_LOG
 #define ATV_BOOT_PATH_CHECK_LOG ATV_APP_ROOT "/logs/boot-path-check.log"
 #endif
+#ifndef ATV_PRE_JUMP_SUMMARY_LOG
+#define ATV_PRE_JUMP_SUMMARY_LOG ATV_APP_ROOT "/logs/pre-jump-summary.log"
+#endif
 /* get_sb_id() >> 16: 1 Aeolia, 2 Belize, 3 Baikal, 4 Belize2. */
 #define ATV_SB_FAMILY_BAIKAL 3
 #endif
