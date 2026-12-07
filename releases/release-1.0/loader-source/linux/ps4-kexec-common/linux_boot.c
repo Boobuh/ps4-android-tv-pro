@@ -446,7 +446,9 @@ static void cpu_quiesce_gate(void *arg)
     // MUST MATCH!
     struct boot_params *bp_lo = (struct boot_params *)lowmem_pos;
     *bp_lo = *nix_info.bp;
-    /* b175: memset(0, offsetof(hdr)) cleared e820_entries — do not scrub pre-hdr here. */
+    /* b175: memset(0, offsetof(hdr)) cleared e820_entries — do not scrub pre-hdr here.
+     * b205: zero screen_info so decompress console/VGA does not poke Orbis garbage MMIO. */
+    memset(&bp_lo->screen_info, 0, sizeof(bp_lo->screen_info));
     lowmem_pos += sizeof(struct boot_params);
 
     struct setup_header *shdr = &bp_lo->hdr;

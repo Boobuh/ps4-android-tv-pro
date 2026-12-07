@@ -1685,6 +1685,66 @@ else:
 PY
 }
 
+# b205: on stock decompress (minimal tower), VGA-port zero ONLY.
+# Keep console_init (HDMI/tty0 goal). Do NOT re-apply full b170 or b171 —
+# those were Console-No; this isolates VGA MMIO alone on the b201+ stock path.
+atv_kernel_ps4_b205_kexec_novga_console_present() {
+	grep -q 'ps4 kexec b205 VGA-zero only' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null
+}
+
+atv_kernel_inject_b205_kexec_novga_console() {
+	atv_kernel_ps4_b205_kexec_novga_console_present && return 0
+	local misc="$DEPS/arch/x86/boot/compressed/misc.c"
+	[[ -f "$misc" ]] || return 0
+	python3 - "$misc" <<'PY'
+import sys
+from pathlib import Path
+
+misc = Path(sys.argv[1])
+mark = "/* ps4 kexec b205 VGA-zero only (keep console_init) */\n"
+text = misc.read_text()
+if mark in text:
+	raise SystemExit(0)
+
+vid = (
+	"\tif (boot_params_ptr->screen_info.orig_video_mode == 7) {\n"
+	"\t\tvidmem = (char *) 0xb0000;\n"
+	"\t\tvidport = 0x3b4;\n"
+	"\t} else {\n"
+	"\t\tvidmem = (char *) 0xb8000;\n"
+	"\t\tvidport = 0x3d4;\n"
+	"\t}\n"
+	"\n"
+	"\tlines = boot_params_ptr->screen_info.orig_video_lines;\n"
+	"\tcols = boot_params_ptr->screen_info.orig_video_cols;\n"
+)
+if "kexec decompress min" in text:
+	# Already VGA-gated via b170; just stamp b205 mark next to it.
+	text = text.replace(
+		"/* ps4 kexec decompress min */\n",
+		mark + "/* ps4 kexec decompress min */\n",
+		1,
+	)
+	misc.write_text(text)
+	print("marked b205 on existing b170 VGA gate (keep console_init)")
+	raise SystemExit(0)
+if vid not in text:
+	raise SystemExit("b205: VGA vidmem anchors not found in misc.c")
+text = text.replace(
+	vid,
+	mark
+	+ "\tif (boot_params_ptr->hdr.type_of_loader == 0xd0) {\n"
+	"\t\tlines = cols = 0;\n"
+	"\t} else {\n"
+	+ vid
+	+ "\t}\n",
+	1,
+)
+misc.write_text(text)
+print("injected b205 VGA-zero only (console_init kept) into misc.c")
+PY
+}
+
 # b204: dual-write every ATV scratch stamp (NVS + soft-RAM mirror) — UART proxy without wires.
 atv_kernel_ps4_b204_scratch_mirror_present() {
 	grep -q 'ps4 kexec b204 scratch mirror' "$DEPS/arch/x86/boot/compressed/misc.c" 2>/dev/null \
@@ -2471,6 +2531,9 @@ atv_kernel_inject_b163_kexec_arena() {
 	# head64 follow stock paths (console + early_printk kept for HDMI/tty0 goal).
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
 		echo "ATV_MINIMAL_KEXEC_INJECT=1 — skipping b166–b191 experimental kexec skips"
+		# b205: soft-reboot scratch ruled out; retest VGA/console_init skip on *stock*
+		# decompress (b170/b171 only ran with the old experimental tower).
+		atv_kernel_inject_b205_kexec_novga_console
 		return 0
 	fi
 	atv_kernel_inject_b166_kexec_decompress_harden
@@ -2544,6 +2607,9 @@ atv_kernel_assert_baikal_policy() {
 	atv_kernel_ps4_b192_early_scratch_present || missing+=("b192 early scratch ATV2/ATV3 markers")
 	atv_kernel_ps4_b202_dense_scratch_present || missing+=("b202 dense scratch ATV5/ATV6 markers")
 	atv_kernel_ps4_b204_scratch_mirror_present || missing+=("b204 scratch NVS+RAM mirror")
+	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" == 1 ]]; then
+		atv_kernel_ps4_b205_kexec_novga_console_present || missing+=("b205 novga/console on stock decompress")
+	fi
 	# Full experimental tower required unless minimal (b201+) after quiesce matrix close.
 	if [[ "${ATV_MINIMAL_KEXEC_INJECT:-}" != 1 ]]; then
 		atv_kernel_ps4_b166_decompress_harden_present || missing+=("b166 kexec decompress harden")

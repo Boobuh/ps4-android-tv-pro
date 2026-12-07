@@ -53,6 +53,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **b194 skip Baikal MSI** | **2026-12-04 ~15:41** deep pull: stamp **b194**, verify 5/5, kexec-prep **9/state=2**, scratch **`0xd21e0a60` (not ATV*)**, **no** `bootstrap.log`. MSI+GPU skip **ruled out** |
 | **Full initramfs not sole cause** | b178 probe + b179–b180 on full ~10 MB initrd — same pre-`/init` death |
 | **b198 probe + HDD/tty0 (cell 4, current kernel)** | **2026-12-07 ~00:14** deep pull: stamp b198, initrd `0x058eee3f` (~7 MB), verify 5/5, kexec **9/state=2** — **no** `bootstrap.log` → still **pre-`/init`** |
+| **b204 dual-mirror soft-power scratch** | **2026-12-07** installed `0xe4690ad6` / `0x762a2509`, kexec OK — NVS `0x1a85c579` + soft-RAM `0x1d4f50d9` both **not ATV*** → soft-power DRAM scratch **ruled out** as UART proxy |
+| **Library v 01.14 after install** | Not a boot bug — `build-release.py` hardcoded SFO `APP_VER=01.14` while on-screen/`launcher.log` use `ATV_BUILD_ID` (**fixed b205** → `01.15`) |
 
 **Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
 
@@ -124,10 +126,12 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | Experimental kexec skip tower / minimal injects | **No** — **b201** 2026-12-07 ~01:36 still pre-`/init` |
 | Dense scratch ATV5/ATV6 (UART proxy) | **b203** — soft power scratch **unknown_nonzero** (NVS wipe / hard power) |
 | Orbis bootlog-strip (no Android refresh) | **b203** — still pre-`/init`; strip kept |
-| Dual-mirror scratch NVS+soft-RAM | **b204** shipping — UART proxy without wires |
+| Dual-mirror scratch NVS+soft-RAM | **b204** — **No** as UART proxy: soft power wipes NVS@7efe8000 **and** RAM@7f000000 (`0x1a85c579` / `0x1d4f50d9`, not ATV*) |
+| Soft-power DRAM scratch telemetry | **Ruled out** — only **HDD** logs survive power; need `/init` or physical UART |
+| Library still shows **v 01.14** | **SFO** `APP_VER`/`VERSION` hardcoded in `build-release.py` (not `ATV_BUILD_ID`) — fixed **b205** → **01.15** + TITLE with build id |
 | feeRnt DM/login amdgpu blackscreen | **Wrong layer** for pre-`/init` |
 | Builtin `earlycon` @ `0xC890E000` | **Do not re-enable** (b188) |
-| Soft-reboot after successful kexec | Orbis timer **cannot** run; use console soft power for scratch |
+| Soft-reboot after successful kexec | Orbis timer **cannot** run; soft power also **wipes** scratch DRAM |
 
 **If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
 
@@ -200,7 +204,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b201 minimal-probe | `0xc22d4e54` / initrd `0x3de5c3d8` | Minimal injects + probe | **No** | **2026-12-07 ~01:36** — kexec OK, no bootstrap |
 | b202 dense-scratch | `0x51068b21` / initrd `0xfd30e377` | ATV5 after decompress_kernel, ATV6 before enter; minimal+probe | **?** | FTP only — console never Package-Installed before b203 |
 | b203 bootlog-strip | `0x51068b21` / initrd `0x1d6796e3` | Orbis strip + dense scratch + probe | **No** | **2026-12-07 ~02:07** — kexec OK; scratch `0x437a8687` unknown (not ATV*) |
-| b204 scratch-mirror | `0xe4690ad6` / initrd `0x762a2509` | Dual-write ATV* to NVS@7efe8000 + RAM@7f000000 + meta | **?** | **Shipping** — soft power ONLY |
+| b204 scratch-mirror | `0xe4690ad6` / initrd `0x762a2509` | Dual-write ATV* to NVS@7efe8000 + RAM@7f000000 + meta | **No** | **2026-12-07** soft power: both mirrors unknown_nonzero; kexec OK; no bootstrap — scratch telemetry **ruled out** |
+| b205 vga0-sfo | `0x96f0cd8e` / initrd `0x800b8594` | VGA-zero only on stock decompress (keep `console_init`); SFO **01.15** + TITLE=`Android TV 1.1-b205-vga0-sfo` | **?** | **Shipping** — Package Install; expect Library **01.15**; soft power then deep-pull for bootstrap (scratch proxy dead) |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

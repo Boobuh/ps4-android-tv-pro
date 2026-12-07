@@ -71,7 +71,13 @@ struct setup_header {
 
 #define E820MAX 128             /* number of entries in E820MAP */
 
+/* Linux boot_params.screen_info at offset 0 (size 0x40). */
+struct screen_info {
+	u8 raw[0x40];
+} __attribute__((packed));
+
 OSTRUCT(boot_params, 0x1000)
+OFIELD(0x000, struct screen_info screen_info);
 OFIELD(0x0c0, u32 ext_ramdisk_image);
 OFIELD(0x0c4, u32 ext_ramdisk_size);
 OFIELD(0x0c8, u32 ext_cmd_line_ptr);

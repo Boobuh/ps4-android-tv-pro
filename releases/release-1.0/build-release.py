@@ -109,7 +109,14 @@ if _prev:_ld.append(_prev)
 env=dict(os.environ,OO_PS4_TOOLCHAIN=str(sdk),DOTNET_SYSTEM_GLOBALIZATION_INVARIANT='1',LD_LIBRARY_PATH=':'.join(_ld))
 def run(args):subprocess.run([str(x) for x in args],cwd=b,env=env,check=True)
 run([tools/'create-fself','-in=launcher.elf','-out=launcher.oelf','--eboot','eboot.bin','--paid','0x3800000000000011'])
-for key,value in [('CONTENT_ID',cid),('APP_VER','01.14'),('VERSION','01.14'),('TITLE','Android TV for PS4')]:run([tools/'PkgTool.Core','sfo_setentry','sce_sys/param.sfo',key,'--type','Utf8','--maxsize','48' if key=='CONTENT_ID' else '128' if key=='TITLE' else '8','--value',value])
+# Library APP_VER/VERSION are SFO fields (max 8). Real debug stamp is ATV_BUILD_ID on-screen / logs.
+_bid_h=(root/'source'/'build-id.h').read_text()
+_m=__import__('re').search(r'#define\s+ATV_BUILD_ID\s+"([^"]+)"',_bid_h)
+_atv_build=_m.group(1) if _m else '1.1-unknown'
+# Keep x.y form for Orbis; bump when shipping a new boot experiment train.
+_app_ver='01.15'
+_title=('Android TV '+_atv_build)[:128]
+for key,value in [('CONTENT_ID',cid),('APP_VER',_app_ver),('VERSION',_app_ver),('TITLE',_title)]:run([tools/'PkgTool.Core','sfo_setentry','sce_sys/param.sfo',key,'--type','Utf8','--maxsize','48' if key=='CONTENT_ID' else '128' if key=='TITLE' else '8','--value',value])
 # Structural PKG validation does not enforce agreement with param.sfo.
 import struct
 sfo=(b/'sce_sys/param.sfo').read_bytes()
