@@ -107,7 +107,7 @@ static void boot_profile_note(void *unused){
  marker(line);
 }
 /* Shown on screen during Linux prep (mirrors key launcher.log lines). */
-static char screen_extras[560];
+static char screen_extras[720];
 static void fill_screen_extras(void *unused){
  (void)unused;
  char text[8192],prev_build[96]="(none)",prev_stage[80]="";
@@ -175,9 +175,9 @@ static int flag_at(off_t offset){
  return pwrite(controlfd,&flag,sizeof(flag),offset)==sizeof(flag)&&!fsync(controlfd)?0:-1;
 }
 #if defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT
-/* b203: longer on-screen window to read build id + scratch decode before black. */
-#define ATV_HANDOFF_COUNTDOWN_DEFAULT 8
-#define ATV_HANDOFF_COUNTDOWN_FAST 5
+/* b213: longer on-screen window to read CRC/layout + HDD log hints before black. */
+#define ATV_HANDOFF_COUNTDOWN_DEFAULT 12
+#define ATV_HANDOFF_COUNTDOWN_FAST 8
 #else
 #define ATV_HANDOFF_COUNTDOWN_DEFAULT 5
 #define ATV_HANDOFF_COUNTDOWN_FAST 2
@@ -185,6 +185,9 @@ static int flag_at(off_t offset){
 static int handoff_countdown_seconds(void){
  return atv_prev_launch_handoff_silent(ROOT)?ATV_HANDOFF_COUNTDOWN_FAST:ATV_HANDOFF_COUNTDOWN_DEFAULT;
 }
+/* Filled by log_kexec_prepared — shown on HDMI and written under root to HDD. */
+static char g_kexec_screen[480];
+static char g_kexec_hdd[960];
 static int acknowledge_handoff_release(void){
  int attempt;
  for(attempt=0;attempt<10;attempt++){
@@ -274,6 +277,7 @@ static void log_memory(void){
 }
 static void log_kexec_prepared(void){
  struct atv_boot_report r;char line[512];
+ g_kexec_screen[0]=0;g_kexec_hdd[0]=0;
  if(pread(resultfd,&r,sizeof(r),sizeof(struct atv_launch_status))!=(ssize_t)sizeof(r))return;
  if(r.magic!=ATV_BOOT_REPORT_MAGIC||r.state<1)return;
  snprintf(line,sizeof(line),
@@ -285,12 +289,33 @@ static void log_kexec_prepared(void){
   "Kexec CRC: image=0x%08x initrd=0x%08x (state=%u). If no bootstrap.log after this, fault is early Linux/kernel not handoff.\n",
   r.image_crc32,r.initrd_crc32,r.state);
  marker(line);
+ snprintf(g_kexec_screen,sizeof(g_kexec_screen),
+  "CRC img=0x%08x initrd=0x%08x st=%u\ninitrd_pa=0x%llx layout_ok=%u vram=%u",
+  r.image_crc32,r.initrd_crc32,r.state,
+  (unsigned long long)r.initrd_pa,(unsigned)(r.report_version>=2?r.layout_ok:0),
+  (unsigned)(r.report_version>=2?r.vram_mb:0));
+ snprintf(g_kexec_hdd,sizeof(g_kexec_hdd),
+  "image_crc32=0x%08x\ninitrd_crc32=0x%08x\nstate=%u\n"
+  "image_pa=0x%llx\ninitrd_pa=0x%llx\nparams_pa=0x%llx\n"
+  "e820_entries=%u\ngpu_fw=%u\n",
+  r.image_crc32,r.initrd_crc32,r.state,
+  (unsigned long long)r.image_pa,(unsigned long long)r.initrd_pa,(unsigned long long)r.params_pa,
+  r.e820_entries,r.firmware_bytes);
  if(r.report_version>=2){
   snprintf(line,sizeof(line),
    "Kexec diag: vram_mb=%u initrd_addr_max=%#x dest_end=%#llx layout_ok=%u gladius=%u packed_vram=%#x\n",
    r.vram_mb,r.initrd_addr_max,(unsigned long long)r.dest_end,(unsigned)r.layout_ok,
    (unsigned)r.gpu_gladius,r.packed_vram_arg);
   marker(line);
+  {
+   size_t used=strlen(g_kexec_hdd);
+   snprintf(g_kexec_hdd+used,sizeof(g_kexec_hdd)-used,
+    "vram_mb=%u\ninitrd_addr_max=%#x\ndest_end=%#llx\nlayout_ok=%u\ngladius=%u\n"
+    "packed_vram=%#x\ne820_kernel_ram=%u\ne820_initrd_ram=%u\n",
+    r.vram_mb,r.initrd_addr_max,(unsigned long long)r.dest_end,(unsigned)r.layout_ok,
+    (unsigned)r.gpu_gladius,r.packed_vram_arg,
+    (unsigned)r.reserved_diag[0],(unsigned)r.reserved_diag[1]);
+  }
   snprintf(line,sizeof(line),
    "Kexec e820: kernel_in_ram=%u initrd_in_ram=%u (see logs/kexec-e820.log b155+)\n",
    (unsigned)r.reserved_diag[0],(unsigned)r.reserved_diag[1]);
@@ -301,6 +326,53 @@ static void log_kexec_prepared(void){
    marker("kexec layout_ok=0 — staging overlaps kernel workspace (should not reach stage 7)\n");
   if(!r.gpu_gladius)
    marker("gpu_gladius=0 — unexpected on Baikal Pro; check devid probe in payload\n");
+ }
+}
+/* b213: must run as root — plain open() after priv-drop silently skips the file. */
+static void write_pre_jump_summary(void *unused){
+ (void)unused;
+ char sum[2048];
+ char path[sizeof(ATV_PRE_JUMP_SUMMARY_LOG)+8];
+ char screen_path[sizeof(ROOT)+64];
+ int sfd,n,ok;
+ (void)mkdir(ROOT "/logs",0755);
+ snprintf(path,sizeof(path),"%s",ATV_PRE_JUMP_SUMMARY_LOG);
+ sfd=open(path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+ if(sfd<0){
+  char err[160];
+  snprintf(err,sizeof(err),"pre-jump-summary open FAIL path=%s errno=%d\n",path,errno);
+  marker(err);
+  return;
+ }
+ n=snprintf(sum,sizeof(sum),
+  "build=%s\napp_ver=%s\nboot_dir=%s\nbaikal_kernel=bzImage-baikal\n"
+  "stage=7 handoff_next=1\n"
+  "note=after jump expect black HDMI until /init; soft power then pull logs/\n"
+  "look_for=bootstrap.log progress.log boot-path-check.log kexec-prep.log "
+  "in-app-preflight.log boot-verify-crc.log boot-screen.log\n"
+  "%s",
+  ATV_BUILD_ID,ATV_APP_VER,ATV_BOOT_DIR,
+  g_kexec_hdd[0]?g_kexec_hdd:"(kexec report not captured yet)\n");
+ ok=n>0&&write(sfd,sum,(size_t)n)==(ssize_t)n&&fsync(sfd)==0;
+ close(sfd);
+ if(!ok){
+  marker("pre-jump-summary write/fsync FAIL\n");
+  return;
+ }
+ marker("Wrote logs/pre-jump-summary.log (HDD forensics under root)\n");
+ /* Mirror the on-screen handoff text for FTP without guessing the TV frame. */
+ snprintf(screen_path,sizeof(screen_path),"%s/logs/boot-screen.log",ROOT);
+ sfd=open(screen_path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
+ if(sfd>=0){
+  n=snprintf(sum,sizeof(sum),
+   "build=%s\napp_ver=%s\n"
+   "screen_extras=\n%s\n"
+   "kexec=\n%s\n",
+   ATV_BUILD_ID,ATV_APP_VER,screen_extras,
+   g_kexec_screen[0]?g_kexec_screen:"(none)");
+  if(n>0)(void)write(sfd,sum,(size_t)n);
+  (void)fsync(sfd);close(sfd);
+  marker("Wrote logs/boot-screen.log (on-screen text mirror)\n");
  }
 }
 static void log_payload_post_release(void){
@@ -383,32 +455,29 @@ int atv_launch_with_progress(void){
     char line_note[160];
     snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (fallback ARM if app stalls)\n",countdown);
     marker(line_note);
-    /* b208: HDD snapshot that survives soft power (DRAM scratch does not). */
-    {
-     char sum[640];
-     int sfd=open(ATV_PRE_JUMP_SUMMARY_LOG,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
-     if(sfd>=0){
-      int n=snprintf(sum,sizeof(sum),
-       "build=" ATV_BUILD_ID "\napp_ver=" ATV_APP_VER "\n"
-       "boot_dir=/user/app/ps4-android/boot\n"
-       "baikal_kernel=bzImage-baikal\n"
-       "stage=7 handoff_next=1\n"
-       "note=after jump expect black HDMI until /init; soft power then pull logs/\n"
-       "look_for=bootstrap.log progress.log boot-path-check.log kexec-prep.log\n");
-      if(n>0)(void)write(sfd,sum,(size_t)n);
-      (void)fsync(sfd);close(sfd);
-      marker("Wrote logs/pre-jump-summary.log (HDD forensics)\n");
-     }
-    }
+    /* b213: write under root (b208 plain open was silently skipped after priv-drop). */
+    (void)ps4_as_root(write_pre_jump_summary,NULL);
     for(;countdown>0;countdown--){
-     char combo[400];
-     snprintf(combo,sizeof(combo),"Handoff in %d s\nSFO " ATV_APP_VER "\n%s",countdown,screen_extras);
-     installer_ui_boot_status("LINUX READY (stage 7)","Read SFO/build — then black; HDD logs only after /init");
+     char combo[700];
+     snprintf(combo,sizeof(combo),
+      "Handoff in %d s — read CRC on TV; pull logs after soft power\n"
+      "%s\n%s\n%s",
+      countdown,
+      g_kexec_screen[0]?g_kexec_screen:"CRC pending",
+      screen_extras,
+      "HDD: pre-jump-summary.log boot-screen.log in-app-preflight.log");
+     installer_ui_boot_status("LINUX READY (stage 7)",
+      "On-screen boot log — soft power after white LED, then FTP pull logs/");
      installer_ui_boot_extras(combo);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
-    installer_ui_boot_status("LINUX BOOT","soft power after white LED — reopen for scratch/HDD logs");
-    installer_ui_boot_extras(screen_extras);
+    installer_ui_boot_status("LINUX BOOT","soft power after white LED — reopen + FTP logs/");
+    {
+     char last[700];
+     snprintf(last,sizeof(last),"%s\n%s",
+      g_kexec_screen[0]?g_kexec_screen:"",screen_extras);
+     installer_ui_boot_extras(last);
+    }
     installer_ui_boot_refresh();
     release_display_best_effort();
     marker("App display released; authorizing the prepared Linux handoff\n");

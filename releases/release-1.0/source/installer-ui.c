@@ -44,7 +44,7 @@ static int boot_mode;
 /* Set once startup has stopped: the bar stops moving and the detail wraps. */
 static int failed;
 static char boot_detail[320];
-static char boot_extra[560];
+static char boot_extra[720];
 static void rectangle(int x,int y,int w,int h,uint32_t color){
  for(int row=y;row<y+h&&row<HEIGHT;row++){
   if(row<0)continue;

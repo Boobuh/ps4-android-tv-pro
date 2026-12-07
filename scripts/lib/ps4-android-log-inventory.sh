@@ -10,7 +10,8 @@ early-boot-scratch.log|logs/early-boot-scratch.log|ATV0–ATV6 soft-reboot scrat
 boot-path-check.log|logs/boot-path-check.log|Pre-load bzImage/initrd path gate (b207+)
 in-app-preflight.log|logs/in-app-preflight.log|HDD/SFO/linux.elf/stamp/CRC checks (b212+)
 boot-verify-crc.log|logs/boot-verify-crc.log|boot/ file size+CRC transcript (b212+)
-pre-jump-summary.log|logs/pre-jump-summary.log|Orbis HDD snapshot at stage 7 (b208+)
+pre-jump-summary.log|logs/pre-jump-summary.log|Orbis HDD snapshot at stage 7 (b208+; root write b213+)
+boot-screen.log|logs/boot-screen.log|On-screen handoff text mirror (b213+)
 sfo-app-ver.txt|logs/sfo-app-ver.txt|Library APP_VER vs ATV_BUILD_ID (b206+)
 pstore-last-boot.txt|logs/pstore-last-boot.txt|Prior kernel console from ramoops (b156+)
 progress.log|logs/progress.log|Linux initramfs started
