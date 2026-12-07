@@ -74,7 +74,16 @@ static const char *names[BASE_ASSET_COUNT]={DATA_ASSET,"bzImage","initramfs.cpio
 /* Boot files copied to BOOT_ROOT: both kernels, the shared initramfs and the
  * boot arguments. The payload picks the kernel for the console's southbridge. */
 static const int boot_assets[]={1,2,3,4,9};
-static void notice(const char *s){char log[320];snprintf(log,sizeof(log),"[PS4ATV] %s\n",s);sceKernelDebugOutText(0,log);installer_ui_status(s);}
+static void notice(const char *s){
+ char log[384],ui[384];
+ size_t n;
+ snprintf(log,sizeof(log),"[PS4ATV] %s",s);
+ n=strlen(log);if(!n||log[n-1]!='\n'){if(n+1<sizeof(log)){log[n]='\n';log[n+1]=0;}}
+ sceKernelDebugOutText(0,log);
+ snprintf(ui,sizeof(ui),"%s",s);
+ n=strlen(ui);while(n>0&&(ui[n-1]=='\n'||ui[n-1]=='\r'))ui[--n]=0;
+ installer_ui_status(ui);
+}
 static void failure(const char *s){int saved=errno;char message[256];snprintf(message,sizeof(message),"%s (errno %d)",s,saved);notice(message);
  installer_ui_failed("Setup stopped. Your Android data is kept. See the message above, or report it with the files in logs.");}
 static uint64_t completed_bytes;
@@ -464,6 +473,11 @@ static void install_or_boot(void *unused){
 int main(void){
  sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_SYSTEM_SERVICE);
  installer_ui_init();notice("HDD-only: /user/app/ps4-android on internal disk (no USB stick for assets or logs)");
+ notice("In-app checks: HDD paths, SFO APP_VER, package linux.elf");
+ if(atv_in_app_preflight(notice)){
+  failure("In-app preflight failed — see status (HDD-only / SFO / linux.elf)");
+  goto end;
+ }
  notice("Checking installation and free space");
  for(int i=0;i<ASSET_COUNT;i++)files[i]=-1;
  for(int i=0;i<ASSET_COUNT;i++){

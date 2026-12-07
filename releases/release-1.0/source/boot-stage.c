@@ -87,10 +87,13 @@ static int package_stamp_matches_embedded(void){
 }
 static void boot_install_verify_note(void *unused){
 	(void)unused;
+	if (atv_hdd_only_paths_ok(marker))
+		marker("HDD-only path check failed — refusing USB storage roots.\n");
+	(void)atv_sfo_app_ver_check(marker);
 	g_boot_verify_failed = atv_boot_assets_verify(ROOT "/boot", marker);
 	atv_package_build_stamp_note(marker);
 	if (g_boot_verify_failed)
-		marker("Boot verify: HDD boot/ does not match this PKG — install latest PKG, open app once.\n");
+		marker("Boot verify: HDD boot/ size/CRC does not match this PKG — install latest PKG, open app once.\n");
 	g_package_stamp_stale = package_stamp_matches_embedded() ? 0 : 1;
 	if (g_package_stamp_stale)
 		marker("Package stamp STALE: install Android-TV-baikal-kernel.pkg in GoldHEN Package Installer, then open this app once.\n");

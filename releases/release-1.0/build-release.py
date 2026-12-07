@@ -62,9 +62,9 @@ subprocess.run(['python3',str(root/'build-kexec.py'),str(b)],check=True)
 import zlib
 boot_inputs=[]
 # bzImage-baikal is the kernel the payload selects on Baikal southbridges.
-for prefix,name in [('KERNEL','bzImage'),('KERNEL_BAIKAL','bzImage-baikal'),('INITRD','initramfs.cpio.xz'),('BOOTARGS','bootargs.txt'),('VRAM','vram.txt')]:
+for prefix,name in [('KERNEL','bzImage'),('KERNEL_BAIKAL','bzImage-baikal'),('INITRD','initramfs.cpio.xz'),('BOOTARGS','bootargs.txt'),('VRAM','vram.txt'),('LINUX_ELF','linux.elf')]:
  data=(a.assets/name).read_bytes()
- boot_inputs += [f'#define ATV_{prefix}_BYTES {len(data)}ULL',f'#define ATV_{prefix}_CRC32 0x{zlib.crc32(data):08x}U']
+ boot_inputs += [f'#define ATV_{prefix}_BYTES {len(data)}ULL',f'#define ATV_{prefix}_CRC32 0x{zlib.crc32(data) & 0xffffffff:08x}U']
 # One ID for the whole asset set. The launcher trusts a file it verified earlier
 # only while this ID and the installed file are unchanged.
 # Each file also gets its own ID, so an update only re-checks files that changed.
