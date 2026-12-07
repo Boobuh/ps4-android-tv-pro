@@ -110,7 +110,8 @@ flowchart LR
 - **b226 / R2 contaminated:** neocine via ATV kexec reached **stage=11** / white LED, but profile0 **forced vram_mb=4096** despite `vram.txt=1024`.
 - **b227 / R2@1024:** `vram_mb=1024` confirmed; blue/white LED + **one-push** reboot (not 15s hold) ⇒ ICC alive / not hard freeze; still no HDMI.
 - **Ruled out b228:** configure_vram + **eeply softreset** → **15s hard hold** (ICC dead vs b227 one-push).
-- **Trying b229:** **configure_vram only** (no softreset) under MINIMAL.
+- **Ruled out b229:** **configure_vram only** → **15s hard hold** (same as softreset combo).
+- **Trying b230:** restore **no Baikal GPU MMIO** (b227 soft-push) + Pro display bootargs (`@60D`, `pci=nocrs`, `fbcon=map:0`).
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 

@@ -577,12 +577,10 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * b228: configure_vram + eeply softreset → 15s hard hold (ICC dead).
-         * b229: configure_vram alone (no softreset). b227 (neither) was one-push.
+         * b228/b229: any Baikal configure_vram / eeply softreset under MINIMAL →
+         * 15s hard hold (ICC dead). b227 (no GPU MMIO) was one-push — restore that.
          */
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI/softreset omitted; configure_vram only (b229)\n");
-        uart_write_str("kexec: Reconfiguring VRAM...\n");
-        configure_vram();
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b230)\n");
 #endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;

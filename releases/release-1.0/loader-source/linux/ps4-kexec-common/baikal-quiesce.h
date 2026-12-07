@@ -3,8 +3,9 @@
  *
  * MATRIX CLOSED (b200): every cell 0–7 console-tested No (pre-/init).
  * b201+: ATV_MINIMAL_BOOT omits Baikal IOMMU/MSI MMIO.
- * b228: configure_vram + eeply softreset → 15s hard hold (ruled out as combo).
- * b229: configure_vram only (no softreset) under MINIMAL — isolate softreset.
+ * b228: configure_vram + eeply softreset → 15s hard hold.
+ * b229: configure_vram only → 15s hard hold (ruled out).
+ * b230: restore omit all Baikal GPU MMIO under MINIMAL (b227 soft-push baseline).
  *
  * Axes (historical — do not re-test without new evidence):
  *   ATV_BQ_IOMMU  clear bit0 at 0xfc000018
