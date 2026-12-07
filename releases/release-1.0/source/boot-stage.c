@@ -420,11 +420,14 @@ int atv_launch_with_progress(void){
  size_t sent=0;int rc=atv_send_payload(atv_bundled_payload,sizeof(atv_bundled_payload),&sent),saved=errno;
  char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm Linux boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
- unsigned long long started=sceKernelGetProcessTime(),last_draw=0;
- int last_stage=0,released=0,console_logged=0,memory_logged=0,kexec_logged=0;
+ unsigned long long started=sceKernelGetProcessTime(),last_draw=0,handoff_auth_at=0;
+ int last_stage=0,handoff_authorized=0,display_closed=0,console_logged=0,memory_logged=0,kexec_logged=0;
+ int armed_logged=0;
 #if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)
  int autoreboot_done=0;
 #endif
+ /* b215: authorize payload (released=1) while keeping VideoOut through stage 9.
+  * Linux amdgpu/tty0 cannot show text before /init — Orbis UI is the only HDMI log. */
  for(;;){
   unsigned long long now=sceKernelGetProcessTime();
   struct atv_launch_status status;
@@ -433,7 +436,7 @@ int atv_launch_with_progress(void){
    if(status.rc==ATV_RC_UNSUPPORTED_FIRMWARE)return unsupported_firmware(&status);
    if(status.stage>=5&&!memory_logged){log_memory();memory_logged=1;}
    if(status.stage>=6&&!kexec_logged){log_kexec_prepared();kexec_logged=1;}
-   if(status.rc)return fail("Linux preparation reported an error",status.rc);
+   if(status.rc&&status.stage<8)return fail("Linux preparation reported an error",status.rc);
    if(status.stage>=2&&!console_logged){
     snprintf(line,sizeof(line),"Console firmware=%u base=%u southbridge=%s (0x%x)\n",status.firmware,status.firmware_base,southbridge_name(status.southbridge),(unsigned)status.southbridge);marker(line);
     console_logged=1;
@@ -442,51 +445,41 @@ int atv_launch_with_progress(void){
     snprintf(line,sizeof(line),"Startup stage=%d elapsed_us=%llu prepare_us=%llu\n",status.stage,now-started,status.elapsed);marker(line);
     last_stage=status.stage;
    }
-   if(last_stage==7&&!released){
+   if(last_stage>=7&&!handoff_authorized){
     int countdown=handoff_countdown_seconds();
     char line_note[160];
-    snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (fallback ARM if app stalls)\n",countdown);
+    snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (keep HDMI through stage 9)\n",countdown);
     marker(line_note);
-    /* b214: atv_hdd_write_file elevates; no bare open on ROOT. */
     write_pre_jump_summary(NULL);
     for(;countdown>0;countdown--){
      char combo[700];
      snprintf(combo,sizeof(combo),
-      "Handoff in %d s — read CRC on TV; pull logs after soft power\n"
+      "Handoff in %d s — CRC on TV; HDMI stays for kexec ARM (stage 9)\n"
       "%s\n%s\n%s",
       countdown,
       g_kexec_screen[0]?g_kexec_screen:"CRC pending",
       screen_extras,
-      "HDD: pre-jump-summary.log boot-screen.log in-app-preflight.log");
+      "HDD: pre-jump-summary boot-screen in-app-preflight handoff-armed");
      installer_ui_boot_status("LINUX READY (stage 7)",
-      "On-screen boot log — soft power after white LED, then FTP pull logs/");
+      "Orbis boot log on HDMI — not Linux amdgpu (that needs /init)");
      installer_ui_boot_extras(combo);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
-    installer_ui_boot_status("LINUX BOOT","soft power after white LED — reopen + FTP logs/");
-    {
-     char last[700];
-     snprintf(last,sizeof(last),"%s\n%s",
-      g_kexec_screen[0]?g_kexec_screen:"",screen_extras);
-     installer_ui_boot_extras(last);
-    }
-    installer_ui_boot_refresh();
-    release_display_best_effort();
-    marker("App display released; authorizing the prepared Linux handoff\n");
+    /* Authorize payload ARM without closing VideoOut yet. */
+    marker("Authorizing handoff; keeping VideoOut until stage 9 painted\n");
     rc=acknowledge_handoff_release();
     if(rc){
      marker("released flag write failed; payload may force kexec ARM after timeout\n");
      (void)flag_at(offsetof(struct atv_launch_control,released));
     }
-    released=1;
-    marker("Display released — payload should run kexec ARM (stages 8–11) next; black HDMI is normal here\n");
+    handoff_authorized=1;
+    handoff_auth_at=now;
    }
   }
-  /* After release the Orbis UI is gone (black HDMI). Still watch the payload status
-   * file so launcher.log records whether kexec ARM ran or died still on Orbis. */
-  if(released&&n==sizeof(status)&&atv_status_valid(&status,control.nonce)){
+  /* After authorize: paint stages 8–9 on HDMI, then close display for jump. */
+  if(handoff_authorized&&n==sizeof(status)&&atv_status_valid(&status,control.nonce)){
    if(status.stage>last_stage){
-    snprintf(line,sizeof(line),"Startup stage=%d (post-release) elapsed_us=%llu\n",status.stage,now-started);
+    snprintf(line,sizeof(line),"Startup stage=%d (display held) elapsed_us=%llu\n",status.stage,now-started);
     marker(line);
     last_stage=status.stage;
    }
@@ -502,16 +495,63 @@ int atv_launch_with_progress(void){
     snprintf(line,sizeof(line),"Payload error after handoff: rc=%d stage=%d (kexec may not have run)\n",status.rc,status.stage);
     marker(line);
    }
+   if(!display_closed){
+    char combo[700];
+    int stage_now=status.stage;
+    snprintf(combo,sizeof(combo),
+     "Payload stage=%d rc=%d\n%s\n%s\n"
+     "After black: soft power + FTP logs/ (amdgpu HDMI only if /init runs)",
+     stage_now,status.rc,
+     g_kexec_screen[0]?g_kexec_screen:"",
+     screen_extras);
+    if(stage_now>=9){
+     installer_ui_boot_status("KEXEC ARMED (stage 9)","Orbis HDMI log done — closing display for CPU jump");
+     installer_ui_boot_extras(combo);
+     installer_ui_boot_refresh();
+     if(!armed_logged){
+      char armed[512];
+      int an=snprintf(armed,sizeof(armed),
+       "build=%s\napp_ver=%s\nstage=%d\nrc=%d\ncancel_rc=%d\n"
+       "kexec=%s\nnote=VideoOut closing after stage 9; Linux tty0/amdgpu needs /init\n",
+       ATV_BUILD_ID,ATV_APP_VER,stage_now,status.rc,status.cancel_rc,
+       g_kexec_screen[0]?g_kexec_screen:"(none)");
+      if(an>0){
+       (void)atv_hdd_ensure_logs_dir();
+       if(!atv_hdd_write_file(ROOT "/logs/handoff-armed.log",armed,(size_t)an))
+        marker("Wrote logs/handoff-armed.log (stage 9 on HDMI)\n");
+      }
+      write_pre_jump_summary(NULL);
+      armed_logged=1;
+     }
+     sceKernelUsleep(750000);
+     release_display_best_effort();
+     display_closed=1;
+     marker("Display released after stage 9 — stages 10–11 / jump next (black HDMI expected)\n");
+    }else if(handoff_auth_at&&now-handoff_auth_at>8000000ULL){
+     /* Safety: do not hold forever if payload never reaches stage 9. */
+     installer_ui_boot_status("HANDOFF TIMEOUT","stage 9 not seen — closing display; see launcher.log");
+     installer_ui_boot_extras(combo);
+     installer_ui_boot_refresh();
+     sceKernelUsleep(500000);
+     release_display_best_effort();
+     display_closed=1;
+     marker("Display released after 8s wait without stage 9\n");
+    }else if(last_draw==0||now-last_draw>=250000){
+     installer_ui_boot_status(stage_now>=8?"KEXEC ARM (stage 8)":"WAITING ARM",
+      "HDMI held — watching payload stages");
+     installer_ui_boot_extras(combo);
+     last_draw=now;
+    }
+   }
   }
-  if(!released&&(last_draw==0||now-last_draw>=1000000)){
+  if(!handoff_authorized&&(last_draw==0||now-last_draw>=1000000)){
    snprintf(line,sizeof(line),"%llu s",((now-started)+500000)/1000000);
    installer_ui_boot_status(stage_message(last_stage),line);
    installer_ui_boot_extras(screen_extras);
    last_draw=now;
   }
 #if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)
-  /* Orbis autoreboot cannot run after a successful kexec jump — omitted in b203 strip. */
-  if(!autoreboot_done&&released&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
+  if(!autoreboot_done&&handoff_authorized&&now-started>=ATV_AUTOREBOOT_AFTER_PAYLOAD_US){
    autoreboot_done=1;
    marker("Auto-reboot: 20s after payload start (only if Orbis still alive; after kexec jump use soft power)\n");
    log_payload_post_release();
@@ -520,7 +560,6 @@ int atv_launch_with_progress(void){
    marker(line);
   }
 #endif
-  /* Hard cap if the payload never reports completion. */
   if(now-started>ATV_LAUNCH_HARD_TIMEOUT_US){log_payload_post_release();return fail("Android TV startup did not complete",ETIMEDOUT);}
   sceKernelUsleep(50000);
  }
