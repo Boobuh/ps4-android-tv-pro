@@ -218,7 +218,9 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b212 check-logs | `0x666415c8` / initrd `0xd4e78b36` | Persist all in-app checks to `logs/in-app-preflight.log` + `boot-verify-crc.log`; SFO **01.22** | **?** | Superseded by b213 before console mark |
 | b213 handoff-ui | `0x666415c8` / initrd `0x7c7996c7` | Root-write `pre-jump-summary` + `boot-screen.log`; on-TV CRC/layout 12s; SFO **01.23** | **No** (app) | **2026-12-07** `in-app-preflight.log`: HARD_FAIL on post-root `/app0/linux.elf` ENOENT + stale initrd size — aborted before refresh |
 | b214 root-io | `0x666415c8` / initrd `0xdab1cd1f` | `atv_hdd_*` + post-root `/app0`/stale CRC **advisory only**; hard-fail USB policy only; SFO **01.24** | **No** (boot) | **2026-12-07 ~05:23** deep pull: stamp OK, pre-jump/boot-screen/preflight OK, kexec **9/state=2**, **no** bootstrap — Orbis logs work; still pre-`/init` |
-| b215 stage9-ui | *(same kernel)* | Hold **Orbis VideoOut through stage 9** + `handoff-armed.log`; **not** amdgpu/tty0 (post-`/init` only); SFO **01.25** | **?** | **Shipping** |
+| b215 stage9-ui | *(same kernel)* | Hold **Orbis VideoOut through stage 9** + `handoff-armed.log`; **not** amdgpu/tty0 (post-`/init` only); SFO **01.25** | **No** (race) | **2026-12-07 ~05:42** deep pull: stamp **b215**, kexec-prep **stage=9 state=2**, launcher ends at authorize — **no** `handoff-armed.log`, **no** bootstrap. Authorize-then-poll **raced** past Orbis UI. |
+| b216 pro-art | *(same kernel)* | Library **icon0** + launch splash **PRO** (merged into b217 ship) | — | folded into b217 |
+| b217 preauth-log | *(same kernel)* | Write **handoff-armed + HDMI** **before** `released=1`; payload **~2.5s pause after stage 9**; PRO art; SFO **01.27** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

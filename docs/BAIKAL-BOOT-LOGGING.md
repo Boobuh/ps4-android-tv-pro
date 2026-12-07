@@ -24,7 +24,7 @@ bash scripts/android-tv-console-pull-screenshots.sh
 
 **Missing bootstrap/kernel/progress** with stage 7 OK → Linux died **before** `rdinit=/init` (early 6.15 kernel). No userspace fix can log that; need kernel UART or printk markers in the next build.
 
-**On-TV (b146+ / b215):** Orbis VideoOut shows build/CRC through **kexec stage 9**, then closes for the CPU jump (`logs/handoff-armed.log`). Linux `console=tty0` / amdgpu / edid / fbcon need **`/init` + DRM** — they cannot paint HDMI during the current pre-`/init` hang. Use Orbis UI + HDD logs until `bootstrap.log` exists; then GPU/display levers apply.
+**On-TV (b217):** Orbis writes `logs/handoff-armed.log` and paints CRC **before** authorizing kexec (`released=1`). Payload pauses ~2.5s after stage 9 so Orbis can refresh HDMI. Linux `console=tty0` / amdgpu need **`/init` + DRM** — they cannot paint during the current pre-`/init` hang. **b215** authorize-first raced: kexec-prep reached stage 9 with **no** `handoff-armed.log`.
 
 **Full reinstall vs fast update:** If opening the app jumps to boot in seconds, HDD state survived (`/user/app/ps4-android/ready`). Wipe with `bash scripts/android-tv-console-wipe-install.sh --yes`, reinstall PKG, open app — expect long setup. Every launch still **syncs boot files** from the package (messages like “Updating boot file…” or “Boot file current…”).
 

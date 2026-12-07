@@ -422,12 +422,11 @@ int atv_launch_with_progress(void){
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
  unsigned long long started=sceKernelGetProcessTime(),last_draw=0,handoff_auth_at=0;
  int last_stage=0,handoff_authorized=0,display_closed=0,console_logged=0,memory_logged=0,kexec_logged=0;
- int armed_logged=0;
 #if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)
  int autoreboot_done=0;
 #endif
- /* b215: authorize payload (released=1) while keeping VideoOut through stage 9.
-  * Linux amdgpu/tty0 cannot show text before /init — Orbis UI is the only HDMI log. */
+ /* b217: write handoff-armed + paint HDMI BEFORE authorize (b215 raced past stage 9).
+  * Payload pauses ~2.5s after stage 9 so Orbis can refresh the log. */
  for(;;){
   unsigned long long now=sceKernelGetProcessTime();
   struct atv_launch_status status;
@@ -448,35 +447,65 @@ int atv_launch_with_progress(void){
    if(last_stage>=7&&!handoff_authorized){
     int countdown=handoff_countdown_seconds();
     char line_note[160];
-    snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (keep HDMI through stage 9)\n",countdown);
+    snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (HDMI+HDD log BEFORE authorize)\n",countdown);
     marker(line_note);
     write_pre_jump_summary(NULL);
     for(;countdown>0;countdown--){
      char combo[700];
      snprintf(combo,sizeof(combo),
-      "Handoff in %d s — CRC on TV; HDMI stays for kexec ARM (stage 9)\n"
+      "Handoff in %d s — CRC on TV; HDD log written before ARM\n"
       "%s\n%s\n%s",
       countdown,
       g_kexec_screen[0]?g_kexec_screen:"CRC pending",
       screen_extras,
-      "HDD: pre-jump-summary boot-screen in-app-preflight handoff-armed");
+      "HDD: pre-jump-summary boot-screen handoff-armed (before authorize)");
      installer_ui_boot_status("LINUX READY (stage 7)",
       "Orbis boot log on HDMI — not Linux amdgpu (that needs /init)");
      installer_ui_boot_extras(combo);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
-    /* Authorize payload ARM without closing VideoOut yet. */
-    marker("Authorizing handoff; keeping VideoOut until stage 9 painted\n");
+    /* b217: b215 raced — payload jumped before stage-9 UI/HDD. Commit evidence first. */
+    {
+     char armed[640];
+     int an=snprintf(armed,sizeof(armed),
+      "build=%s\napp_ver=%s\nphase=pre-authorize\norbis_stage=%d\n"
+      "kexec=%s\n"
+      "note=HDMI held; handoff-armed written BEFORE released=1 "
+      "(b215 died after authorize with no this file)\n"
+      "next=payload pauses ~2.5s after stage 9 for Orbis UI; then black HDMI\n",
+      ATV_BUILD_ID,ATV_APP_VER,last_stage,
+      g_kexec_screen[0]?g_kexec_screen:"(none)");
+     if(an>0){
+      (void)atv_hdd_ensure_logs_dir();
+      if(!atv_hdd_write_file(ROOT "/logs/handoff-armed.log",armed,(size_t)an))
+       marker("Wrote logs/handoff-armed.log (pre-authorize HDMI snapshot)\n");
+      else
+       marker("handoff-armed.log write failed before authorize\n");
+     }
+     write_pre_jump_summary(NULL);
+    }
+    {
+     char combo[700];
+     snprintf(combo,sizeof(combo),
+      "CRC + paths on HDD (handoff-armed.log)\n%s\n%s\n"
+      "Authorizing next — watch this screen; black HDMI after jump is expected",
+      g_kexec_screen[0]?g_kexec_screen:"",
+      screen_extras);
+     installer_ui_boot_status("LOGS ON HDMI+HDD","Authorizing kexec ARM in 2 s");
+     installer_ui_boot_extras(combo);
+     for(int i=0;i<40;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
+    }
+    marker("Authorizing handoff after HDMI+HDD snapshot; VideoOut stays open\n");
     rc=acknowledge_handoff_release();
     if(rc){
      marker("released flag write failed; payload may force kexec ARM after timeout\n");
      (void)flag_at(offsetof(struct atv_launch_control,released));
     }
     handoff_authorized=1;
-    handoff_auth_at=now;
+    handoff_auth_at=sceKernelGetProcessTime();
    }
   }
-  /* After authorize: paint stages 8–9 on HDMI, then close display for jump. */
+  /* After authorize: catch stages 8–9 if Orbis still alive (payload pauses ~2.5s at 9). */
   if(handoff_authorized&&n==sizeof(status)&&atv_status_valid(&status,control.nonce)){
    if(status.stage>last_stage){
     snprintf(line,sizeof(line),"Startup stage=%d (display held) elapsed_us=%llu\n",status.stage,now-started);
@@ -505,37 +534,35 @@ int atv_launch_with_progress(void){
      g_kexec_screen[0]?g_kexec_screen:"",
      screen_extras);
     if(stage_now>=9){
-     installer_ui_boot_status("KEXEC ARMED (stage 9)","Orbis HDMI log done — closing display for CPU jump");
+     installer_ui_boot_status("KEXEC ARMED (stage 9)","Payload paused — closing display for CPU jump");
      installer_ui_boot_extras(combo);
      installer_ui_boot_refresh();
-     if(!armed_logged){
-      char armed[512];
+     {
+      char armed[640];
       int an=snprintf(armed,sizeof(armed),
-       "build=%s\napp_ver=%s\nstage=%d\nrc=%d\ncancel_rc=%d\n"
-       "kexec=%s\nnote=VideoOut closing after stage 9; Linux tty0/amdgpu needs /init\n",
+       "build=%s\napp_ver=%s\nphase=stage9-seen\norbis_stage=%d\nrc=%d\ncancel_rc=%d\n"
+       "kexec=%s\nnote=Orbis saw payload stage 9; closing VideoOut; Linux tty0 needs /init\n",
        ATV_BUILD_ID,ATV_APP_VER,stage_now,status.rc,status.cancel_rc,
        g_kexec_screen[0]?g_kexec_screen:"(none)");
       if(an>0){
        (void)atv_hdd_ensure_logs_dir();
        if(!atv_hdd_write_file(ROOT "/logs/handoff-armed.log",armed,(size_t)an))
-        marker("Wrote logs/handoff-armed.log (stage 9 on HDMI)\n");
+        marker("Updated logs/handoff-armed.log (stage 9 seen on HDMI)\n");
       }
       write_pre_jump_summary(NULL);
-      armed_logged=1;
      }
      sceKernelUsleep(750000);
      release_display_best_effort();
      display_closed=1;
      marker("Display released after stage 9 — stages 10–11 / jump next (black HDMI expected)\n");
-    }else if(handoff_auth_at&&now-handoff_auth_at>8000000ULL){
-     /* Safety: do not hold forever if payload never reaches stage 9. */
-     installer_ui_boot_status("HANDOFF TIMEOUT","stage 9 not seen — closing display; see launcher.log");
+    }else if(handoff_auth_at&&now-handoff_auth_at>10000000ULL){
+     installer_ui_boot_status("HANDOFF TIMEOUT","stage 9 not seen — closing display; see handoff-armed.log");
      installer_ui_boot_extras(combo);
      installer_ui_boot_refresh();
      sceKernelUsleep(500000);
      release_display_best_effort();
      display_closed=1;
-     marker("Display released after 8s wait without stage 9\n");
+     marker("Display released after 10s wait without stage 9\n");
     }else if(last_draw==0||now-last_draw>=250000){
      installer_ui_boot_status(stage_now>=8?"KEXEC ARM (stage 8)":"WAITING ARM",
       "HDMI held — watching payload stages");

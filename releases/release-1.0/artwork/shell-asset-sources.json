@@ -6,7 +6,7 @@
     "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
   },
   "launch_pic0": {
-    "pic0_sha256": "b0def51b0b4b8cb7a44dbddef2129e9496c230737d815e4739a71780b00172f4",
+    "pic0_sha256": "43b94da4688e779b4c6de2859e361a1777e9be5e52689e8984c6249c2c54fd4b",
     "size": "1920x1080",
     "source": "pkg-launch-backdrop.png"
   },
@@ -15,5 +15,37 @@
     "render_engine": "ffmpeg-sine",
     "loop_seconds": 45.0,
     "wav_loop_sha256": "d0c4b4d088f61484526c8052769c74bba070a5f2a8639dfb3560941e51756095"
+  },
+  "pro_branding": {
+    "note": "White geometric PRO to the right of PS4 mark (PS4 Pro placement pattern).",
+    "icon0": {
+      "source": "icon0-pristine.png",
+      "size": "512x512",
+      "sha256": "731744e34bf474e497f38e7b0cc1af1ab0f1918356a0ca319b1c9aa64cf12f07",
+      "logo_bbox": [
+        101,
+        306,
+        401,
+        369
+      ],
+      "font_size": 44
+    },
+    "pkg_launch_backdrop": {
+      "source": "pkg-launch-backdrop-pristine.png",
+      "size": "1920x1080",
+      "sha256": "b6ef5e4858262527c465d596fbe1890061d6c9e494f30740d9272a4b905c311a",
+      "logo_bbox": [
+        582,
+        698,
+        1337,
+        854
+      ],
+      "font_size": 96
+    },
+    "launch_pic0": {
+      "pic0_sha256": "43b94da4688e779b4c6de2859e361a1777e9be5e52689e8984c6249c2c54fd4b",
+      "size": "1920x1080",
+      "source": "pkg-launch-backdrop.png"
+    }
   }
 }

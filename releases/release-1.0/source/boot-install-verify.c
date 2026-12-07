@@ -175,23 +175,25 @@ int atv_sfo_app_ver_check(atv_boot_verify_log_fn log)
 {
 	unsigned char buf[8192];
 	char line[256];
+	/* Must already run under ps4_as_root (boot_install_verify_note / preflight). */
 	int fd = open(SFO_PATH, O_RDONLY);
 	if (fd < 0) {
-		snprintf(line, sizeof(line), "SFO check WARN: cannot open %s (errno %d) — continuing\n", SFO_PATH,
+		/* Not a boot blocker — /app0 may be remounted; avoid WARN noise in launcher.log. */
+		snprintf(line, sizeof(line), "SFO check skip: %s errno=%d (Library APP_VER still in TITLE)\n", SFO_PATH,
 			 errno);
 		log(line);
-		return 0; /* advisory: do not block boot */
+		return 0;
 	}
 	ssize_t n = read(fd, buf, sizeof(buf));
 	close(fd);
 	if (n < 20) {
-		log("SFO check WARN: param.sfo too short — continuing\n");
+		log("SFO check skip: param.sfo too short (continuing)\n");
 		return 0;
 	}
 	/* Minimal PSF parse: index table → key/data offsets for Utf8 APP_VER. */
 	unsigned magic = (unsigned)buf[0] | ((unsigned)buf[1] << 8) | ((unsigned)buf[2] << 16) | ((unsigned)buf[3] << 24);
 	if (magic != 0x46535000U) {
-		log("SFO check WARN: bad PSF magic — continuing\n");
+		log("SFO check skip: bad PSF magic (continuing)\n");
 		return 0;
 	}
 	unsigned key_off = (unsigned)buf[8] | ((unsigned)buf[9] << 8) | ((unsigned)buf[10] << 16) | ((unsigned)buf[11] << 24);
@@ -235,12 +237,12 @@ int atv_sfo_app_ver_check(atv_boot_verify_log_fn log)
 		break;
 	}
 	if (!found) {
-		log("SFO check WARN: APP_VER key missing — continuing\n");
+		log("SFO check skip: APP_VER key missing (continuing)\n");
 		return 0;
 	}
 	if (strcmp(got, ATV_APP_VER) != 0) {
 		snprintf(line, sizeof(line),
-			 "SFO check WARN: param.sfo APP_VER=%s embedded=%s (reinstall PKG if Library tile is stale)\n",
+			 "SFO check note: param.sfo APP_VER=%s embedded=%s (reinstall PKG if Library tile is stale)\n",
 			 got, ATV_APP_VER);
 		log(line);
 		return 0; /* advisory */

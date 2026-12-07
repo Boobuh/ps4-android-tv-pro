@@ -39,6 +39,9 @@ menu_pic=art/'pic1.png'
 menu_env=dict(os.environ)
 if os.environ.get('ATV_REFRESH_MENU_ART')=='1':
 	subprocess.run(['python3',str(art/'build-menu-assets.py')],check=True,env=menu_env)
+# Ensure Library icon + launch splash carry the PS4 Pro–style PRO fork mark.
+if (art/'icon0-pristine.png').is_file() and (art/'pkg-launch-backdrop-pristine.png').is_file():
+	subprocess.run(['python3',str(art/'build-pro-branding.py')],check=True,env=menu_env)
 assert menu_pic.is_file(),'Missing artwork/pic1.png'
 shutil.copy2(root/'artwork/icon0.png',b/'sce_sys/icon0.png')
 Image.open(menu_pic).convert('RGBA').save(b/'sce_sys/pic1.png',format='PNG',optimize=True)

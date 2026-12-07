@@ -3,13 +3,22 @@
 | File | Role |
 |------|------|
 | `icon0.png` | **Library tile** — what you see in the app list (not PS3-style highlight wallpaper). |
-| **`pic0.png`** → PKG `sce_sys/pic0.png` | **Launch / open** splash metadata (840×512 strip); pairs with the first frames when the app starts. |
+| **`pic0.png`** → PKG `sce_sys/pic0.png` | **Launch / open** splash metadata; pairs with the first frames when the app starts. |
 | **`pkg-launch-backdrop.png`** / `pic1.png` | Full-frame branded source art; release maps **`pic0`** from here (legacy blue Android TV look). |
 | **`pic1-orbis-menu.png`** | Optional extra `sce_sys/pic1.png` source — **not** a PS4 “highlight preview” (there is no PS3 XMB wall/music on browse). |
 | `snd0.at9` | PKG menu audio slot if present — **do not expect list-preview music** on PS4 library navigation. |
+| `icon0-pristine.png` / `pkg-launch-backdrop-pristine.png` | Pre-PRO masters for `build-pro-branding.py` (do not ship; regenerate stamped art from these). |
 
 **Installer slideshow** when the app runs uses `slide-0.png` … `slide-3.png` (`build-slides.py`).  
 Menu tooling **never** writes those slides.
+
+**PRO fork mark** (Library tile + launch splash):
+
+```bash
+python3 releases/release-1.0/artwork/build-pro-branding.py
+```
+
+Stamps white geometric **PRO** to the right of the PS4 mark (PS4 Pro placement pattern) onto `icon0.png`, `pkg-launch-backdrop.png`, and `pic0.png`.
 
 Regenerate Orbis menu + launch strip:
 

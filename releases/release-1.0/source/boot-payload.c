@@ -323,6 +323,9 @@ int _main(void){
  if(out.rc)goto done;
  write_kexec_e820_log(memory);
  write_kexec_prep_log(profile,packed_vram_used);
+ /* b217: give Orbis ~2.5s after stage 9 to paint HDMI + refresh handoff-armed.log
+  * before kill/jump (b215 authorized then jumped before the app could poll stage 9). */
+ sceKernelUsleep(2500000);
  out.rc=FN(evf_cancel,int(*)(int,unsigned long long,unsigned long long))(event,0x4000,0);
  out.stage=10;save();if(out.rc<0)goto done;
  for(int kill_try=0;kill_try<4;kill_try++){

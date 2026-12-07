@@ -292,10 +292,13 @@ def build_snd0(manifest: dict, *, require_at9: bool) -> None:
 
 
 def main() -> int:
+    prior = json.loads(SOURCES.read_text()) if SOURCES.is_file() else {}
     manifest: dict = {
         "orbis_menu_wallpaper": ensure_wallpaper_pic1(),
         "launch_pic0": ensure_launch_pic0(),
     }
+    if "pro_branding" in prior:
+        manifest["pro_branding"] = prior["pro_branding"]
     require_at9 = os.environ.get("ATV_REQUIRE_SND0") == "1"
     skip_snd0 = os.environ.get("ATV_SKIP_SND0") == "1"
     if not skip_snd0:

@@ -159,7 +159,7 @@ static void render(void){
  if(!boot_mode){
   if(atv_read_slide(slide_fds[slide],buffers[buffer_index],FRAME_BYTES)){
    rectangle(0,0,WIDTH,HEIGHT,0xff071327);
-   text(PANEL_X,180,3,"Android TV for PS4",0xfff4f8fa);
+   text(PANEL_X,180,3,"Android TV for PS4 Pro",0xfff4f8fa);
   }
   for(int i=0;i<INSTALLER_SLIDE_COUNT;i++)rectangle(PANEL_X+i*30,480,18,4,i==slide?0xffe2f2ff:0xff4d6c91);
  }
