@@ -106,7 +106,8 @@ flowchart LR
 - **Ruled out b222 / L1:** dry-run still white-LED / hard-power scratch — hang is in **jump-gate prep** (MTRR/PT/GDT), not `lretq` alone.
 - **Ruled out b223 / L2-MTRR:** skip loader **`setup_mtrr()`** alone — same white LED / no bootstrap.
 - **Ruled out b224 / L2-ident:** Orbis-ident PDP rewrite skip alone — same white LED / no bootstrap.
-- **Trying b225 / L2-page0:** skip page0 EBDA **`memset((void*)0,0,0x1000)`** alone (`ATV_L2_SKIP_PAGE0_MEMSET=1`). If No → close L2; O1/R2.
+- **Ruled out b225 / L2-page0:** skip page0 EBDA **`memset((void*)0,0,0x1000)`** alone — same white LED / no bootstrap → **L2 CLOSED**.
+- **Trying b226 / R2:** feeRnt **5.4 neocine** + rescue initramfs through **ATV kexec** (vram 1024). Separates loader vs 6.15 stack.
 
 ### 5. Baikal Pro / Gladius 6.15 bring-up (open engineering)
 

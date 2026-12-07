@@ -126,15 +126,15 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **D2** | Decompress | **True stock baseline** (no b205/b206/b208/b219 skips) | **2** | **No (b220)** | **2026-12-07 ~20:00** stamp OK, kexec 9/state=2, no bootstrap. |
 | **D3** | Decompress | Skip `handle_relocations` alone | — | **Do not** | Unsafe without fixed load-addr proof. |
 | **R1** | Reference | **e820 compare** vs working ps4-linux-baikal on **same** console | **2** | **Open** | Diff `kexec-e820.log` against a known-good Baikal boot. |
-| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine/rtyker) | **2** | **Open** | Separates “console HDMI dead” from “6.15 Android kexec dead”. |
+| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **In test (b226)** | Separates loader fault from 6.15 Android stack. |
 | **R3** | Reference | Compare **gladius firmware_bytes** (~96 KiB) to working loader | **3** | **Open** | Low cost; rules out bad FW extract as sole cause. |
 | **L1** | Loader | **Pre-jump dry-run**: stamp ATV4, soft-reboot Orbis, **no** `lretq` | **3** | **No (b222)** | Armed OK; scratch hard-power; no soft Orbis return. |
-| **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **In test (b225)** | b223/b224 **No**; now skip page0 EBDA memset alone. |
+| **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **No (b223–b225)** | MTRR / Orbis-ident / page0 all No — **CLOSED**; do not skip GDT/CR3 with jump. |
 | **H1** | head64 | Skip **platform quirks** alone on stock | **3** | **No (b221)** | 2026-12-07 ~20:27 — quirks on/off irrelevant on D2 stock. |
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | Large project; not a one-PKG A/B. |
 
-**Suggested order:** **L2-page0 (b225)** → if still white LED: close L2 → **O1**/`R2` (do not skip GDT/CR3 with jump).
+**Suggested order:** L2 **CLOSED** → **R2 (b226)** → if No: diff ATV loader vs `linux-1024mb` / **O1** UART (do not skip GDT/CR3 with jump).
 
 ---
 
@@ -167,7 +167,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | L1 pre-jump dry-run (no lretq) | **b222** — **No** (2026-12-07 ~20:59) |
 | L2 skip loader setup_mtrr alone | **b223** — **No** (2026-12-07 ~21:37) |
 | L2 skip Orbis-ident PDP rewrite alone | **b224** — **No** (2026-12-07 ~22:29) |
-| L2 skip page0 EBDA memset alone | **b225** — in test |
+| L2 skip page0 EBDA memset alone | **b225** — **No** (2026-12-07 ~23:27) — **L2 CLOSED** |
+| R2 known-good neocine via ATV kexec | **b226** — in test |
 
 **If UART or scratch ever shows a last rung:** mark it here + in the logging doc, then only change code for that class.
 
@@ -261,7 +262,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b222 prejump-dryrun | `0x5bef5ea8` / initrd `0xff97a0d7` | **L1:** after ATV4 skip `lretq`, `kern_reboot`; SFO **01.32** | **No** | **2026-12-07 ~20:59** L1 armed, stage9/state=2, scratch unknown_nonzero — no soft return |
 | b223 l2-skip-mtrr | `0x5bef5ea8` / initrd `0x05c99946` | **L2:** skip loader `setup_mtrr()` alone; SFO **01.33** | **No** | **2026-12-07 ~21:37** stamp OK, kexec 9/state=2, scratch unknown_nonzero — no bootstrap |
 | b224 l2-skip-orbis-ident | `0x5bef5ea8` / initrd `0xc8e5498e` | **L2:** skip Orbis-ident PDP rewrite alone; SFO **01.34** | **No** | **2026-12-07 ~22:59** deep pull: stamp OK, `handoff-armed` **stage9-seen**, kexec **9/state=2**, scratch unknown_nonzero — **no** bootstrap |
-| b225 l2-skip-page0-memset | *(same kernel)* | **L2:** skip page0 EBDA `memset` alone; Orbis-ident restored; SFO **01.35** | **?** | **Shipping** |
+| b225 l2-skip-page0-memset | `0x5bef5ea8` / initrd `0x4d222652` | **L2:** skip page0 EBDA `memset` alone; SFO **01.35** | **No** | **2026-12-07 ~23:27** deep pull: stamp OK, stage9-seen-late, kexec **9/state=2**, scratch unknown_nonzero — **no** bootstrap → **L2 CLOSED** |
+| b226 r2-neocine-ref | `0xffffffff` / initrd `0x180e16c1` | **R2:** feeRnt **5.4.247-neocine** + rescue initramfs via **ATV kexec**; vram **1024**; SFO **01.36** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -396,7 +398,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 43 | b222 | L1 pre-jump dry-run (skip lretq after ATV4) | **No** — 2026-12-07 ~20:59 |
 | 44 | b223 | L2 skip loader setup_mtrr alone (jump restored) | **No** — 2026-12-07 ~21:37 |
 | 45 | b224 | L2 skip Orbis-ident PDP rewrite alone | **No** — 2026-12-07 ~22:29 |
-| 46 | b225 | L2 skip page0 EBDA memset alone | **Shipped** |
+| 46 | b225 | L2 skip page0 EBDA memset alone | **No** — 2026-12-07 ~23:27 — **L2 CLOSED** |
+| 47 | b226 | R2 known-good neocine via ATV kexec (vram 1024) | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -413,9 +416,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b225** `1.1-b225-l2-skip-page0-memset` — L2 skip page0 EBDA memset alone; Orbis-ident restored.
+**Latest ship:** **b226** `1.1-b226-r2-neocine-ref` — R2 feeRnt 5.4 neocine + rescue initramfs through ATV kexec (vram 1024).
 
-**Latest pull (2026-12-07 ~22:29):** **b224** — stamp OK, kexec **9/state=2**, scratch **unknown_nonzero**, no bootstrap → **L2-ident ruled out** → next **L2-page0 (b225)**.
+**Latest pull (2026-12-07 ~23:27):** **b225** — stamp OK, `handoff-armed` **stage9-seen-late**, kexec **9/state=2**, scratch **unknown_nonzero**, **no** bootstrap → **L2-page0 ruled out / L2 CLOSED** → next **R2 (b226)**.
+
+**Prior pull (2026-12-07 ~22:59):** **b224** — L2-ident **No**.
 
 **Prior pull (2026-12-07 ~02:07):** **b203** — no bootstrap; scratch garbage.
 

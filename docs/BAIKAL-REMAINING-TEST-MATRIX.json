@@ -7,7 +7,7 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b225-l2-skip-page0-memset",
+  "active_build": "1.1-b226-r2-neocine-ref",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
@@ -78,9 +78,10 @@
     "R2": {
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
-      "status": "open",
+      "status": "in_test",
+      "build": "b226",
       "priority": 2,
-      "note": "Proves hardware HDMI/southbridge; separates 6.15 Android stack from console fault."
+      "note": "b226: feeRnt 5.4.247-neocine bzImage + rescue initramfs (xz) via ATV kexec; vram=1024; L2 off. Yes=HDMI/Linux via our loader → 6.15 stack. No=white LED → ATV loader vs linux-1024mb."
     },
     "R3": {
       "axis": "reference",
@@ -100,10 +101,10 @@
     "L2": {
       "axis": "loader",
       "name": "quiesce_page_tables_gdt_mtrr_variants",
-      "status": "in_test",
+      "status": "no",
       "build": "b225",
       "priority": 4,
-      "note": "b223 MTRR No; b224 Orbis-ident No (2026-12-07 ~22:59 deep pull). Shipping ATV_L2_SKIP_PAGE0_MEMSET=1 alone as b225. If No: close L2; prefer O1/R2 — do not skip GDT/CR3 with jump."
+      "note": "CLOSED 2026-12-07 ~23:27: b223 MTRR / b224 Orbis-ident / b225 page0 all No (stage9 OK, no bootstrap). Do not skip GDT/CR3 with jump."
     },
     "K1": {
       "axis": "kernel_stack",
@@ -128,6 +129,8 @@
     "skip GDT/CR3 with jump on as first L2 cell",
     "R3 gpu_fw bytes as white-LED / pre-/init PKG A/B",
     "L2 setup_mtrr skip alone as sole hang (b223 closed)",
-    "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)"
+    "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)",
+    "L2 page0 EBDA memset skip alone as sole hang (b225 closed)",
+    "L2 GDT/CR3 skip-with-jump (explicit ban)"
   ]
 }
