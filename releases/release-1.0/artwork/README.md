@@ -18,7 +18,7 @@ Menu tooling **never** writes those slides.
 python3 releases/release-1.0/artwork/build-pro-branding.py
 ```
 
-Replaces every PS4 lockup with the user example (`ps4-pro-example.png` → `ps4-pro-mark.png`: PS4 + Pro pill) on `icon0.png`, `pkg-launch-backdrop.png` / `pic0.png`, and the top-right logo on `slide-0.png`…`slide-3.png`.
+Composites the PS4 wordmark cutout (`ps4-wordmark-mask.png` from `ps4-pro-example.png`) with a **vector Pro pill** (`ps4-pro-pill.svg` / path-rasterized at each target size) so the capsule stays sharp on 1080p/4K TVs. Writes `ps4-pro-mark.png`, `icon0.png`, `pkg-launch-backdrop.png` / `pic0.png`, and slide logos.
 
 Regenerate Orbis menu + launch strip:
 

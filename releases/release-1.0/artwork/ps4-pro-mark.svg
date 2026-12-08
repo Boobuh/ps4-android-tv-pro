@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Full PS4 + Pro lockup. Pro pill is true vector; PS4 wordmark is placed by
+     build-pro-branding.py from the cutout mask, with the pill redrawn at native
+     size so huge TVs don't upscale a 68px raster pill. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 920 140" width="920" height="140">
+  <!-- PS4 wordmark slot (rasterized at build time from ps4-wordmark-mask.png). -->
+  <rect id="ps4-slot" x="0" y="10" width="620" height="120" fill="none"/>
+  <!-- TM sits near the 4 baseline; drawn at build time. -->
+  <g id="pro-pill" transform="translate(660 10)">
+    <rect x="3" y="3" width="246" height="114" rx="57" ry="57"
+          stroke="#ffffff" stroke-width="7" fill="none"/>
+    <g fill="#ffffff" transform="translate(36 96) scale(0.052)">
+      <path d="M149 0V-1466H624Q894-1466 976-1444Q1102-1411 1187-1300.5Q1272-1190 1272-1015
+               Q1272-880 1223-788Q1174-696 1098.5-643.5Q1023-591 945-574Q839-553 638-553H445V0Z
+               M445-1218V-802H607Q782-802 841-825Q900-848 933.5-897Q967-946 967-1011
+               Q967-1091 920-1143Q873-1195 801-1208Q748-1218 588-1218Z"/>
+      <path d="M1782 0H1501V-1062H1762V-911Q1829-1018 1882.5-1052Q1936-1086 2004-1086
+               Q2100-1086 2189-1033L2102-788Q2031-834 1970-834Q1911-834 1870-801.5
+               Q1829-769 1805.5-684Q1782-599 1782-328Z"/>
+      <path d="M2245-546Q2245-686 2314-817Q2383-948 2509.5-1017Q2636-1086 2792-1086
+               Q3033-1086 3187-929.5Q3341-773 3341-534Q3341-293 3185.5-134.5Q3030 24 2794 24
+               Q2648 24 2515.5-42Q2383-108 2314-235.5Q2245-363 2245-546Z
+               M2533-531Q2533-373 2608-289Q2683-205 2793-205Q2903-205 2977.5-289
+               Q3052-373 3052-533Q3052-689 2977.5-773Q2903-857 2793-857Q2683-857 2608-773
+               Q2533-689 2533-531Z"/>
+    </g>
+  </g>
+</svg>
