@@ -9,16 +9,46 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b238-r2-gpu-vram-ref",
-  "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. b237 proved R2 /init runs; next bugs are from kernel.log (VRAM:0M).",
+  "active_build": "1.1-b239-r2-vram-only",
+  "policy": "One axis per PKG. b238 softreset under MINIMAL \u2192 15s hard + stale logs; split softreset off.",
   "axes": {
-    "observability": ["uart", "hdd_init", "scratch", "r2_init_hdd_log", "arch_img_superblock"],
-    "gpu": ["ref_configure_vram_softreset_under_minimal"],
-    "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
-    "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
-    "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
-    "loader": ["gpu_freq_pstate", "wlanbt_under_minimal"],
-    "cmdline": ["ref_bootargs_parity", "my_edid_path"]
+    "observability": [
+      "uart",
+      "hdd_init",
+      "scratch",
+      "r2_init_hdd_log",
+      "arch_img_superblock"
+    ],
+    "gpu": [
+      "ref_configure_vram_softreset_under_minimal",
+      "configure_vram_only_under_minimal"
+    ],
+    "decompress_stock_isolates": [
+      "vga0",
+      "nosanitize",
+      "norsdp",
+      "nomemenc",
+      "norelocs_UNSAFE"
+    ],
+    "head64_stock_isolates": [
+      "verify_cpu",
+      "load_ucode",
+      "platform_quirks",
+      "cr4_tlb"
+    ],
+    "reference": [
+      "e820_vs_neocine",
+      "working_ps4_linux_baikal_boot",
+      "firmware_cpio_bytes"
+    ],
+    "loader": [
+      "gpu_freq_pstate",
+      "wlanbt_under_minimal"
+    ],
+    "cmdline": [
+      "ref_bootargs_parity",
+      "my_edid_path"
+    ]
   },
   "cells": {
     "O1": {
@@ -55,10 +85,10 @@
     "G1": {
       "axis": "gpu",
       "name": "r2_ref_gpu_block_configure_vram_softreset",
-      "status": "in_test",
+      "status": "no",
       "build": "b238",
       "priority": 1,
-      "note": "b237: amdgpu VRAM:0M / gmc_v7_0 -12. ATV_MINIMAL_GPU_VRAM=1 under MINIMAL (mask 0). Expect VRAM:1024M + fb0."
+      "note": "2026-12-08 ~04:09: Orbis b238 OK; 15s hard; kernel.log identical to b237 (boot_id still b237) \u2014 /init never rewrote; softreset harmful under MINIMAL."
     },
     "D1": {
       "axis": "decompress_stock_isolates",
@@ -110,9 +140,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b238",
+      "build": "b239",
       "priority": 2,
-      "note": "b237: /init+Arch Yes; HDMI blocked by VRAM:0M. b238 GPU block."
+      "note": "b238 softreset No (15s hard/stale logs). b239 vram-only."
     },
     "R3": {
       "axis": "reference",
@@ -120,7 +150,7 @@
       "status": "partial",
       "build": "b232",
       "priority": 3,
-      "note": "skip FW alone Partial — do not re-test."
+      "note": "skip FW alone Partial \u2014 do not re-test."
     },
     "L1": {
       "axis": "loader",
@@ -176,6 +206,22 @@
       "status": "deferred",
       "priority": 5,
       "note": "After HDMI works on R2 Arch path."
+    },
+    "G2": {
+      "axis": "gpu",
+      "name": "configure_vram_only_under_minimal",
+      "status": "in_test",
+      "build": "b239",
+      "priority": 1,
+      "note": "ATV_MINIMAL_GPU_VRAM=1 softreset=0; Orbis clears linux logs pre-jump."
+    },
+    "O5": {
+      "axis": "observability",
+      "name": "orbis_clear_linux_logs_pre_jump",
+      "status": "in_test",
+      "build": "b239",
+      "priority": 1,
+      "note": "Write orbis-pre-jump-cleared markers so stale bootstrap cannot mask hangs."
     }
   },
   "do_not_repeat": [
@@ -191,24 +237,26 @@
     "verify_cpu/load_ucode clean A/B before L1 (tower already No; stock runs them)",
     "L1 dry-run as a fix once white LED / hard-power confirmed (b222 closed)",
     "skip GDT/CR3 with jump on as first L2 cell",
-    "R3 skip-FW alone as sole HDMI fix (b232 Partial — white→blue, 15s hard)",
+    "R3 skip-FW alone as sole HDMI fix (b232 Partial \u2014 white\u2192blue, 15s hard)",
     "L2 setup_mtrr skip alone as sole hang (b223 closed)",
     "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)",
     "L2 page0 EBDA memset skip alone as sole hang (b225 closed)",
     "L2 GDT/CR3 skip-with-jump (explicit ban)",
-    "R2 mark from b226 alone (vram forced 4096 — use b227)",
+    "R2 mark from b226 alone (vram forced 4096 \u2014 use b227)",
     "treat b227 one-push reboot as hard CPU freeze (it is not)",
     "re-open full quiesce IOMMU/MSI cells without new evidence",
-    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
-    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
-    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)",
-    "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)",
-    "C1 drop clocksource=tsc reboot=b alone (b235 → 15s hard; same LED)",
-    "C2 drm.edid_firmware=edid/my_edid.bin alone (b236 → 15s hard; same LED)",
+    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 \u2192 white-only 15s hard)",
+    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 \u2192 delayed power / white-blue)",
+    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 \u2192 15s hard; same LED as b232)",
+    "L4 wlanbt under MINIMAL (b234 \u2192 15s hard; soft baseline skipped wlanbt)",
+    "C1 drop clocksource=tsc reboot=b alone (b235 \u2192 15s hard; same LED)",
+    "C2 drm.edid_firmware=edid/my_edid.bin alone (b236 \u2192 15s hard; same LED)",
     "treat missing bootstrap.log as pre-/init on R2 builds (b226+ rescue writes no ATV logs until O3)",
-    "R1 e820 compare — identical to PS4-Linux-Loader v25.2",
+    "R1 e820 compare \u2014 identical to PS4-Linux-Loader v25.2",
     "edit build-id.h ATV_MINIMAL_BOOT expecting a loader change",
     "use soft-vs-hard power hold alone as boot-progress signal (reboot= path dependent)",
-    "keep b228/b229 ban after b237 VRAM:0M proof (superseded — GPU block required for amdgpu)"
+    "keep b228/b229 ban after b237 VRAM:0M proof (superseded \u2014 GPU block required for amdgpu)",
+    "G1 VRAM+softreset under MINIMAL (b238 \u2192 15s hard; stale b237 kernel logs)",
+    "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)"
   ]
 }

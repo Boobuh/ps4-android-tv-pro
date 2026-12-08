@@ -37,9 +37,12 @@
 #define ATV_MINIMAL_BOOT 1
 #endif
 
-/* b238: under MINIMAL, still run configure_vram + softreset (ref loader). */
+/* Under MINIMAL: optionally write VRAM regs / softreset (split after b238). */
 #ifndef ATV_MINIMAL_GPU_VRAM
 #define ATV_MINIMAL_GPU_VRAM 0
+#endif
+#ifndef ATV_MINIMAL_GPU_SOFTRESET
+#define ATV_MINIMAL_GPU_SOFTRESET 0
 #endif
 
 #ifndef ATV_BAIKAL_QUIESCE_MASK

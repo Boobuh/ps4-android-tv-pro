@@ -477,6 +477,23 @@ int atv_launch_with_progress(void){
       g_kexec_screen[0]?g_kexec_screen:"(none)");
      if(an>0){
       (void)atv_hdd_ensure_logs_dir();
+      /* b239: wipe prior Linux logs so a hang before /init cannot leave
+       * stale bootstrap/kernel from the previous PKG (b238 looked like b237). */
+      {
+       char clr[320];
+       int cn=snprintf(clr,sizeof(clr),
+        "build=%s\nphase=orbis-pre-jump-cleared\n"
+        "note=awaiting Linux /init rewrite; if this remains after hard power, "
+        "/init never remounted HDD logs\n",
+        ATV_BUILD_ID);
+       if(cn>0){
+        (void)atv_hdd_write_file(ROOT "/logs/bootstrap.log",clr,(size_t)cn);
+        (void)atv_hdd_write_file(ROOT "/logs/kernel.log",clr,(size_t)cn);
+        (void)atv_hdd_write_file(ROOT "/logs/kernel-tail.log",clr,(size_t)cn);
+        (void)atv_hdd_write_text(ROOT "/logs/progress.log","phase=orbis-pre-jump-cleared");
+        marker("Cleared Linux bootstrap/kernel/progress markers before authorize\n");
+       }
+      }
       if(!atv_hdd_write_file(ROOT "/logs/handoff-armed.log",armed,(size_t)an))
        marker("Wrote logs/handoff-armed.log (pre-authorize HDMI snapshot)\n");
       else

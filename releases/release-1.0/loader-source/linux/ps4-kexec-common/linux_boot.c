@@ -264,16 +264,17 @@ static void configure_vram(void)
     WR32(mmio_base + CONFIG_MEMSIZE, vram_mb * vram_size >> 20);
 }
 
-/* Reference PS4-Linux-Loader v25.2 Baikal GPU block: set CONFIG_MEMSIZE /
- * MC_VM_FB_LOCATION then softreset engines. Without this amdgpu sees VRAM:0M
- * (b237 dmesg: gmc_v7_0 sw_init -12). */
-static void baikal_gpu_vram_reset(void)
+/* Write CONFIG_MEMSIZE / MC_VM_FB_* so amdgpu does not see VRAM:0M (b237). */
+static void baikal_gpu_configure_vram_only(void)
 {
     uart_write_str("kexec: Reconfiguring VRAM...\n");
     configure_vram();
+}
 
+/* tihmstar/eeply Baikal softreset + HDMI pin defaults (ref loader). */
+static void baikal_gpu_softreset(void)
+{
     uart_write_str("kexec: Resetting GPU...\n");
-    /* tihmstar/eeply Baikal softreset */
     *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
     *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
     *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
@@ -299,6 +300,12 @@ static void baikal_gpu_vram_reset(void)
     *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
     *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
     *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
+}
+
+static void baikal_gpu_vram_reset(void)
+{
+    baikal_gpu_configure_vram_only();
+    baikal_gpu_softreset();
 }
 
 #if !ATV_L2_SKIP_MTRR
@@ -584,14 +591,18 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * Keep IOMMU/MSI off (b231 delayed power). b237 proved /init runs but
-         * amdgpu dies with VRAM:0M without CONFIG_MEMSIZE/FB_LOCATION writes.
-         * b238: reference GPU block under MINIMAL (new evidence supersedes
-         * b228/b229 "15s hard" which also appeared on no-GPU builds).
+         * Keep IOMMU/MSI off (b231). b237: /init Yes, amdgpu VRAM:0M.
+         * b238: VRAM+softreset → 15s hard + stale logs (no /init rewrite).
+         * b239: configure_vram only (softreset off) + Orbis log clear.
          */
 #if defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM+GPU reset (b238)\n");
+#if defined(ATV_MINIMAL_GPU_SOFTRESET) && ATV_MINIMAL_GPU_SOFTRESET
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM+GPU reset\n");
         baikal_gpu_vram_reset();
+#else
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM only (b239)\n");
+        baikal_gpu_configure_vram_only();
+#endif
 #else
         uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted\n");
 #endif
