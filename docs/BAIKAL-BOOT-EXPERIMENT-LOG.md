@@ -57,7 +57,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 | **Library v 01.14 after install** | Not a boot bug — SFO `APP_VER` was hardcoded; **b205**→01.15 still looked like 01.14 to user (Orbis tile cache / TITLE). **b206**→**01.16** + TITLE embeds APP_VER |
 | **b205 VGA-zero alone on stock decompress** | **2026-12-07 ~03:50** stamp/CRC OK, kexec **9/state=2**, no bootstrap — **ruled out** |
 
-**Still failing:** Linux **after kexec jump**, **before** initramfs `/init` (no `bootstrap.log`, no `pstore-last-boot.txt` on recent builds).
+**Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**. **Still failing after `/init`:** amdgpu **VRAM:0M** / HDMI (G1 → **b238**).
 
 ### Narrowing map (what each failure eliminated)
 
