@@ -7,7 +7,6 @@
   "kernel_must_contain": ["androidtv-ps4", "6.15"],
   "kernel_must_not_contain": ["neocine"],
   "bootargs_must_contain": [
-    "nomodeset",
     "pci=nocrs",
     "intremap=off",
     "iommu=off",
@@ -20,7 +19,10 @@
     "edid/my_edid.bin",
     "earlycon=",
     "earlyprintk",
-    "C890E000"
+    "C890E000",
+    "console=tty0",
+    "fbcon=",
+    "nomodeset"
   ],
   "forbid_asset_basenames": [
     "bootargs.baikal.txt",

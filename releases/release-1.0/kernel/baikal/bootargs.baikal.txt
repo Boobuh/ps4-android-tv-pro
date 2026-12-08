@@ -1,6 +1,7 @@
 # ATV_BOOT_PROFILE=android-pro
 # Canonical Android TV Baikal Pro cmdline. Do NOT replace with R2/neocine
 # fragments (my_edid / short rescue args). See experiments/r2-neocine/README.md.
-# b244 K3: after DRM_AMDGPU=m still pre-/init — add nomodeset as sole new axis
-# (discriminate remaining DRM/fb hang vs non-GPU death). Keep G2 VRAM + =m.
-panic=0 reboot=b nokaslr nomodeset pci=nocrs intremap=off iommu=off rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin fbcon=map:0 fbcon=nodefer console=tty0 consoleblank=0 clocksource=tsc net.ifnames=0 loglevel=7 ignore_loglevel printk.time=1 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000
+# b245 K4: K3 nomodeset still pre-/init — sole new axis vs b243 baseline:
+# drop console=tty0 + fbcon=* (fbcon hang discriminator). No nomodeset.
+# Keep G2 VRAM + DRM_AMDGPU=m + video/edid + ramoops.
+panic=0 reboot=b nokaslr pci=nocrs intremap=off iommu=off rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin consoleblank=0 clocksource=tsc net.ifnames=0 loglevel=7 ignore_loglevel printk.time=1 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000

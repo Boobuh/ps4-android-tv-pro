@@ -47,6 +47,14 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _pad_rgba(im: Image.Image, pad_x: int = 2, pad_y: int = 8) -> Image.Image:
+    """Keep Pro pill rim + letter feet off the canvas edge (tight getbbox clips them)."""
+    w, h = im.size
+    out = Image.new("RGBA", (w + 2 * pad_x, h + 2 * pad_y), (0, 0, 0, 0))
+    out.paste(im, (pad_x, pad_y), im)
+    return out
+
+
 def _cut_white_logo(src: Image.Image) -> Image.Image:
     """Alpha from luminance (white logo on blue plate) → white on transparent."""
     px = src.load()
@@ -68,7 +76,8 @@ def _cut_white_logo(src: Image.Image) -> Image.Image:
     bbox = mark.getbbox()
     if bbox:
         mark = mark.crop(bbox)
-    return mark
+    # Pad after tight bbox so splash/icon scale never puts the Pro rim on y=max.
+    return _pad_rgba(mark, pad_x=2, pad_y=8)
 
 
 def _scrub_pro_pill_gutter(im: Image.Image) -> int:
@@ -216,8 +225,10 @@ def _scale_mark(mark: Image.Image, height: int) -> Image.Image:
         scaled = mid.resize((new_w, new_h), Image.Resampling.LANCZOS)
     else:
         scaled = mark.resize((new_w, new_h), Image.Resampling.LANCZOS)
-    # Downscale invents a fake ® under Pro 'r' — scrub after resize.
-    _scrub_pro_pill_gutter(scaled)
+    # Downscale invents a fake ® under Pro 'r' — scrub only then.
+    # Upscale scrub was eating Pro 'o' feet + thinning the pill bottom rim.
+    if scale < 0.98:
+        _scrub_pro_pill_gutter(scaled)
     return scaled
 
 
@@ -280,7 +291,10 @@ def replace_logo(
 
     _erase_logo_pixels(im, logo_box, pad=clear_pad)
 
-    scaled = _scale_mark(mark, old_h)
+    # Leave a few px inside the lockup box so Pro pill rim + 'o' are not flush-cropped.
+    inset = 10 if old_h >= 80 else 4
+    target_h = max(1, old_h - inset)
+    scaled = _scale_mark(mark, target_h)
     new_w, new_h = scaled.size
 
     if align == "top-right":

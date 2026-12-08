@@ -125,7 +125,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **O1** | Observe | **Physical UART** @ `0xC890E000` (9600 8N1) | **1** | **Open** | Only way to see last rung without `/init`. Do **not** re-enable builtin earlycon. |
 | **O2** | Observe | Android `/init` + Lineage (not Arch) | **1** | **No (b243)** | Through b243 (=m) still `orbis-pre-jump-cleared` / 15s hard. |
 | **K2** | Kernel | Force `DRM_AMDGPU=m` + rw early HDD logs | **1** | **No (b243)** | **2026-12-08 ~05:43** stage9 OK; CRC `0x0b421d6a`; still pre-/init. Builtin amdgpu **ruled out** as sole hang. |
-| **K3** | Kernel | `nomodeset` on android-pro bootargs | **1** | **Shipped (b244)** | After K2 No — discriminate remaining DRM/fb vs non-GPU. Kernel `0x1d665d07` (0002o warn-clean). |
+| **K3** | Kernel | `nomodeset` on android-pro bootargs | **1** | **No (b244)** | **2026-12-08 ~05:57** stage9 OK; CRC `0x1d665d07`; still pre-/init. nomodeset **ruled out** as sole hang. |
+| **K4** | Kernel | Strip `console=tty0` + `fbcon=*` (vs b243) | **1** | **Shipped (b245)** | After K3 No — fbcon/tty0 hang discriminator; no nomodeset. Same =m + G2. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -147,7 +148,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | After O3 `kernel.log` evidence. |
 
-**Suggested order:** Package Install **b244** (`1.1-b244-nomodeset`, kernel `0x1d665d07`, initrd `0xfc8507ef`, bootargs+`nomodeset`) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → DRM/fb path ruled out for pre-/init (next: non-GPU / UART).
+**Suggested order:** Package Install **b245** (`1.1-b245-nofbcon`, same =m kernel, bootargs **without** `console=tty0`/`fbcon=*`/`nomodeset`) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → fbcon/tty0 ruled out for pre-/init (next: non-GPU / UART).
 
 ---
 
@@ -308,7 +309,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b241 android-clean-args | `0x5bef5ea8` / initrd `0x4d222652` | Android bootargs + vram=4096 + G2; SFO **01.51** | **No** | **2026-12-08 ~04:53** stage9 OK; `orbis-pre-jump-cleared`; **15s hard** — clean args ≠ /init on 6.15 |
 | b242 boot-profile-gate | `0x5bef5ea8` / initrd `0x4d222652` | Hygiene gate only | **No** | **2026-12-08 ~05:00** same pre-/init / 15s hard |
 | b243 amdgpu-module | `0x0b421d6a` / initrd `0xfc8507ef` | **K2:** DRM_AMDGPU=m; init rw + `phase=android-init`; ko not in initramfs; SFO **01.53** | **No** | **2026-12-08 ~05:43** stage9 OK; still `orbis-pre-jump-cleared`; white LED **15s hard** — builtin amdgpu **ruled out** |
-| b244 nomodeset | `0x1d665d07` / initrd `0xfc8507ef` | **K3:** +`nomodeset` (sole new axis); 0002o warn-clean; keep =m + G2; SFO **01.54** | **?** | **2026-12-08 ~05:46** FTP uploaded — Package Install → soft reboot → deep-pull |
+| b244 nomodeset | `0x1d665d07` / initrd `0xfc8507ef` | **K3:** +`nomodeset` (sole new axis); 0002o warn-clean; keep =m + G2; SFO **01.54** | **No** | **2026-12-08 ~05:57** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — nomodeset **ruled out** |
+| b245 nofbcon | *(same =m kernel)* / initrd `0xfc8507ef` | **K4:** strip `console=tty0`+`fbcon=*` (vs b243; no nomodeset); splash Pro pad/inset; SFO **01.55** | **?** | **2026-12-08** shipping — Package Install → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -477,9 +479,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b242** `1.1-b242-boot-profile-gate` — android-pro contract + contamination gate (same 6.15+G2 as b241).
+**Latest ship:** **b245** `1.1-b245-nofbcon` — **K4** strip `console=tty0`/`fbcon=*` (no nomodeset); splash Pro pad/inset; same =m + G2.
 
-**Latest pull (2026-12-08 ~05:43):** **b243** — DRM_AMDGPU=m; stage9 OK; CRC `0x0b421d6a`; still `orbis-pre-jump-cleared`; 15s hard. **K2 No** — builtin amdgpu ruled out as sole hang. **Next: b244 nomodeset.**
+**Latest pull (2026-12-08 ~05:57):** **b244** — nomodeset; stage9 OK; CRC `0x1d665d07`; still `orbis-pre-jump-cleared`; 15s hard. **K3 No** — nomodeset ruled out as sole hang. **Next: b245 nofbcon.**
+
+**Prior pull (2026-12-08 ~05:43):** **b243** — DRM_AMDGPU=m; stage9 OK; CRC `0x0b421d6a`; still `orbis-pre-jump-cleared`; 15s hard. **K2 No** — builtin amdgpu ruled out as sole hang.
 
 **Prior pull (2026-12-08 ~04:53):** **b241** — clean args+vram4096; stage9 OK; still `orbis-pre-jump-cleared` (pre-/init); 15s hard. Args contamination ruled out as sole hang.
 

@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b244-nomodeset",
-  "policy": "One axis per PKG. K2 b243 DRM_AMDGPU=m \u2192 No (still pre-/init). K3 b244 = nomodeset discriminator.",
+  "active_build": "1.1-b245-nofbcon",
+  "policy": "One axis per PKG. K3 b244 nomodeset \u2192 No (still pre-/init). K4 b245 = strip console=tty0+fbcon=* vs b243 baseline (no nomodeset).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b243 (=m) still orbis-pre-jump-cleared / 15s hard. K3 next."
+      "note": "Through b244 nomodeset still orbis-pre-jump-cleared / 15s hard. K4 next."
     },
     "O3": {
       "axis": "observability",
@@ -234,10 +234,18 @@
     "K3": {
       "axis": "kernel_stack",
       "name": "nomodeset_after_amdgpu_module",
-      "status": "shipped",
+      "status": "no",
       "build": "b244",
       "priority": 1,
-      "note": "2026-12-08 ~05:46 FTP: kernel 0x1d665d07 initrd 0xfc8507ef; android-pro bootargs+nomodeset; 0002o warn-clean. Await Package Install."
+      "note": "2026-12-08 ~05:57 deep-pull: stamp b244; launcher 5/5 crc 0x1d665d07; stage9/state2; orbis-pre-jump-cleared; 15s hard. nomodeset ruled out as sole hang."
+    },
+    "K4": {
+      "axis": "kernel_stack",
+      "name": "strip_tty0_fbcon_after_nomodeset_no",
+      "status": "shipped",
+      "build": "b245",
+      "priority": 1,
+      "note": "Sole new axis vs b243: drop console=tty0 + fbcon=*. No nomodeset. Same =m kernel + G2. Splash Pro pad/inset fix bundled."
     }
   },
   "do_not_repeat": [
@@ -276,10 +284,11 @@
     "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)",
     "b240 Android return with leftover R2 bootargs/vram (contaminated \u2014 use b241)",
     "K2 DRM_AMDGPU=m alone as sole pre-/init fix (b243 No)",
-    "re-enable builtin DRM_AMDGPU=y on Baikal Pro without new evidence"
+    "re-enable builtin DRM_AMDGPU=y on Baikal Pro without new evidence",
+    "K3 nomodeset alone as sole pre-/init fix (b244 No)"
   ],
   "notes_latest": {
-    "b243_pull": "2026-12-08 ~05:43 stamp 1.1-b243-amdgpu-module; kernel 0x0b421d6a; orbis-pre-jump-cleared; scratch wiped; 15s hard. K2 No.",
-    "b244_shipped": "K3 nomodeset. Success=bootstrap phase=android-init. If No \u2192 DRM/fb ruled out for pre-/init."
+    "b244_pull": "2026-12-08 ~05:57 stamp 1.1-b244-nomodeset; kernel 0x1d665d07; orbis-pre-jump-cleared; 15s hard. K3 No \u2014 DRM/fb nomodeset ruled out as sole hang.",
+    "b245_shipped": "K4 strip tty0/fbcon. Success=bootstrap phase=android-init. If No \u2192 fbcon/tty0 ruled out for pre-/init; next non-GPU / UART."
   }
 }
