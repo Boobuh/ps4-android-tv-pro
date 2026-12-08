@@ -7,14 +7,15 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b234-r2-wlanbt",
+  "active_build": "1.1-b235-r2-bootargs-ref",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
     "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
     "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
     "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
-    "loader": ["gpu_freq_pstate", "wlanbt_under_minimal"]
+    "loader": ["gpu_freq_pstate", "wlanbt_under_minimal"],
+    "cmdline": ["ref_bootargs_parity"]
   },
   "cells": {
     "O1": {
@@ -45,7 +46,7 @@
       "status": "no",
       "build": "b220",
       "priority": 2,
-      "note": "2026-12-07 ~20:00 deep pull: stamp b220, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap. Isolates presence/absence not the hang."
+      "note": "2026-12-07 ~20:00 deep pull: stamp b220, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap."
     },
     "D3": {
       "axis": "decompress_stock_isolates",
@@ -60,7 +61,7 @@
       "status": "no",
       "build": "b221",
       "priority": 3,
-      "note": "2026-12-07 ~20:27 deep pull: stamp b221, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap. Quirks on/off on D2 stock not the hang."
+      "note": "2026-12-07 ~20:27 deep pull — quirks on/off irrelevant on D2 stock."
     },
     "H2": {
       "axis": "head64_stock_isolates",
@@ -80,9 +81,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b234",
+      "build": "b235",
       "priority": 2,
-      "note": "b233 L3 No (gpu_fw restored, still 15s hard). Soft baseline remains b227. b234: wlanbt under MINIMAL."
+      "note": "b234 L4 No. Soft baseline remains b227 (no wlanbt under MINIMAL). b235: REF bootargs parity."
     },
     "R3": {
       "axis": "reference",
@@ -90,7 +91,7 @@
       "status": "partial",
       "build": "b232",
       "priority": 3,
-      "note": "2026-12-08 ~01:36: skip FW alone Partial — white→blue@15-25s, 15s hard, no bootstrap/HDMI. Do not re-test skip-FW alone."
+      "note": "skip FW alone Partial — do not re-test."
     },
     "L1": {
       "axis": "loader",
@@ -98,7 +99,7 @@
       "status": "no",
       "build": "b222",
       "priority": 3,
-      "note": "2026-12-07 ~20:59: L1 armed (l1-dry-run-armed.log), stage9/state=2, scratch unknown_nonzero (hard-power pattern). No soft Orbis return evidence — hang in/before jump-gate prep."
+      "note": "2026-12-07 ~20:59 closed."
     },
     "L2": {
       "axis": "loader",
@@ -106,7 +107,7 @@
       "status": "no",
       "build": "b225",
       "priority": 4,
-      "note": "CLOSED 2026-12-07 ~23:27: b223 MTRR / b224 Orbis-ident / b225 page0 all No (stage9 OK, no bootstrap). Do not skip GDT/CR3 with jump."
+      "note": "CLOSED — do not skip GDT/CR3 with jump."
     },
     "L3": {
       "axis": "loader",
@@ -114,22 +115,30 @@
       "status": "no",
       "build": "b233",
       "priority": 2,
-      "note": "2026-12-08 ~01:54: gpu_fw=96772, stage9; white→blue@15-25s; 15s hard hold; no bootstrap. Skip-freq alone not the HDMI fix; worsens vs b227 soft."
+      "note": "2026-12-08 ~01:54: 15s hard; same LED as b232."
     },
     "L4": {
       "axis": "loader",
       "name": "wlanbt_under_minimal",
-      "status": "in_test",
+      "status": "no",
       "build": "b234",
       "priority": 2,
-      "note": "Restore GPU freq (b227 soft). Always call kern.wlanbt(0x2) before ACPI fix — was MINIMAL-gated; linux-1024mb always does BT/WiFi reset."
+      "note": "2026-12-08 ~02:07: gpu_fw=96772, stage9; white→blue@15-25s; 15s hard; no bootstrap. Soft path was without wlanbt."
+    },
+    "C1": {
+      "axis": "cmdline",
+      "name": "ref_bootargs_parity",
+      "status": "in_test",
+      "build": "b235",
+      "priority": 2,
+      "note": "Drop ATV-only clocksource=tsc reboot=b. Bare earlyprintk still banned by b188 preflight — not added."
     },
     "K1": {
       "axis": "kernel_stack",
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "Works for PS4 Linux; Android needs full kernel+module rebuild — large project, not a one-PKG A/B."
+      "note": "Works for PS4 Linux; Android needs full kernel+module rebuild — large project."
     }
   },
   "do_not_repeat": [
@@ -157,6 +166,7 @@
     "configure_vram alone under MINIMAL with neocine (b229 → 15s hard hold)",
     "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
     "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
-    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)"
+    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)",
+    "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)"
   ]
 }

@@ -1,10 +1,10 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b234-r2-wlanbt"
+#define ATV_BUILD_ID "1.1-b235-r2-bootargs-ref"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.44"
-/* b234: b233 skip-gpu-freq → same white→blue@15–25s + 15s hard as b232 (L3 No).
- * Restore GPU freq (b227 soft baseline). Re-enable wlanbt(0x2) under MINIMAL
- * (was gated off; working linux-1024mb always resets BT/WiFi before jump). */
+#define ATV_APP_VER "01.45"
+/* b235: b234 wlanbt → same white→blue@15–25s + 15s hard (L4 No). Restore
+ * MINIMAL skip-wlanbt (b227 soft). C1: drop ATV-only clocksource=tsc reboot=b
+ * (REF parity minus earlyprintk — bare earlyprintk still banned by b188 guard). */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0
