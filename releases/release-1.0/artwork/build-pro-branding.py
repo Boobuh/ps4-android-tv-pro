@@ -55,6 +55,82 @@ def _pad_rgba(im: Image.Image, pad_x: int = 2, pad_y: int = 8) -> Image.Image:
     return out
 
 
+def _thicken_pro_bottom_rim(im: Image.Image) -> None:
+    """Match Pro pill bottom stroke to top thickness (upscale thins the rim)."""
+    mw, mh = im.size
+    if mw < 40 or mh < 20:
+        return
+    px = im.load()
+
+    def is_ink(x: int, y: int) -> bool:
+        r, g, b, a = px[x, y]
+        return a > 40 and (r + g + b) / 3 > 80
+
+    def outline_col(x: int) -> bool:
+        top = any(is_ink(x, y) for y in range(0, max(2, mh // 5)))
+        bot = any(is_ink(x, y) for y in range(mh - max(2, mh // 5), mh))
+        return top and bot
+
+    right = mw - 1
+    while right > 0 and not outline_col(right):
+        right -= 1
+    left = right
+    while left > 0 and outline_col(left):
+        left -= 1
+    while left < right and not outline_col(left):
+        left += 1
+    if right - left < 20 or (right - left) > mw * 0.55:
+        right = mw - 1
+        while right > 0 and not outline_col(right):
+            right -= 1
+        left = right
+        while left > 0 and outline_col(left):
+            left -= 1
+        while left < right and not outline_col(left):
+            left += 1
+    if right - left < 20:
+        return
+
+    width = right - left + 1
+
+    def rim_thick(start: int, step: int) -> int:
+        t = 0
+        y = start
+        while 0 <= y < mh and sum(1 for x in range(left, right + 1) if is_ink(x, y)) >= width * 0.4:
+            t += 1
+            y += step
+        return t
+
+    top_y = next(
+        (
+            y
+            for y in range(mh)
+            if sum(1 for x in range(left, right + 1) if is_ink(x, y)) >= width * 0.55
+        ),
+        None,
+    )
+    bot_y = next(
+        (
+            y
+            for y in range(mh - 1, -1, -1)
+            if sum(1 for x in range(left, right + 1) if is_ink(x, y)) >= width * 0.55
+        ),
+        None,
+    )
+    if top_y is None or bot_y is None:
+        return
+    want = max(rim_thick(top_y, 1), 3)
+    have = rim_thick(bot_y, -1)
+    # Grow downward into transparent pad so bottom rim matches top.
+    for extra in range(have, want):
+        y = bot_y + 1 + (extra - have)
+        if y >= mh - 1:
+            break
+        for x in range(left, right + 1):
+            if is_ink(x, bot_y) and px[x, y][3] < 40:
+                px[x, y] = (255, 255, 255, 255)
+
+
 def _cut_white_logo(src: Image.Image) -> Image.Image:
     """Alpha from luminance (white logo on blue plate) → white on transparent."""
     px = src.load()
@@ -75,9 +151,22 @@ def _cut_white_logo(src: Image.Image) -> Image.Image:
     mark = Image.merge("RGBA", (*white.split(), alpha_img))
     bbox = mark.getbbox()
     if bbox:
-        mark = mark.crop(bbox)
+        # Expand 2px before crop so faint Pro rim / "o" AA just outside the
+        # hard threshold is kept (do NOT MaxFilter the whole blue plate).
+        x0, y0, x1, y1 = bbox
+        mark = mark.crop(
+            (max(0, x0 - 2), max(0, y0 - 2), min(w, x1 + 2), min(h, y1 + 2))
+        )
+        # Close tiny AA holes only on the tight lockup, then re-trim.
+        a = mark.getchannel("A").filter(ImageFilter.MaxFilter(3))
+        mark = Image.merge("RGBA", (*mark.convert("RGB").split(), a))
+        bb2 = mark.getbbox()
+        if bb2:
+            mark = mark.crop(bb2)
     # Pad after tight bbox so splash/icon scale never puts the Pro rim on y=max.
-    return _pad_rgba(mark, pad_x=2, pad_y=8)
+    mark = _pad_rgba(mark, pad_x=3, pad_y=10)
+    _thicken_pro_bottom_rim(mark)
+    return mark
 
 
 def _scrub_pro_pill_gutter(im: Image.Image) -> int:
@@ -291,8 +380,9 @@ def replace_logo(
 
     _erase_logo_pixels(im, logo_box, pad=clear_pad)
 
-    # Leave a few px inside the lockup box so Pro pill rim + 'o' are not flush-cropped.
-    inset = 10 if old_h >= 80 else 4
+    # Leave room inside the lockup box so Pro pill rim + 'o' stay clear of edges
+    # (Orbis/TV overscan + LANCZOS upscale both nibble the bottom stroke).
+    inset = 18 if old_h >= 80 else 6
     target_h = max(1, old_h - inset)
     scaled = _scale_mark(mark, target_h)
     new_w, new_h = scaled.size
