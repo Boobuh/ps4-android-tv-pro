@@ -61,10 +61,10 @@
     "O2": {
       "axis": "observability",
       "name": "reach_/init_for_HDD_bootstrap",
-      "status": "yes_on_r2_neocine",
-      "build": "b237",
+      "status": "in_test",
+      "build": "b240",
       "priority": 1,
-      "note": "R2 neocine /init + Arch mount Yes. Android stack still separate."
+      "note": "b240 restores Android 6.15.4 + Lineage initramfs with G2 VRAM-only loader path."
     },
     "O3": {
       "axis": "observability",
@@ -139,10 +139,10 @@
     "R2": {
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
-      "status": "partial",
+      "status": "yes",
       "build": "b239",
       "priority": 2,
-      "note": "b238 softreset No (15s hard/stale logs). b239 vram-only."
+      "note": "Known-good Baikal Linux via ATV kexec: HDMI+Arch Yes with G2. Reference closed \u2014 return to Android 6.15."
     },
     "R3": {
       "axis": "reference",
@@ -210,18 +210,18 @@
     "G2": {
       "axis": "gpu",
       "name": "configure_vram_only_under_minimal",
-      "status": "in_test",
+      "status": "yes",
       "build": "b239",
       "priority": 1,
-      "note": "ATV_MINIMAL_GPU_VRAM=1 softreset=0; Orbis clears linux logs pre-jump."
+      "note": "2026-12-08 user: HDMI + on-screen logs; R2 neocine reached Arch/psxitarch desktop. configure_vram-only (no softreset)."
     },
     "O5": {
       "axis": "observability",
       "name": "orbis_clear_linux_logs_pre_jump",
-      "status": "in_test",
+      "status": "yes",
       "build": "b239",
       "priority": 1,
-      "note": "Write orbis-pre-jump-cleared markers so stale bootstrap cannot mask hangs."
+      "note": "Orbis pre-jump clear + live /init rewrite confirmed by fresh on-screen boot (not stale b237)."
     }
   },
   "do_not_repeat": [
@@ -258,5 +258,6 @@
     "keep b228/b229 ban after b237 VRAM:0M proof (superseded \u2014 GPU block required for amdgpu)",
     "G1 VRAM+softreset under MINIMAL (b238 \u2192 15s hard; stale b237 kernel logs)",
     "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)"
-  ]
+  ],
+  "notes_latest": {}
 }

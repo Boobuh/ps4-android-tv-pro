@@ -32,7 +32,9 @@ PILL_SVG = ROOT / "ps4-pro-pill.svg"
 MARK_SVG = ROOT / "ps4-pro-mark.svg"
 
 # Existing PS/PS4 lockup boxes on pristine masters (replaced wholesale).
-ICON_LOGO = (101, 306, 401, 369)
+# Icon box must cover the pristine ® to the right of the letters — a tight
+# x1=401 left that mark behind, which then reads as trash under Pro's "r".
+ICON_LOGO = (101, 305, 420, 370)
 SPLASH_LOGO = (582, 698, 1337, 854)
 SLIDE_LOGO = (1042, 57, 1206, 91)
 
@@ -69,13 +71,90 @@ def _cut_white_logo(src: Image.Image) -> Image.Image:
     return mark
 
 
-def build_mark_from_example() -> dict:
+def _scrub_pro_pill_gutter(im: Image.Image) -> int:
+    """Clear LANCZOS ringing under Pro (looks like a tiny ® under the 'r').
+
+    Source cut is clean; scaling to icon/splash height invents gutter noise
+    between the letter baseline and the pill's bottom rim. Pro has no
+    descenders — wipe that band only.
+    """
+    mw, mh = im.size
+    if mw < 40 or mh < 20:
+        return 0
+    px = im.load()
+
+    def outline_col(x: int) -> bool:
+        top = any(px[x, y][3] > 100 for y in range(0, max(2, mh // 5)))
+        bot = any(px[x, y][3] > 100 for y in range(mh - max(2, mh // 5), mh))
+        return top and bot
+
+    right = mw - 1
+    while right > 0 and not outline_col(right):
+        right -= 1
+    left = right
+    while left > 0 and outline_col(left):
+        left -= 1
+    while left < right and not outline_col(left):
+        left += 1
+    # Prefer the Pro pill (rightmost outline block) when the whole PS4+Pro
+    # mark is passed in.
+    if right - left < 20 or (right - left) > mw * 0.55:
+        # Search again from the right for a pill-sized outline (~15–35% width).
+        right = mw - 1
+        while right > 0 and not outline_col(right):
+            right -= 1
+        left = right
+        while left > 0 and outline_col(left):
+            left -= 1
+        while left < right and not outline_col(left):
+            left += 1
+    if right - left < 20:
+        return 0
+
+    def is_ink(x: int, y: int) -> bool:
+        r, g, b, a = px[x, y]
+        return a > 25 and (r + g + b) / 3 > 70
+
+    # Letter feet live in the middle of the pill; stop before the empty gutter.
+    # Use columns that are clearly letter stems (dense mid-band ink).
+    letter_ymax = 0
+    for x in range(left + 5, right - 4):
+        col = [y for y in range(mh // 5, (mh * 3) // 4) if is_ink(x, y)]
+        if len(col) >= max(4, mh // 8):
+            letter_ymax = max(letter_ymax, max(col))
+
+    width = right - left + 1
+    rim_y = mh - 1
+    for y in range(mh - 1, (mh * 2) // 3, -1):
+        ink = sum(1 for x in range(left, right + 1) if is_ink(x, y))
+        if ink >= width * 0.55:
+            rim_y = y
+            break
+
+    if letter_ymax < mh // 5:
+        return 0
+    y0 = letter_ymax + 1
+    y1 = rim_y - 2
+    if y1 < y0:
+        return 0
+
+    cleared = 0
+    for y in range(y0, y1 + 1):
+        for x in range(left + 4, right - 3):
+            if is_ink(x, y):
+                px[x, y] = (0, 0, 0, 0)
+                cleared += 1
+    return cleared
+
+
+def build_mark_from_example(*, force: bool = False) -> dict:
     """Cut official PS4 + Pro lockup (and a clean Pro-pill crop) from the example."""
     if not EXAMPLE.is_file():
         raise SystemExit(f"missing example mark: {EXAMPLE}")
 
     cached = (
-        MARK.is_file()
+        not force
+        and MARK.is_file()
         and PILL_OFFICIAL.is_file()
         and MARK.stat().st_mtime >= EXAMPLE.stat().st_mtime
         and PILL_OFFICIAL.stat().st_mtime >= EXAMPLE.stat().st_mtime
@@ -134,8 +213,12 @@ def _scale_mark(mark: Image.Image, height: int) -> Image.Image:
             (max(1, int(round(mark.size[0] * scale * 2))), max(1, height * 2)),
             Image.Resampling.LANCZOS,
         )
-        return mid.resize((new_w, new_h), Image.Resampling.LANCZOS)
-    return mark.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        scaled = mid.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    else:
+        scaled = mark.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    # Downscale invents a fake ® under Pro 'r' — scrub after resize.
+    _scrub_pro_pill_gutter(scaled)
+    return scaled
 
 
 def _erase_logo_pixels(im: Image.Image, box: tuple[int, int, int, int], pad: int = 4) -> None:
@@ -256,7 +339,12 @@ def main() -> None:
         raise SystemExit(f"missing {pristine_splash}")
 
     icon_info = replace_logo(
-        pristine_icon, ROOT / "icon0.png", ICON_LOGO, mark=mark, align="center"
+        pristine_icon,
+        ROOT / "icon0.png",
+        ICON_LOGO,
+        mark=mark,
+        align="center",
+        clear_pad=8,
     )
     splash_info = replace_logo(
         pristine_splash,
