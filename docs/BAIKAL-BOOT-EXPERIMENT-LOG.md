@@ -126,18 +126,19 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **D2** | Decompress | **True stock baseline** (no b205/b206/b208/b219 skips) | **2** | **No (b220)** | **2026-12-07 ~20:00** stamp OK, kexec 9/state=2, no bootstrap. |
 | **D3** | Decompress | Skip `handle_relocations` alone | — | **Do not** | Unsafe without fixed load-addr proof. |
 | **R1** | Reference | **e820 compare** vs working ps4-linux-baikal on **same** console | **2** | **Open** | Diff `kexec-e820.log` against a known-good Baikal boot. |
-| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b235)** | Soft best @b227; L3/L4 No; REF bootargs parity. |
+| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b236)** | Soft best @b227; C1 No; try `my_edid` path. |
 | **R3** | Reference | Skip ATV Gladius FW prepend (`gpu_fw=0`) | **3** | **Partial (b232)** | White→blue@15–25s (kernel alive) but **15s hard hold**, no HDMI; neocine cpio is liverpool-only. |
 | **L3** | Loader | Skip Orbis `set_gpu_freq`/`pstate`/`vddnp` | **2** | **No (b233)** | `gpu_fw=96772` OK; same white→blue@15–25s + **15s hard** as b232. |
 | **L4** | Loader | `wlanbt(0x2)` under MINIMAL | **2** | **No (b234)** | Same white→blue@15–25s + **15s hard**; soft path was without wlanbt. |
-| **C1** | Cmdline | Drop ATV-only `clocksource=tsc reboot=b` | **2** | **In test (b235)** | REF parity minus `earlyprintk` (b188 guard still bans bare earlyprintk). |
+| **C1** | Cmdline | Drop ATV-only `clocksource=tsc reboot=b` | **2** | **No (b235)** | Same white→blue@15–25s + **15s hard**; not the hang. |
+| **C2** | Cmdline | `drm.edid_firmware=edid/my_edid.bin` | **2** | **In test (b236)** | Neocine + FW prepend ship `my_edid.bin`; was asking for missing `1920x1080.bin`. |
 | **L1** | Loader | **Pre-jump dry-run**: stamp ATV4, soft-reboot Orbis, **no** `lretq` | **3** | **No (b222)** | Armed OK; scratch hard-power; no soft Orbis return. |
 | **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **No (b223–b225)** | MTRR / Orbis-ident / page0 all No — **CLOSED**; do not skip GDT/CR3 with jump. |
 | **H1** | head64 | Skip **platform quirks** alone on stock | **3** | **No (b221)** | 2026-12-07 ~20:27 — quirks on/off irrelevant on D2 stock. |
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | Large project; not a one-PKG A/B. |
 
-**Suggested order:** **b235 drop tsc/reboot=b** → if soft+no HDMI: `my_edid` path / **O1** UART / **R1** e820.
+**Suggested order:** **b236 my_edid** → if soft+no HDMI: **O1** UART / **R1** e820.
 
 ---
 
@@ -171,7 +172,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | L2 skip loader setup_mtrr alone | **b223** — **No** (2026-12-07 ~21:37) |
 | L2 skip Orbis-ident PDP rewrite alone | **b224** — **No** (2026-12-07 ~22:29) |
 | L2 skip page0 EBDA memset alone | **b225** — **No** (2026-12-07 ~23:27) — **L2 CLOSED** |
-| R2 known-good neocine via ATV kexec | soft→…→skip FW→skip freq→wlanbt→**b235** REF bootargs |
+| R2 known-good neocine via ATV kexec | soft→…→wlanbt→drop tsc→**b236** my_edid |
+| Drop `clocksource=tsc reboot=b` | **b235** — **No** (same 15s hard) |
 | Profile0 force-4096 over vram.txt&lt;4096 | **b226 evidence** — fixed in **b227** |
 | MINIMAL + eeply GPU softreset | **b228** — **No** (15s hold) |
 | MINIMAL + configure_vram only | **b229** — **No** (15s hold) |
@@ -283,7 +285,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b232 r2-skip-gpu-fw | *(same neocine)* | no Baikal MMIO + **skip Gladius FW prepend**; SFO **01.42** | **Partial** | **2026-12-08 ~01:36** stamp OK, `gpu_fw=0`, stage9; pure white → blue/white@15–25s; **15s hard hold**; no bootstrap — FW skip ≠ sole fix; neocine cpio liverpool-only |
 | b233 r2-skip-gpu-freq | *(same neocine)* | restore Gladius FW + **skip Orbis GPU freq/pstate/vddnp**; no Baikal MMIO; SFO **01.43** | **No** | **2026-12-08 ~01:54** stamp OK, `gpu_fw=96772`, stage9; pure white → blue/white@15–25s; **15s hard hold**; no bootstrap — L3 ruled out |
 | b234 r2-wlanbt | *(same neocine)* | b227 soft baseline (FW+GPU freq) + **wlanbt(0x2) under MINIMAL**; SFO **01.44** | **No** | **2026-12-08 ~02:07** stamp OK, `gpu_fw=96772`, stage9; pure white → blue/white@15–25s; **15s hard**; no bootstrap — L4 ruled out |
-| b235 r2-bootargs-ref | *(same neocine)* | restore skip-wlanbt (b227) + drop **`clocksource=tsc reboot=b`** (REF minus earlyprintk); SFO **01.45** | **?** | **Shipping** |
+| b235 r2-bootargs-ref | *(same neocine)* | restore skip-wlanbt (b227) + drop **`clocksource=tsc reboot=b`** (REF minus earlyprintk); SFO **01.45** | **No** | **2026-12-08 ~02:23** stamp OK, `gpu_fw=96772`, bootargs crc `0x1ba6c551`, stage9; white→blue@15–25s; **15s hard**; no bootstrap — C1 ruled out |
+| b236 r2-my-edid | *(same neocine)* | **`drm.edid_firmware=edid/my_edid.bin`** (matches neocine + FW prepend); SFO **01.46** | **?** | **2026-12-08 ~02:27** clean release+FTP (bootargs crc `0xf1870fff` len 179); awaiting Package Install |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -428,7 +431,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 53 | b232 | Skip ATV GPU FW prepend; no Baikal MMIO | **Partial** — white→blue@15–25s; 15s hard; no HDMI (2026-12-08 ~01:36) |
 | 54 | b233 | Restore Gladius FW; skip Orbis set_gpu_freq/pstate/vddnp | **No** — 15s hard; same LED as b232 (2026-12-08 ~01:54) |
 | 55 | b234 | Restore GPU freq; enable wlanbt under MINIMAL | **No** — 15s hard; same LED as b232/b233 (2026-12-08 ~02:07) |
-| 56 | b235 | Restore skip-wlanbt; drop clocksource=tsc reboot=b | **Shipped** |
+| 56 | b235 | Restore skip-wlanbt; drop clocksource=tsc reboot=b | **No** — 15s hard; same LED (2026-12-08 ~02:23) |
+| 57 | b236 | drm.edid_firmware=edid/my_edid.bin | **Uploaded** — clean build; awaiting console |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -445,13 +449,13 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b235** `1.1-b235-r2-bootargs-ref` — skip-wlanbt restored; drop `clocksource=tsc reboot=b` (REF minus earlyprintk).
+**Latest ship:** **b236** `1.1-b236-r2-my-edid` — `drm.edid_firmware=edid/my_edid.bin` (neocine-real path).
 
-**Latest pull (2026-12-08 ~02:07):** **b234** — stamp OK, `gpu_fw=96772`, stage9; white → blue/white@15–25s; **15s hard**; no bootstrap → L4 **No** → **b235**.
+**Latest pull (2026-12-08 ~02:23):** **b235** — stamp OK, stage9; white→blue@15–25s; **15s hard**; no bootstrap → C1 **No** → **b236**.
+
+**Prior pull (2026-12-08 ~02:07):** **b234** — L4 **No**.
 
 **Prior pull (2026-12-08 ~01:54):** **b233** — L3 **No**.
-
-**Prior pull (2026-12-08 ~01:36):** **b232** — skip-FW **Partial**.
 
 **Prior pull (2026-12-07 ~02:07):** **b203** — no bootstrap; scratch garbage.
 

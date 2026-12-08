@@ -7,7 +7,7 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b235-r2-bootargs-ref",
+  "active_build": "1.1-b236-r2-my-edid",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
@@ -15,7 +15,7 @@
     "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
     "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
     "loader": ["gpu_freq_pstate", "wlanbt_under_minimal"],
-    "cmdline": ["ref_bootargs_parity"]
+    "cmdline": ["ref_bootargs_parity", "my_edid_path"]
   },
   "cells": {
     "O1": {
@@ -38,7 +38,7 @@
       "status": "no",
       "build": "b219",
       "priority": 2,
-      "note": "2026-12-07 ~18:18 deep pull: stamp b219, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap."
+      "note": "2026-12-07 ~18:18 closed."
     },
     "D2": {
       "axis": "decompress_stock_isolates",
@@ -46,14 +46,14 @@
       "status": "no",
       "build": "b220",
       "priority": 2,
-      "note": "2026-12-07 ~20:00 deep pull: stamp b220, verify 5/5, kexec 9/state=2, stage9-seen-late — no bootstrap."
+      "note": "2026-12-07 ~20:00 closed."
     },
     "D3": {
       "axis": "decompress_stock_isolates",
       "name": "handle_relocations_skip_alone",
       "status": "do_not",
       "priority": 99,
-      "note": "Unsafe without fixed load-addr proof — explicit ban in patch-flow."
+      "note": "Unsafe without fixed load-addr proof."
     },
     "H1": {
       "axis": "head64_stock_isolates",
@@ -61,14 +61,14 @@
       "status": "no",
       "build": "b221",
       "priority": 3,
-      "note": "2026-12-07 ~20:27 deep pull — quirks on/off irrelevant on D2 stock."
+      "note": "2026-12-07 ~20:27 closed."
     },
     "H2": {
       "axis": "head64_stock_isolates",
       "name": "b185_cr4_tlb_restore",
       "status": "n_a_on_minimal",
       "priority": 4,
-      "note": "Only meaningful if CR4 was skipped first (b183 tower). Minimal path never skips CR4."
+      "note": "CR4 never skipped on minimal path."
     },
     "R1": {
       "axis": "reference",
@@ -81,9 +81,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b235",
+      "build": "b236",
       "priority": 2,
-      "note": "b234 L4 No. Soft baseline remains b227 (no wlanbt under MINIMAL). b235: REF bootargs parity."
+      "note": "b235 C1 No. Soft baseline remains b227. b236: my_edid path."
     },
     "R3": {
       "axis": "reference",
@@ -99,7 +99,7 @@
       "status": "no",
       "build": "b222",
       "priority": 3,
-      "note": "2026-12-07 ~20:59 closed."
+      "note": "closed."
     },
     "L2": {
       "axis": "loader",
@@ -107,7 +107,7 @@
       "status": "no",
       "build": "b225",
       "priority": 4,
-      "note": "CLOSED — do not skip GDT/CR3 with jump."
+      "note": "CLOSED."
     },
     "L3": {
       "axis": "loader",
@@ -115,7 +115,7 @@
       "status": "no",
       "build": "b233",
       "priority": 2,
-      "note": "2026-12-08 ~01:54: 15s hard; same LED as b232."
+      "note": "15s hard; same LED as b232."
     },
     "L4": {
       "axis": "loader",
@@ -123,22 +123,30 @@
       "status": "no",
       "build": "b234",
       "priority": 2,
-      "note": "2026-12-08 ~02:07: gpu_fw=96772, stage9; white→blue@15-25s; 15s hard; no bootstrap. Soft path was without wlanbt."
+      "note": "15s hard; soft baseline skipped wlanbt."
     },
     "C1": {
       "axis": "cmdline",
       "name": "ref_bootargs_parity",
-      "status": "in_test",
+      "status": "no",
       "build": "b235",
       "priority": 2,
-      "note": "Drop ATV-only clocksource=tsc reboot=b. Bare earlyprintk still banned by b188 preflight — not added."
+      "note": "2026-12-08 ~02:23: drop tsc/reboot=b — same white→blue@15-25s + 15s hard."
+    },
+    "C2": {
+      "axis": "cmdline",
+      "name": "my_edid_path",
+      "status": "in_test",
+      "build": "b236",
+      "priority": 2,
+      "note": "drm.edid_firmware=edid/my_edid.bin — neocine cpio + Gladius FW prepend ship my_edid.bin only; was requesting missing 1920x1080.bin."
     },
     "K1": {
       "axis": "kernel_stack",
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "Works for PS4 Linux; Android needs full kernel+module rebuild — large project."
+      "note": "Large project; not a one-PKG A/B."
     }
   },
   "do_not_repeat": [
@@ -167,6 +175,7 @@
     "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
     "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
     "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)",
-    "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)"
+    "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)",
+    "C1 drop clocksource=tsc reboot=b alone (b235 → 15s hard; same LED)"
   ]
 }

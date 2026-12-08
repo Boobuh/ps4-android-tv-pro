@@ -6,7 +6,7 @@
     "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
   },
   "launch_pic0": {
-    "pic0_sha256": "bda0a88bed6eef1536279f0175c368ddf18e0fa41f69f596f7da698929f9b237",
+    "pic0_sha256": "2287534570d403f4f4d17d419054eb440dce7a939759f665cdf4d883b06385c1",
     "size": "1920x1080",
     "source": "pkg-launch-backdrop.png"
   },
@@ -21,7 +21,7 @@
     "example": "ps4-pro-example.png",
     "mark": {
       "size": "456x68",
-      "sha256": "5015c4ddc24554d259abc628bfe3ace4aff9204077da23b5f5b75230437c0a65",
+      "sha256": "dcf29c35c595afc03a1c677a29ebda790c718603a344c432f9b37d5d69ab2ca1",
       "pill_official": "ps4-pro-pill-official.png",
       "pill_size": "106x68"
     },
@@ -30,7 +30,7 @@
     "icon0": {
       "source": "icon0-pristine.png",
       "size": "512x512",
-      "sha256": "9d081fae444e2d2ab7af5ae9e7a9961206240316866dec0df425358f27f99b2b",
+      "sha256": "6167ba497db58f1ea77a618a13d15bcd0305c6d1ff07bf35b6dfaf94be3859b8",
       "old_logo_bbox": [
         101,
         306,
@@ -48,7 +48,7 @@
     "pkg_launch_backdrop": {
       "source": "pkg-launch-backdrop-pristine.png",
       "size": "1920x1080",
-      "sha256": "a2c06976f2e631e52506dc5bc1cc433b8c897be6d27fafdb32d96fd28aa7d6d9",
+      "sha256": "597ae311e4c09ed6ac10a77fda911b56dac2317ef96ec6906fc305f127e567c4",
       "old_logo_bbox": [
         582,
         698,
@@ -64,7 +64,7 @@
       "align": "center"
     },
     "launch_pic0": {
-      "pic0_sha256": "bda0a88bed6eef1536279f0175c368ddf18e0fa41f69f596f7da698929f9b237",
+      "pic0_sha256": "2287534570d403f4f4d17d419054eb440dce7a939759f665cdf4d883b06385c1",
       "size": "1920x1080",
       "source": "pkg-launch-backdrop.png"
     },
@@ -72,7 +72,7 @@
       "slide-0": {
         "source": "slide-0-pristine.png",
         "size": "1280x720",
-        "sha256": "4d5f10fa772eea72dd4fe27425831b24df4a4cd6f11d0bf02ad36e886e3a3c1a",
+        "sha256": "d94d13fb32a7cb96db29d30f5db4c5e721708bc7c05cc5e721533afb3512ec0e",
         "old_logo_bbox": [
           1042,
           57,
@@ -90,7 +90,7 @@
       "slide-1": {
         "source": "slide-1-pristine.png",
         "size": "1280x720",
-        "sha256": "94e738e6a61efd3c233f913daae4f353d3c087d3abfaa8d7c5ec7f46b68f646f",
+        "sha256": "b21c7401bda5adaff4a2a6eb0e109528850b69a6faf211b50104af1975c7120f",
         "old_logo_bbox": [
           1042,
           57,
@@ -108,7 +108,7 @@
       "slide-2": {
         "source": "slide-2-pristine.png",
         "size": "1280x720",
-        "sha256": "cf0930004b01b122a11a5011f5b2c4fb19c74f052b4ae7b203d7dbbb80fb6bcc",
+        "sha256": "4a8feaaa5ca2979bfa30441604653191a6548255406d5f4448186d42e0cb7a67",
         "old_logo_bbox": [
           1042,
           57,
@@ -126,7 +126,7 @@
       "slide-3": {
         "source": "slide-3-pristine.png",
         "size": "1280x720",
-        "sha256": "2fd4804864afea9c055a1ab924f345ee1458001408dc5b337a20d6d5d5b8729a",
+        "sha256": "f166036343e3849696fdd609f93162c1f8c1d33557609ba698898f64b22df6af",
         "old_logo_bbox": [
           1042,
           57,
