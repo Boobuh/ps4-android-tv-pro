@@ -61,10 +61,10 @@
     "O2": {
       "axis": "observability",
       "name": "reach_/init_for_HDD_bootstrap",
-      "status": "in_test",
+      "status": "no_contaminated",
       "build": "b240",
       "priority": 1,
-      "note": "b240 restores Android 6.15.4 + Lineage initramfs with G2 VRAM-only loader path."
+      "note": "2026-12-08 ~04:41: stage9 OK; orbis-pre-jump-cleared; 15s hard. R2 bootargs+vram1024 contaminated Android stack. b241 clean args."
     },
     "O3": {
       "axis": "observability",
@@ -257,7 +257,8 @@
     "use soft-vs-hard power hold alone as boot-progress signal (reboot= path dependent)",
     "keep b228/b229 ban after b237 VRAM:0M proof (superseded \u2014 GPU block required for amdgpu)",
     "G1 VRAM+softreset under MINIMAL (b238 \u2192 15s hard; stale b237 kernel logs)",
-    "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)"
+    "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)",
+    "b240 Android return with leftover R2 bootargs/vram (contaminated \u2014 use b241)"
   ],
   "notes_latest": {}
 }
