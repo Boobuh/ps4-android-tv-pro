@@ -1,0 +1,142 @@
+#!/bin/sh
+# better-initramfs project
+# https://bitbucket.org/piotrkarbowski/better-initramfs
+# Copyright (c) 2010-2013, Piotr Karbowski <piotr.karbowski@gmail.com>
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without 
+# modification, are permitted provided that the following conditions are met:
+#    * Redistributions of source code must retain the above copyright notice,
+#      this list of conditions and the following disclaimer.
+#    * Redistributions in binary form must reproduce the above copyright notice,
+#      this list of conditions and the following disclaimer in the documentation
+#      and/or other materials provided with the distribution.
+#    * Neither the name of the Piotr Karbowski nor the names of its contributors
+#      may be used to endorse or promote products derived from this software
+#      without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+# THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE
+
+# Load functions.
+. /functions.sh
+
+run_hooks init
+
+# Prepare dirs
+run dodir /dev /newroot /sbin /proc /sys /etc /var/log /var/run
+[ -d /lib ] && run ln -s /lib /lib64
+[ -d /usr/lib ] && run ln -s /usr/lib /usr/lib64
+
+# Basic /dev content, we need it as fast as possible.
+[ ! -e /dev/console ]  && run mknod /dev/console c 5 1
+[ ! -e /dev/null ]     && run mknod /dev/null c 1 3
+[ ! -e /dev/tty ]      && run mknod /dev/tty c 5 0
+[ ! -e /dev/urandom ]  && run mknod /dev/urandom c 1 9
+[ ! -e /dev/random ]   && run mknod /dev/random c 1 8
+[ ! -e /dev/zero ]     && run mknod /dev/zero c 1 5
+
+# cursor-setup: keep console visible
+# Clear the screen
+clear
+
+# Save IFS so we can easly restore it if we ever change it.
+readonly default_ifs="${IFS}"
+
+# Basic
+kernelver="$(uname -r)"
+ver="$(cat /VERSION)"
+
+einfo "better-initramfs ${ver}. Linux kernel ${kernelver}.\n"
+echo -e "\nWelcome to better-initramfs ${ver}. Linux kernel ${kernelver}.\n" > /etc/motd
+
+emount /proc /sys
+
+# Disable kernel messages from popping onto the screen
+echo 8 > /proc/sys/kernel/printk
+
+process_commandline_options
+InitializeBusybox
+emount /dev
+run_hooks early
+#SetupNetwork
+#use sshd && setup_sshd
+loadkeymap
+
+# Let's try to support all possible combinations of storage layers.
+use bcache register_bcache_devices
+use softraid InitializeSoftwareRaid && use bcache register_bcache_devices
+use lvm InitializeLVM && use bcache register_bcache_devices
+use luks InitializeLUKS && use lvm InitializeLVM && use bcache register_bcache_devices
+
+use rescueshell rescueshell
+use swsusp && SwsuspResume
+use uswsusp && UswsuspResume
+use tuxonice TuxOnIceResume
+run_hooks pre_newroot_mount
+use rootdelay rootdelay
+
+sleep 10
+cryptsetup -d /key/eap_hdd_key.bin --cipher aes-xts-plain64 -s 256 --offset 0 --skip 111669149696 create ps4hdd /dev/sd?27
+mkdir /ps4hdd
+mount -t ufs -o ufstype=ufs2 /dev/mapper/ps4hdd /ps4hdd
+
+# b237 O3: R2 rescue never wrote ATV HDD logs — missing bootstrap ≠ pre-/init.
+atv_r2_hdd_log() {
+	_phase="$1"
+	L=/ps4hdd/app/ps4-android/logs
+	mkdir -p "$L" 2>/dev/null || return 0
+	{
+		echo "build=1.1-b237-r2-init-hdd-log"
+		echo "phase=${_phase}"
+		echo "kernelver=$(uname -r 2>/dev/null)"
+		cat /proc/uptime 2>/dev/null
+		echo -n "cmdline="
+		cat /proc/cmdline 2>/dev/null
+		echo
+		ls -la /key /lib/firmware/edid /lib/firmware/amdgpu 2>&1
+		ls -la /ps4hdd/home/Arch.img 2>&1
+		echo "--- dmesg tail ---"
+		dmesg 2>/dev/null | tail -n 200
+	} >"$L/bootstrap.log" 2>&1
+	dmesg >"$L/kernel.log" 2>/dev/null || true
+	dmesg 2>/dev/null | grep -iE 'amdgpu|drm|hdmi|baikal|gladius|error|fail|panic|oops' >"$L/kernel-tail.log" || true
+	echo "phase=${_phase}" >"$L/progress.log" 2>/dev/null || true
+	sync
+}
+
+atv_r2_hdd_log "r2-hdd-mounted"
+
+if [ ! -f /ps4hdd/home/Arch.img ]; then
+	echo '=== cursor-setup: no Arch.img — starting automated install-HDD.sh ==='
+	atv_r2_hdd_log "r2-no-arch-img-install"
+	echo 8 > /proc/sys/kernel/printk
+	exec sh /bin/install-HDD.sh
+fi
+mount /ps4hdd/home/Arch.img /newroot
+
+atv_r2_hdd_log "r2-arch-img-mounted"
+
+emount /newroot
+cleanup
+moveDev
+eumount /sys /proc
+run_hooks pre_switch_root
+mkdir /newroot/ps4hdd
+mount /ps4hdd /newroot/ps4hdd
+atv_r2_hdd_log "r2-pre-switch-root"
+boot_newroot
+
+ewarn "Something went wrong."
+rescueshell
+
+# vim: noexpandtab

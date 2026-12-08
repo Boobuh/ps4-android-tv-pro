@@ -5,12 +5,13 @@
     "orbis_handoff_through_stage9",
     "initrd_low_vs_high_as_sole_lever",
     "boot_profile_ladder_as_root_fix",
-    "soft_power_dram_scratch_as_uart_proxy"
+    "soft_power_dram_scratch_as_uart_proxy",
+    "r1_e820_vs_ps4_linux_loader_v25_2"
   ],
-  "active_build": "1.1-b236-r2-my-edid",
-  "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
+  "active_build": "1.1-b237-r2-init-hdd-log",
+  "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix. On R2 neocine rescue, missing bootstrap.log is NOT pre-/init proof until O3 ships.",
   "axes": {
-    "observability": ["uart", "hdd_init", "scratch"],
+    "observability": ["uart", "hdd_init", "scratch", "r2_init_hdd_log", "arch_img_superblock"],
     "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
     "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
     "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
@@ -28,9 +29,25 @@
     "O2": {
       "axis": "observability",
       "name": "reach_/init_for_HDD_bootstrap",
-      "status": "blocked_on_early_x86",
+      "status": "blocked_on_early_x86_for_android_init",
       "priority": 1,
-      "note": "HDMI on-screen logs require /init; cannot shortcut with Orbis UI."
+      "note": "Android /init path still blocked. R2 rescue /init may already run — O3 distinguishes."
+    },
+    "O3": {
+      "axis": "observability",
+      "name": "r2_init_hdd_log_hook",
+      "status": "in_test",
+      "build": "b237",
+      "priority": 1,
+      "note": "Patch R2 ./init to write bootstrap/kernel/progress under app/ps4-android/logs after UFS mount."
+    },
+    "O4": {
+      "axis": "observability",
+      "name": "arch_img_superblock_check",
+      "status": "partial",
+      "build": "b236-pull",
+      "priority": 1,
+      "note": "2026-12-08: Arch.img 100GiB present; ext4 mnt_count=13 state=ERROR_FS; timestamps epoch (no RTC). Strong hint /init reached Arch before."
     },
     "D1": {
       "axis": "decompress_stock_isolates",
@@ -73,17 +90,18 @@
     "R1": {
       "axis": "reference",
       "name": "e820_compare_vs_working_ps4_linux_baikal",
-      "status": "open",
+      "status": "no",
+      "build": "b236-analysis",
       "priority": 2,
-      "note": "Same console: capture working neocine/rtyker e820 vs our kexec-e820.log."
+      "note": "kexec-e820 matches PS4-Linux-Loader v25.2 linux-1024mb template (19 entries, VRAM carve); not the hang."
     },
     "R2": {
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b236",
+      "build": "b237",
       "priority": 2,
-      "note": "b235 C1 No. Soft baseline remains b227. b236: my_edid path."
+      "note": "Soft best b227; C1/C2 No. Loader==b227; R2 rescue wrote no ATV logs until b237 O3."
     },
     "R3": {
       "axis": "reference",
@@ -136,17 +154,17 @@
     "C2": {
       "axis": "cmdline",
       "name": "my_edid_path",
-      "status": "in_test",
+      "status": "no",
       "build": "b236",
       "priority": 2,
-      "note": "drm.edid_firmware=edid/my_edid.bin — neocine cpio + Gladius FW prepend ship my_edid.bin only; was requesting missing 1920x1080.bin."
+      "note": "2026-12-08 ~03:12: my_edid — same white→blue@15-25s + 15s hard; stage9 OK."
     },
     "K1": {
       "axis": "kernel_stack",
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "Large project; not a one-PKG A/B."
+      "note": "Large project; not a one-PKG A/B. Revisit after O3 kernel.log evidence."
     }
   },
   "do_not_repeat": [
@@ -176,6 +194,11 @@
     "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
     "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)",
     "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)",
-    "C1 drop clocksource=tsc reboot=b alone (b235 → 15s hard; same LED)"
+    "C1 drop clocksource=tsc reboot=b alone (b235 → 15s hard; same LED)",
+    "C2 drm.edid_firmware=edid/my_edid.bin alone (b236 → 15s hard; same LED)",
+    "treat missing bootstrap.log as pre-/init on R2 builds (b226+ rescue writes no ATV logs)",
+    "R1 e820 compare — identical to PS4-Linux-Loader v25.2",
+    "edit build-id.h ATV_MINIMAL_BOOT expecting a loader change",
+    "use soft-vs-hard power hold alone as boot-progress signal (reboot= path dependent)"
   ]
 }

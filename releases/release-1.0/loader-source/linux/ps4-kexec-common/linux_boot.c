@@ -580,7 +580,7 @@ static void cpu_quiesce_gate(void *arg)
          * b231 IOMMU-only → delayed power + white/blue (not clean soft). Drop it.
          * b232: no Baikal IOMMU/MSI/GPU MMIO (b227 soft baseline).
          */
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b236)\n");
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b237)\n");
 #endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
