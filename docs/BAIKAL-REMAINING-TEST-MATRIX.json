@@ -7,14 +7,14 @@
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy"
   ],
-  "active_build": "1.1-b233-r2-skip-gpu-freq",
+  "active_build": "1.1-b234-r2-wlanbt",
   "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix.",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch"],
     "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
     "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
     "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
-    "loader": ["gpu_freq_pstate"]
+    "loader": ["gpu_freq_pstate", "wlanbt_under_minimal"]
   },
   "cells": {
     "O1": {
@@ -80,9 +80,9 @@
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b233",
+      "build": "b234",
       "priority": 2,
-      "note": "b232: gpu_fw=0 confirmed; white→blue@15-25s (kernel alive) but 15s hard hold, no HDMI. neocine initramfs has liverpool_* only — restore Gladius prepend. b233: skip Orbis GPU freq/pstate."
+      "note": "b233 L3 No (gpu_fw restored, still 15s hard). Soft baseline remains b227. b234: wlanbt under MINIMAL."
     },
     "R3": {
       "axis": "reference",
@@ -111,10 +111,18 @@
     "L3": {
       "axis": "loader",
       "name": "skip_orbis_gpu_freq_pstate_vddnp",
-      "status": "in_test",
+      "status": "no",
       "build": "b233",
       "priority": 2,
-      "note": "Restore Gladius FW (needed for Pro); skip set_gpu_freq/set_pstate/update_vddnp/cu_power_gate before jump. No Baikal MMIO."
+      "note": "2026-12-08 ~01:54: gpu_fw=96772, stage9; white→blue@15-25s; 15s hard hold; no bootstrap. Skip-freq alone not the HDMI fix; worsens vs b227 soft."
+    },
+    "L4": {
+      "axis": "loader",
+      "name": "wlanbt_under_minimal",
+      "status": "in_test",
+      "build": "b234",
+      "priority": 2,
+      "note": "Restore GPU freq (b227 soft). Always call kern.wlanbt(0x2) before ACPI fix — was MINIMAL-gated; linux-1024mb always does BT/WiFi reset."
     },
     "K1": {
       "axis": "kernel_stack",
@@ -148,6 +156,7 @@
     "eeply GPU softreset under MINIMAL with neocine (b228 → 15s hard hold)",
     "configure_vram alone under MINIMAL with neocine (b229 → 15s hard hold)",
     "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
-    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)"
+    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
+    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)"
   ]
 }

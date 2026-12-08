@@ -580,7 +580,7 @@ static void cpu_quiesce_gate(void *arg)
          * b231 IOMMU-only → delayed power + white/blue (not clean soft). Drop it.
          * b232: no Baikal IOMMU/MSI/GPU MMIO (b227 soft baseline).
          */
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b233)\n");
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b234)\n");
 #endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
@@ -658,10 +658,11 @@ int hook_icc_query_nowait(u8 *icc_msg)
 {
     kern.printf("hook_icc_query_nowait called\n");
 
-#if !defined(ATV_MINIMAL_BOOT) || !ATV_MINIMAL_BOOT
-    /* Full path: reset BT/WiFi before jump (re-enabled by Linux). */
+    /*
+     * b234: always reset BT/WiFi before jump (linux-1024mb does this).
+     * MINIMAL previously skipped wlanbt — never isolated on R2 neocine.
+     */
     kern.wlanbt(0x2);
-#endif
 
     /* ACPI fix is required for the Linux boot contract — keep even in minimal. */
     fix_acpi_tables((void*)PA_TO_DM(0xe0000), 0xe0000);
