@@ -123,7 +123,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | ID | Axis | Experiment | Pri | Status | Why / how |
 |----|------|------------|-----|--------|-----------|
 | **O1** | Observe | **Physical UART** @ `0xC890E000` (9600 8N1) | **1** | **Open** | Only way to see last rung without `/init`. Do **not** re-enable builtin earlycon. |
-| **O2** | Observe | Android `/init` + Lineage (not Arch) | **1** | **No (b240 contaminated)** | stage9 OK; `orbis-pre-jump-cleared`; 15s hard. b240 had R2 bootargs+vram=1024 → **b241** clean args. |
+| **O2** | Observe | Android `/init` + Lineage (not Arch) | **1** | **No (b241)** | Clean android-pro args+vram4096+G2 still `orbis-pre-jump-cleared` / 15s hard. 6.15 pre-/init. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -303,7 +303,7 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b238 r2-gpu-vram-ref | initrd `0x4d943cbe` | **G1:** MINIMAL + `configure_vram`+softreset; SFO **01.48** | **No** | **2026-12-08 ~04:09** Orbis b238 OK; **15s hard**; kernel.log **identical to b237** (`boot_id` still b237) — softreset; no `/init` rewrite |
 | b239 r2-vram-only | *(same initrd)* | **G2:** `configure_vram` only; softreset off; Orbis clear linux logs; SFO **01.49** | **Yes** | **2026-12-08 ~04:26** user: **HDMI + on-screen logs**; booted **psxitarch Arch** (R2 expected) |
 | b240 android-vram-only | `0x5bef5ea8` / initrd `0x4d222652` | **O2:** 6.15.4 + Lineage initramfs + G2; SFO **01.50** | **No (contaminated)** | **2026-12-08 ~04:41** stage9 OK; logs stayed `orbis-pre-jump-cleared`; **15s hard**; HDD still R2 bootargs (179B) + vram=1024 |
-| b241 android-clean-args | `0x5bef5ea8` / initrd `0x4d222652` | Same Android stack + **Android bootargs + vram=4096**; G2; SFO **01.51** | **?** | FTP shipped; superseded by b242 gate |
+| b241 android-clean-args | `0x5bef5ea8` / initrd `0x4d222652` | Android bootargs + vram=4096 + G2; SFO **01.51** | **No** | **2026-12-08 ~04:53** stage9 OK; `orbis-pre-jump-cleared`; **15s hard** — clean args ≠ /init on 6.15 |
 | b242 boot-profile-gate | `0x5bef5ea8` / initrd `0x4d222652` | Hygiene: android-pro JSON contract + release assert; SFO **01.52** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
@@ -475,7 +475,9 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 
 **Latest ship:** **b242** `1.1-b242-boot-profile-gate` — android-pro contract + contamination gate (same 6.15+G2 as b241).
 
-**Latest pull (2026-12-08 ~04:41):** **b240** — Orbis stage9 OK; bootstrap/kernel stayed `orbis-pre-jump-cleared` (**/init never ran**); **15s hard**; white LED. Contaminated: R2 bootargs + vram=1024 with Android kernel/initrd.
+**Latest pull (2026-12-08 ~04:53):** **b241** — clean args+vram4096; stage9 OK; still `orbis-pre-jump-cleared` (pre-/init); 15s hard. Args contamination ruled out as sole hang.
+
+**Prior pull (2026-12-08 ~04:41):** **b240** — contaminated R2 bootargs; same pre-/init class.
 
 **Prior pull (2026-12-08 ~04:35):** **b239** — G2/R2 **Yes**; VRAM:1024M; Arch by design.
 

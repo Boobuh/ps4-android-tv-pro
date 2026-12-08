@@ -61,10 +61,10 @@
     "O2": {
       "axis": "observability",
       "name": "reach_/init_for_HDD_bootstrap",
-      "status": "no_contaminated",
-      "build": "b240",
+      "status": "no",
+      "build": "b241",
       "priority": 1,
-      "note": "2026-12-08 ~04:41: stage9 OK; orbis-pre-jump-cleared; 15s hard. R2 bootargs+vram1024 contaminated Android stack. b241 clean args."
+      "note": "2026-12-08 ~04:53: clean android-pro bootargs+vram4096+G2; stage9 OK; orbis-pre-jump-cleared; 15s hard. 6.15 dies before /init."
     },
     "O3": {
       "axis": "observability",
