@@ -1,11 +1,10 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b246-preempt-vol"
+#define ATV_BUILD_ID "1.1-b247-psi-off"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.56"
-/* b246 K5: b245 nofbcon still orbis-pre-jump-cleared / white LED 15s hard.
- * Sole new axis: preempt=voluntary (PREEMPT_DYNAMIC; neocine-like scheduler).
- * Keep =m + 0002o warning-clean kernel + G2 configure_vram; no tty0/fbcon/nomodeset.
- * Splash: softer AA cut + thicken Pro bottom rim + larger lockup inset. */
+#define ATV_APP_VER "01.57"
+/* b247 K6: b246 preempt=voluntary still orbis-pre-jump-cleared / white LED 15s hard.
+ * Sole new axis: CONFIG_PSI=n (neocine has PSI off; Android 6.15 had PSI=y).
+ * Keep =m + preempt=voluntary + G2 configure_vram; no tty0/fbcon/nomodeset. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

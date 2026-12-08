@@ -1,0 +1,3 @@
+# b247 K6: PSI off (neocine 5.4 has no PSI; Android 6.15 CONFIG_PSI=y was untested).
+# Re-assert after olddefconfig — Kconfig defaults may flip PSI back on.
+# CONFIG_PSI is not set

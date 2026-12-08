@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b246-preempt-vol",
-  "policy": "One axis per PKG. K4 b245 nofbcon \u2192 No. K5 b246 = preempt=voluntary (PREEMPT_DYNAMIC; neocine-like).",
+  "active_build": "1.1-b247-psi-off",
+  "policy": "One axis per PKG. K5 b246 preempt=voluntary \u2192 No. K6 b247 = CONFIG_PSI=n kernel rebuild (neocine parity).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b245 nofbcon still orbis-pre-jump-cleared / 15s hard. K5 next."
+      "note": "Through b246 preempt=voluntary still orbis-pre-jump-cleared / 15s hard. K6 next."
     },
     "O3": {
       "axis": "observability",
@@ -250,10 +250,18 @@
     "K5": {
       "axis": "kernel_stack",
       "name": "preempt_voluntary_cmdline",
-      "status": "shipped",
+      "status": "no",
       "build": "b246",
       "priority": 1,
-      "note": "Sole new axis: preempt=voluntary on android-pro bootargs. Same =m kernel CRC 0x1d665d07 + G2. Splash AA expand + rim thicken + inset."
+      "note": "2026-12-08 ~07:26 deep-pull: stamp b246; launcher 5/5; stage9/state2; orbis-pre-jump-cleared; 15s hard. preempt=voluntary ruled out as sole hang."
+    },
+    "K6": {
+      "axis": "kernel_stack",
+      "name": "config_psi_off",
+      "status": "shipped",
+      "build": "b247",
+      "priority": 1,
+      "note": "Sole new axis: CONFIG_PSI=n (Android had y; neocine off). Keep =m + preempt=voluntary + G2."
     }
   },
   "do_not_repeat": [
@@ -294,10 +302,11 @@
     "K2 DRM_AMDGPU=m alone as sole pre-/init fix (b243 No)",
     "re-enable builtin DRM_AMDGPU=y on Baikal Pro without new evidence",
     "K3 nomodeset alone as sole pre-/init fix (b244 No)",
-    "K4 strip console=tty0+fbcon=* alone as sole pre-/init fix (b245 No)"
+    "K4 strip console=tty0+fbcon=* alone as sole pre-/init fix (b245 No)",
+    "K5 preempt=voluntary alone as sole pre-/init fix (b246 No)"
   ],
   "notes_latest": {
-    "b245_pull": "2026-12-08 ~07:11 stamp 1.1-b245-nofbcon; kernel 0x1d665d07; bootargs without tty0/fbcon/nomodeset; orbis-pre-jump-cleared; 15s hard. K4 No.",
-    "b246_shipped": "K5 preempt=voluntary. Success=bootstrap phase=android-init. If No \u2192 scheduler preempt ruled out for pre-/init; next maxcpus=1 or NO_HZ or UART."
+    "b246_pull": "2026-12-08 ~07:26 stamp 1.1-b246-preempt-vol; kernel 0x1d665d07; orbis-pre-jump-cleared; 15s hard. K5 No.",
+    "b247_shipped": "K6 CONFIG_PSI=n rebuild. Success=bootstrap phase=android-init. If No \u2192 PSI ruled out; next NO_HZ_IDLE or maxcpus=1."
   }
 }
