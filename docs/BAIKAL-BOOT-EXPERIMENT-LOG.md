@@ -122,13 +122,14 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 |----|------|------------|-----|--------|-----------|
 | **O1** | Observe | **Physical UART** @ `0xC890E000` (9600 8N1) | **1** | **Open** | Only way to see last rung without `/init`. Do **not** re-enable builtin earlycon. |
 | **O2** | Observe | Reach Android `/init` → HDD `bootstrap.log` + HDMI tty0 | **1** | Blocked (Android) | R2 rescue `/init` may already run — see **O3**. |
-| **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **In test (b237)** | Rescue never logged to `app/ps4-android/logs`; missing bootstrap ≠ pre-/init. |
-| **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Partial** | **2026-12-08** 100 GiB present; **mnt_count=13**; epoch timestamps (no RTC). |
+| **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
+| **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
+| **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **In test (b238)** | b237: **VRAM:0M** / gmc_v7_0 **-12** → black HDMI. |
 | **D1** | Decompress | Skip **`parse_mem_encrypt` alone** | **2** | **No (b219)** | **2026-12-07 ~18:18** stamp OK, kexec 9/state=2, no bootstrap. |
 | **D2** | Decompress | **True stock baseline** (no b205/b206/b208/b219 skips) | **2** | **No (b220)** | **2026-12-07 ~20:00** stamp OK, kexec 9/state=2, no bootstrap. |
 | **D3** | Decompress | Skip `handle_relocations` alone | — | **Do not** | Unsafe without fixed load-addr proof. |
 | **R1** | Reference | **e820 compare** vs working ps4-linux-baikal on **same** console | **2** | **No** | Matches PS4-Linux-Loader v25.2 `linux-1024mb` (19 entries / VRAM carve). |
-| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b237)** | Soft best @b227; C1/C2 No; O3 adds HDD logs. |
+| **R2** | Reference | Boot **known-good Baikal Linux** once (neocine via ATV kexec) | **2** | **Partial (b238)** | **/init+Arch Yes**; HDMI blocked by amdgpu VRAM:0M → G1. |
 | **R3** | Reference | Skip ATV Gladius FW prepend (`gpu_fw=0`) | **3** | **Partial (b232)** | White→blue@15–25s (kernel alive) but **15s hard hold**, no HDMI; neocine cpio is liverpool-only. |
 | **L3** | Loader | Skip Orbis `set_gpu_freq`/`pstate`/`vddnp` | **2** | **No (b233)** | `gpu_fw=96772` OK; same white→blue@15–25s + **15s hard** as b232. |
 | **L4** | Loader | `wlanbt(0x2)` under MINIMAL | **2** | **No (b234)** | Same white→blue@15–25s + **15s hard**; soft path was without wlanbt. |
@@ -140,7 +141,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | After O3 `kernel.log` evidence. |
 
-**Suggested order:** **b237 O3 HDD logs** → read `bootstrap.log`/`kernel-tail.log` → then display/K1 / **O1** UART (not quiesce reopen).
+**Suggested order:** **b238 G1 VRAM+GPU reset** → expect `VRAM:1024M` + `fb0` in `kernel-tail.log` / HDMI console.
 
 ---
 
@@ -174,11 +175,12 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | L2 skip loader setup_mtrr alone | **b223** — **No** (2026-12-07 ~21:37) |
 | L2 skip Orbis-ident PDP rewrite alone | **b224** — **No** (2026-12-07 ~22:29) |
 | L2 skip page0 EBDA memset alone | **b225** — **No** (2026-12-07 ~23:27) — **L2 CLOSED** |
-| R2 known-good neocine via ATV kexec | soft→…→my_edid→**b237** R2 `/init` HDD logs |
+| R2 known-good neocine via ATV kexec | …→O3 Yes→**b238** GPU VRAM ref block |
 | Drop `clocksource=tsc reboot=b` | **b235** — **No** (same 15s hard) |
 | `drm.edid_firmware=edid/my_edid.bin` | **b236** — **No** (same 15s hard) |
 | R1 e820 vs PS4-Linux-Loader v25.2 | **No** — identical @vram=1024 |
-| Treat missing bootstrap as pre-/init on R2 | **Banned** — rescue wrote no ATV logs until b237 |
+| Treat missing bootstrap as pre-/init on R2 | **Banned** — O3 Yes @b237 |
+| Keep b228/b229 ban after VRAM:0M proof | **Superseded** — G1 re-enables GPU block |
 | Profile0 force-4096 over vram.txt&lt;4096 | **b226 evidence** — fixed in **b227** |
 | MINIMAL + eeply GPU softreset | **b228** — **No** (15s hold) |
 | MINIMAL + configure_vram only | **b229** — **No** (15s hold) |
@@ -292,7 +294,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b234 r2-wlanbt | *(same neocine)* | b227 soft baseline (FW+GPU freq) + **wlanbt(0x2) under MINIMAL**; SFO **01.44** | **No** | **2026-12-08 ~02:07** stamp OK, `gpu_fw=96772`, stage9; pure white → blue/white@15–25s; **15s hard**; no bootstrap — L4 ruled out |
 | b235 r2-bootargs-ref | *(same neocine)* | restore skip-wlanbt (b227) + drop **`clocksource=tsc reboot=b`** (REF minus earlyprintk); SFO **01.45** | **No** | **2026-12-08 ~02:23** stamp OK, `gpu_fw=96772`, bootargs crc `0x1ba6c551`, stage9; white→blue@15–25s; **15s hard**; no bootstrap — C1 ruled out |
 | b236 r2-my-edid | *(same neocine)* | **`drm.edid_firmware=edid/my_edid.bin`** (matches neocine + FW prepend); SFO **01.46** | **No** | **2026-12-08 ~03:12** stamp OK, bootargs crc `0xf1870fff`, stage9; white→blue@15–25s; **15s hard**; no bootstrap — C2 ruled out; Arch.img **mnt_count=13** |
-| b237 r2-init-hdd-log | initrd `0xa9e00250` | **O3:** patch R2 `./init` → HDD `bootstrap`/`kernel`/`progress` logs; SFO **01.47** | **?** | **2026-12-08 ~03:20** clean release+FTP; awaiting Package Install — do not reopen quiesce |
+| b237 r2-init-hdd-log | initrd `0xa9e00250` | **O3:** patch R2 `./init` → HDD logs; SFO **01.47** | **Yes** | **2026-12-08 ~03:52** bootstrap+kernel; phase=`r2-pre-switch-root`; **5.4.247-neocine-1.1**; amdgpu **VRAM:0M** / **-12**; soft power-off in a couple seconds |
+| b238 r2-gpu-vram-ref | initrd `0x4d943cbe` | **G1:** MINIMAL + `configure_vram`+softreset (`ATV_MINIMAL_GPU_VRAM`); keep O3 logs; SFO **01.48** | **?** | **2026-12-08 ~04:00** clean release+FTP; awaiting Package Install |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -439,7 +442,8 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 55 | b234 | Restore GPU freq; enable wlanbt under MINIMAL | **No** — 15s hard; same LED as b232/b233 (2026-12-08 ~02:07) |
 | 56 | b235 | Restore skip-wlanbt; drop clocksource=tsc reboot=b | **No** — 15s hard; same LED (2026-12-08 ~02:23) |
 | 57 | b236 | drm.edid_firmware=edid/my_edid.bin | **No** — 15s hard; same LED (2026-12-08 ~03:12) |
-| 58 | b237 | R2 /init HDD bootstrap+kernel log hook | **Shipped** |
+| 58 | b237 | R2 /init HDD bootstrap+kernel log hook | **Yes** — /init+Arch; VRAM:0M (2026-12-08 ~03:52) |
+| 59 | b238 | MINIMAL + configure_vram + GPU softreset | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -456,13 +460,13 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b237** `1.1-b237-r2-init-hdd-log` — R2 `/init` writes ATV HDD logs (O3).
+**Latest ship:** **b238** `1.1-b238-r2-gpu-vram-ref` — G1 reference GPU VRAM+softreset under MINIMAL.
 
-**Latest pull (2026-12-08 ~03:12):** **b236** — stamp OK, stage9; white→blue@15–25s; **15s hard**; no bootstrap → C2 **No**. R1 e820 **identical** to reference. Arch.img **mnt_count=13** → R2 `/init` likely reached HDD before; missing bootstrap was a **logging gap**.
+**Latest pull (2026-12-08 ~03:52):** **b237** — O3 **Yes** (`bootstrap`/`kernel`/`progress`); phase=`r2-pre-switch-root`; soft power-off in a couple seconds; **amdgpu VRAM:0M / gmc_v7_0 -12** → **b238**.
+
+**Prior pull (2026-12-08 ~03:12):** **b236** — C2 **No**.
 
 **Prior pull (2026-12-08 ~02:23):** **b235** — C1 **No**.
-
-**Prior pull (2026-12-08 ~02:07):** **b234** — L4 **No**.
 
 **Prior pull (2026-12-07 ~02:07):** **b203** — no bootstrap; scratch garbage.
 

@@ -90,13 +90,23 @@ cryptsetup -d /key/eap_hdd_key.bin --cipher aes-xts-plain64 -s 256 --offset 0 --
 mkdir /ps4hdd
 mount -t ufs -o ufstype=ufs2 /dev/mapper/ps4hdd /ps4hdd
 
-# b237 O3: R2 rescue never wrote ATV HDD logs — missing bootstrap ≠ pre-/init.
+# b237+ O3: R2 rescue HDD logs (missing bootstrap was never pre-/init proof).
+atv_r2_boot_id() {
+	# Prefer androidtv.boot_id= from cmdline; fall back for older PKGs.
+	_id=
+	for _tok in $(cat /proc/cmdline 2>/dev/null); do
+		case "$_tok" in
+		androidtv.boot_id=*) _id=${_tok#androidtv.boot_id=} ;;
+		esac
+	done
+	echo "${_id:-unknown}"
+}
 atv_r2_hdd_log() {
 	_phase="$1"
 	L=/ps4hdd/app/ps4-android/logs
 	mkdir -p "$L" 2>/dev/null || return 0
 	{
-		echo "build=1.1-b237-r2-init-hdd-log"
+		echo "build=$(atv_r2_boot_id)"
 		echo "phase=${_phase}"
 		echo "kernelver=$(uname -r 2>/dev/null)"
 		cat /proc/uptime 2>/dev/null
@@ -109,7 +119,7 @@ atv_r2_hdd_log() {
 		dmesg 2>/dev/null | tail -n 200
 	} >"$L/bootstrap.log" 2>&1
 	dmesg >"$L/kernel.log" 2>/dev/null || true
-	dmesg 2>/dev/null | grep -iE 'amdgpu|drm|hdmi|baikal|gladius|error|fail|panic|oops' >"$L/kernel-tail.log" || true
+	dmesg 2>/dev/null | grep -iE 'amdgpu|drm|hdmi|baikal|gladius|error|fail|panic|oops|VRAM|fb0|Initialized' >"$L/kernel-tail.log" || true
 	echo "phase=${_phase}" >"$L/progress.log" 2>/dev/null || true
 	sync
 }
@@ -127,13 +137,14 @@ mount /ps4hdd/home/Arch.img /newroot
 atv_r2_hdd_log "r2-arch-img-mounted"
 
 emount /newroot
+# Log before eumount /proc so cmdline/boot_id still readable.
+atv_r2_hdd_log "r2-pre-switch-root"
 cleanup
 moveDev
 eumount /sys /proc
 run_hooks pre_switch_root
 mkdir /newroot/ps4hdd
 mount /ps4hdd /newroot/ps4hdd
-atv_r2_hdd_log "r2-pre-switch-root"
 boot_newroot
 
 ewarn "Something went wrong."

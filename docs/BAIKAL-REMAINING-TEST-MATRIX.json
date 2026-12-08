@@ -6,12 +6,14 @@
     "initrd_low_vs_high_as_sole_lever",
     "boot_profile_ladder_as_root_fix",
     "soft_power_dram_scratch_as_uart_proxy",
-    "r1_e820_vs_ps4_linux_loader_v25_2"
+    "r1_e820_vs_ps4_linux_loader_v25_2",
+    "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b237-r2-init-hdd-log",
-  "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. Physical UART beats guess-fix. On R2 neocine rescue, missing bootstrap.log is NOT pre-/init proof until O3 ships.",
+  "active_build": "1.1-b238-r2-gpu-vram-ref",
+  "policy": "Do not re-open a closed cell without new evidence. Prefer one axis per PKG. b237 proved R2 /init runs; next bugs are from kernel.log (VRAM:0M).",
   "axes": {
     "observability": ["uart", "hdd_init", "scratch", "r2_init_hdd_log", "arch_img_superblock"],
+    "gpu": ["ref_configure_vram_softreset_under_minimal"],
     "decompress_stock_isolates": ["vga0", "nosanitize", "norsdp", "nomemenc", "norelocs_UNSAFE"],
     "head64_stock_isolates": ["verify_cpu", "load_ucode", "platform_quirks", "cr4_tlb"],
     "reference": ["e820_vs_neocine", "working_ps4_linux_baikal_boot", "firmware_cpio_bytes"],
@@ -23,31 +25,40 @@
       "axis": "observability",
       "name": "physical_UART_0xC890E000",
       "status": "open",
-      "priority": 1,
-      "note": "Best discriminator for which UART-ladder rung dies. Do not re-enable builtin earlycon."
+      "priority": 2,
+      "note": "Defer while kernel.log available via O3."
     },
     "O2": {
       "axis": "observability",
       "name": "reach_/init_for_HDD_bootstrap",
-      "status": "blocked_on_early_x86_for_android_init",
+      "status": "yes_on_r2_neocine",
+      "build": "b237",
       "priority": 1,
-      "note": "Android /init path still blocked. R2 rescue /init may already run — O3 distinguishes."
+      "note": "R2 neocine /init + Arch mount Yes. Android stack still separate."
     },
     "O3": {
       "axis": "observability",
       "name": "r2_init_hdd_log_hook",
-      "status": "in_test",
+      "status": "yes",
       "build": "b237",
       "priority": 1,
-      "note": "Patch R2 ./init to write bootstrap/kernel/progress under app/ps4-android/logs after UFS mount."
+      "note": "2026-12-08 ~03:52: bootstrap+kernel+progress; phase=r2-pre-switch-root; kernel 5.4.247-neocine-1.1."
     },
     "O4": {
       "axis": "observability",
       "name": "arch_img_superblock_check",
-      "status": "partial",
-      "build": "b236-pull",
+      "status": "yes",
+      "build": "b237",
       "priority": 1,
-      "note": "2026-12-08: Arch.img 100GiB present; ext4 mnt_count=13 state=ERROR_FS; timestamps epoch (no RTC). Strong hint /init reached Arch before."
+      "note": "Confirmed by O3 mount + prior mnt_count=13."
+    },
+    "G1": {
+      "axis": "gpu",
+      "name": "r2_ref_gpu_block_configure_vram_softreset",
+      "status": "in_test",
+      "build": "b238",
+      "priority": 1,
+      "note": "b237: amdgpu VRAM:0M / gmc_v7_0 -12. ATV_MINIMAL_GPU_VRAM=1 under MINIMAL (mask 0). Expect VRAM:1024M + fb0."
     },
     "D1": {
       "axis": "decompress_stock_isolates",
@@ -55,7 +66,7 @@
       "status": "no",
       "build": "b219",
       "priority": 2,
-      "note": "2026-12-07 ~18:18 closed."
+      "note": "closed."
     },
     "D2": {
       "axis": "decompress_stock_isolates",
@@ -63,7 +74,7 @@
       "status": "no",
       "build": "b220",
       "priority": 2,
-      "note": "2026-12-07 ~20:00 closed."
+      "note": "closed."
     },
     "D3": {
       "axis": "decompress_stock_isolates",
@@ -78,7 +89,7 @@
       "status": "no",
       "build": "b221",
       "priority": 3,
-      "note": "2026-12-07 ~20:27 closed."
+      "note": "closed."
     },
     "H2": {
       "axis": "head64_stock_isolates",
@@ -93,15 +104,15 @@
       "status": "no",
       "build": "b236-analysis",
       "priority": 2,
-      "note": "kexec-e820 matches PS4-Linux-Loader v25.2 linux-1024mb template (19 entries, VRAM carve); not the hang."
+      "note": "identical to PS4-Linux-Loader v25.2."
     },
     "R2": {
       "axis": "reference",
       "name": "known_good_baikal_linux_boot_once",
       "status": "partial",
-      "build": "b237",
+      "build": "b238",
       "priority": 2,
-      "note": "Soft best b227; C1/C2 No. Loader==b227; R2 rescue wrote no ATV logs until b237 O3."
+      "note": "b237: /init+Arch Yes; HDMI blocked by VRAM:0M. b238 GPU block."
     },
     "R3": {
       "axis": "reference",
@@ -149,7 +160,7 @@
       "status": "no",
       "build": "b235",
       "priority": 2,
-      "note": "2026-12-08 ~02:23: drop tsc/reboot=b — same white→blue@15-25s + 15s hard."
+      "note": "closed."
     },
     "C2": {
       "axis": "cmdline",
@@ -157,14 +168,14 @@
       "status": "no",
       "build": "b236",
       "priority": 2,
-      "note": "2026-12-08 ~03:12: my_edid — same white→blue@15-25s + 15s hard; stage9 OK."
+      "note": "closed; my_edid.bin present in FW prepend."
     },
     "K1": {
       "axis": "kernel_stack",
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "Large project; not a one-PKG A/B. Revisit after O3 kernel.log evidence."
+      "note": "After HDMI works on R2 Arch path."
     }
   },
   "do_not_repeat": [
@@ -188,17 +199,16 @@
     "R2 mark from b226 alone (vram forced 4096 — use b227)",
     "treat b227 one-push reboot as hard CPU freeze (it is not)",
     "re-open full quiesce IOMMU/MSI cells without new evidence",
-    "eeply GPU softreset under MINIMAL with neocine (b228 → 15s hard hold)",
-    "configure_vram alone under MINIMAL with neocine (b229 → 15s hard hold)",
     "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
     "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
     "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)",
     "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)",
     "C1 drop clocksource=tsc reboot=b alone (b235 → 15s hard; same LED)",
     "C2 drm.edid_firmware=edid/my_edid.bin alone (b236 → 15s hard; same LED)",
-    "treat missing bootstrap.log as pre-/init on R2 builds (b226+ rescue writes no ATV logs)",
+    "treat missing bootstrap.log as pre-/init on R2 builds (b226+ rescue writes no ATV logs until O3)",
     "R1 e820 compare — identical to PS4-Linux-Loader v25.2",
     "edit build-id.h ATV_MINIMAL_BOOT expecting a loader change",
-    "use soft-vs-hard power hold alone as boot-progress signal (reboot= path dependent)"
+    "use soft-vs-hard power hold alone as boot-progress signal (reboot= path dependent)",
+    "keep b228/b229 ban after b237 VRAM:0M proof (superseded — GPU block required for amdgpu)"
   ]
 }

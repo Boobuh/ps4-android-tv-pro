@@ -3,8 +3,10 @@
  *
  * MATRIX CLOSED (b200): every cell 0–7 console-tested No (pre-/init).
  * b201+: ATV_MINIMAL_BOOT omits Baikal IOMMU/MSI MMIO.
- * b228: configure_vram + eeply softreset → 15s hard hold.
- * b229: configure_vram only → 15s hard hold (ruled out).
+ * b228/b229: configure_vram(+softreset) under MINIMAL → 15s hard *before*
+ *   O3 logs. Superseded by b237: /init runs; amdgpu VRAM:0M without these
+ *   writes; 15s hard also on b232–b236 with *no* GPU MMIO. b238 re-enables
+ *   GPU block via ATV_MINIMAL_GPU_VRAM (mask stays 0 — not quiesce cell 4).
  * b230: @60D bootargs + no GPU MMIO → white-only 15s hard.
  * b231: IOMMU-only → delayed power / white-blue (No for clean soft).
  * b232: omit all Baikal IOMMU/MSI/GPU MMIO again; skip GPU FW prepend.
@@ -33,6 +35,11 @@
 
 #ifndef ATV_MINIMAL_BOOT
 #define ATV_MINIMAL_BOOT 1
+#endif
+
+/* b238: under MINIMAL, still run configure_vram + softreset (ref loader). */
+#ifndef ATV_MINIMAL_GPU_VRAM
+#define ATV_MINIMAL_GPU_VRAM 0
 #endif
 
 #ifndef ATV_BAIKAL_QUIESCE_MASK

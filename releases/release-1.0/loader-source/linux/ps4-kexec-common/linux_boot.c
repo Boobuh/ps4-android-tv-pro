@@ -264,6 +264,43 @@ static void configure_vram(void)
     WR32(mmio_base + CONFIG_MEMSIZE, vram_mb * vram_size >> 20);
 }
 
+/* Reference PS4-Linux-Loader v25.2 Baikal GPU block: set CONFIG_MEMSIZE /
+ * MC_VM_FB_LOCATION then softreset engines. Without this amdgpu sees VRAM:0M
+ * (b237 dmesg: gmc_v7_0 sw_init -12). */
+static void baikal_gpu_vram_reset(void)
+{
+    uart_write_str("kexec: Reconfiguring VRAM...\n");
+    configure_vram();
+
+    uart_write_str("kexec: Resetting GPU...\n");
+    /* tihmstar/eeply Baikal softreset */
+    *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
+    *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
+    *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
+    *(volatile u64 *)PA_TO_DM(0xe480d848) = 1;
+    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0;
+    *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000;
+    *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
+    *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
+    *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
+    *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+
+    *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
+    *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
+    *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
+    *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
+    *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
+    *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
+    *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
+    *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
+    *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
+    *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
+    *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
+    *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
+    *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
+    *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
+}
+
 #if !ATV_L2_SKIP_MTRR
 #define IA32_MTRR_DEF_TYPE 0x2ff
 #define MTRR_BASE(i) (0x200 + 2*i)
@@ -539,48 +576,25 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
 
-        if (q & ATV_BQ_GPU) {
-            uart_write_str("kexec: Reconfiguring VRAM...\n");
-            configure_vram();
-
-            uart_write_str("kexec: Resetting GPU...\n");
-            /* tihmstar/eeply Baikal softreset */
-            *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
-            *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
-            *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
-            *(volatile u64 *)PA_TO_DM(0xe480d848) = 1;
-            *(volatile u64 *)PA_TO_DM(0xe480c300) = 0;
-            *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000;
-            *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
-            *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
-            *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
-            *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
-
-            *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
-            *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
-            *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
-            *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
-            *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
-            *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
-            *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
-            *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
-            *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
-            *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
-            *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
-            *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
-            *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
-            *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
-        }
+        if (q & ATV_BQ_GPU)
+            baikal_gpu_vram_reset();
 #else
         (void)q;
         (void)BPCIE_BAR2;
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * b231 IOMMU-only → delayed power + white/blue (not clean soft). Drop it.
-         * b232: no Baikal IOMMU/MSI/GPU MMIO (b227 soft baseline).
+         * Keep IOMMU/MSI off (b231 delayed power). b237 proved /init runs but
+         * amdgpu dies with VRAM:0M without CONFIG_MEMSIZE/FB_LOCATION writes.
+         * b238: reference GPU block under MINIMAL (new evidence supersedes
+         * b228/b229 "15s hard" which also appeared on no-GPU builds).
          */
-        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted (b237)\n");
+#if defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM+GPU reset (b238)\n");
+        baikal_gpu_vram_reset();
+#else
+        uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted\n");
+#endif
 #endif
     } else {
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
@@ -594,35 +608,7 @@ static void cpu_quiesce_gate(void *arg)
         *(volatile u64 *)PA_TO_DM(0xd0382140) = 0;
         *(volatile u64 *)PA_TO_DM(0xd0382160) = 0;
 
-        uart_write_str("kexec: Reconfiguring VRAM...\n");
-        configure_vram();
-
-        uart_write_str("kexec: Resetting GPU...\n");
-        *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000;
-        *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000;
-        *(volatile u64 *)PA_TO_DM(0xe480d048) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe480d848) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe480c300) = 0;
-        *(volatile u64 *)PA_TO_DM(0xe480c1a8) &= ~0x180000;
-        *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x30005;
-        *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x30005;
-        *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
-        *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
-
-        *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x154;
-        *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x80000000;
-        *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x154;
-        *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x80000000;
-        *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x154;
-        *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x80000000;
-        *(volatile u64 *)PA_TO_DM(0xe4813404) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe481340c) = 1;
-        *(volatile u64 *)PA_TO_DM(0xe4805e00) = 0x156;
-        *(volatile u64 *)PA_TO_DM(0xe4805e04) = 0x185600f0;
-        *(volatile u64 *)PA_TO_DM(0xe4805e18) = 0x156;
-        *(volatile u64 *)PA_TO_DM(0xe4805e1c) = 0x500000f0;
-        *(volatile u64 *)PA_TO_DM(0xe4805e30) = 0x156;
-        *(volatile u64 *)PA_TO_DM(0xe4805e34) = 0x014510f0;
+        baikal_gpu_vram_reset();
     }
 
     atv_early_scratch_set(ATV_EARLY_SCRATCH_PREJUMP);
