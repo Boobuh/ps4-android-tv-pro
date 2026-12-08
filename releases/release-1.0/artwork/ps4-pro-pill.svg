@@ -1,27 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Vector PS4 Pro "Pro" pill — source of truth for build-pro-branding.py.
-     viewBox units match design space (pill height = 100). -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100" fill="none">
-  <!-- Stadium outline: stroke scales with height in the rasterizer. -->
-  <rect x="4" y="4" width="192" height="92" rx="46" ry="46"
-        stroke="#ffffff" stroke-width="6" fill="none"/>
-  <!-- "Pro" — Arial Bold outlines (embedded so Docker needs no font). -->
-  <g fill="#ffffff" transform="translate(28 78) scale(0.042)">
-    <!-- P -->
-    <path d="M149 0V-1466H624Q894-1466 976-1444Q1102-1411 1187-1300.5Q1272-1190 1272-1015
-             Q1272-880 1223-788Q1174-696 1098.5-643.5Q1023-591 945-574Q839-553 638-553H445V0Z
-             M445-1218V-802H607Q782-802 841-825Q900-848 933.5-897Q967-946 967-1011
-             Q967-1091 920-1143Q873-1195 801-1208Q748-1218 588-1218Z"/>
-    <!-- r -->
-    <path d="M1782 0H1501V-1062H1762V-911Q1829-1018 1882.5-1052Q1936-1086 2004-1086
-             Q2100-1086 2189-1033L2102-788Q2031-834 1970-834Q1911-834 1870-801.5
-             Q1829-769 1805.5-684Q1782-599 1782-328Z"/>
-    <!-- o -->
-    <path d="M2245-546Q2245-686 2314-817Q2383-948 2509.5-1017Q2636-1086 2792-1086
-             Q3033-1086 3187-929.5Q3341-773 3341-534Q3341-293 3185.5-134.5Q3030 24 2794 24
-             Q2648 24 2515.5-42Q2383-108 2314-235.5Q2245-363 2245-546Z
-             M2533-531Q2533-373 2608-289Q2683-205 2793-205Q2903-205 2977.5-289
-             Q3052-373 3052-533Q3052-689 2977.5-773Q2903-857 2793-857Q2683-857 2608-773
-             Q2533-689 2533-531Z"/>
-  </g>
+<!--
+  Reference geometry for the official PS4 Pro pill (from ps4-pro-example.png).
+  Shipping art uses the official raster cutout (ps4-pro-pill-official.png /
+  ps4-pro-mark.png) — do NOT substitute a generic stadium + Arial "Pro".
+  Aspect ≈ 1.56, moderate corner radius (rounded rect, not a full capsule).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 106 68" width="106" height="68" fill="none">
+  <rect x="2" y="2" width="102" height="64" rx="12" ry="12"
+        stroke="#ffffff" stroke-width="2.5" fill="none"/>
+  <!-- Letterforms: official cutout only — see ps4-pro-pill-official.png -->
 </svg>

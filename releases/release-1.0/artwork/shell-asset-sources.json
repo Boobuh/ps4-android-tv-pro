@@ -6,7 +6,7 @@
     "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
   },
   "launch_pic0": {
-    "pic0_sha256": "bc2b2b4f930db34c1cdca0d49c9aa52b5ef545683da0d8447c74f15ef5c3fb8b",
+    "pic0_sha256": "bda0a88bed6eef1536279f0175c368ddf18e0fa41f69f596f7da698929f9b237",
     "size": "1920x1080",
     "source": "pkg-launch-backdrop.png"
   },
@@ -17,19 +17,20 @@
     "wav_loop_sha256": "d0c4b4d088f61484526c8052769c74bba070a5f2a8639dfb3560941e51756095"
   },
   "pro_branding": {
-    "note": "PS4 wordmask + vector Pro pill (native size per surface).",
+    "note": "Official PS4 + Pro cutout from ps4-pro-example.png (no reinvented pill).",
     "example": "ps4-pro-example.png",
     "mark": {
-      "size": "3433x512",
-      "sha256": "12b267db5caad2a535eb93e9c9bc48926405c24f7e0fb8b26cff9c6f1a134da1",
-      "pill_svg": "ps4-pro-pill.svg",
-      "mark_svg": "ps4-pro-mark.svg",
-      "wordmark": "ps4-wordmark-mask.png"
+      "size": "456x68",
+      "sha256": "5015c4ddc24554d259abc628bfe3ace4aff9204077da23b5f5b75230437c0a65",
+      "pill_official": "ps4-pro-pill-official.png",
+      "pill_size": "106x68"
     },
+    "pill_svg": "ps4-pro-pill.svg",
+    "mark_svg": "ps4-pro-mark.svg",
     "icon0": {
       "source": "icon0-pristine.png",
       "size": "512x512",
-      "sha256": "27a7bd4ec6f8b272e6395c6a3226e08c7c2d949f7d7994d5a965ffe3cd099ea6",
+      "sha256": "9d081fae444e2d2ab7af5ae9e7a9961206240316866dec0df425358f27f99b2b",
       "old_logo_bbox": [
         101,
         306,
@@ -42,13 +43,12 @@
         462,
         369
       ],
-      "align": "center",
-      "render_h": 128
+      "align": "center"
     },
     "pkg_launch_backdrop": {
       "source": "pkg-launch-backdrop-pristine.png",
       "size": "1920x1080",
-      "sha256": "1a54a9d1bba7ddcaf1c1e7d0fbeced7bf031836638958a63f3cd942e9a2875dd",
+      "sha256": "a2c06976f2e631e52506dc5bc1cc433b8c897be6d27fafdb32d96fd28aa7d6d9",
       "old_logo_bbox": [
         582,
         698,
@@ -61,11 +61,10 @@
         1482,
         854
       ],
-      "align": "center",
-      "render_h": 312
+      "align": "center"
     },
     "launch_pic0": {
-      "pic0_sha256": "bc2b2b4f930db34c1cdca0d49c9aa52b5ef545683da0d8447c74f15ef5c3fb8b",
+      "pic0_sha256": "bda0a88bed6eef1536279f0175c368ddf18e0fa41f69f596f7da698929f9b237",
       "size": "1920x1080",
       "source": "pkg-launch-backdrop.png"
     },
@@ -73,7 +72,7 @@
       "slide-0": {
         "source": "slide-0-pristine.png",
         "size": "1280x720",
-        "sha256": "e3eac24074d82a7eb4af0e3f76f2b8251752826bdddb1c856ae8a8762b3aea6e",
+        "sha256": "4d5f10fa772eea72dd4fe27425831b24df4a4cd6f11d0bf02ad36e886e3a3c1a",
         "old_logo_bbox": [
           1042,
           57,
@@ -86,13 +85,12 @@
           1232,
           91
         ],
-        "align": "top-right",
-        "render_h": 128
+        "align": "top-right"
       },
       "slide-1": {
         "source": "slide-1-pristine.png",
         "size": "1280x720",
-        "sha256": "26ac86bf9af002bc1290e5628742adfa9774c7da3f649f29fec758eda01f8ffb",
+        "sha256": "94e738e6a61efd3c233f913daae4f353d3c087d3abfaa8d7c5ec7f46b68f646f",
         "old_logo_bbox": [
           1042,
           57,
@@ -105,13 +103,12 @@
           1232,
           91
         ],
-        "align": "top-right",
-        "render_h": 128
+        "align": "top-right"
       },
       "slide-2": {
         "source": "slide-2-pristine.png",
         "size": "1280x720",
-        "sha256": "7bfc2805296c44f306697040398ae4e104ba120fb85dd93b7a517a8c74b78f06",
+        "sha256": "cf0930004b01b122a11a5011f5b2c4fb19c74f052b4ae7b203d7dbbb80fb6bcc",
         "old_logo_bbox": [
           1042,
           57,
@@ -124,13 +121,12 @@
           1232,
           91
         ],
-        "align": "top-right",
-        "render_h": 128
+        "align": "top-right"
       },
       "slide-3": {
         "source": "slide-3-pristine.png",
         "size": "1280x720",
-        "sha256": "be56cbd673386462648f26441677d4f7258951d025d769db02ac0d6c40987396",
+        "sha256": "2fd4804864afea9c055a1ab924f345ee1458001408dc5b337a20d6d5d5b8729a",
         "old_logo_bbox": [
           1042,
           57,
@@ -143,8 +139,7 @@
           1232,
           91
         ],
-        "align": "top-right",
-        "render_h": 128
+        "align": "top-right"
       }
     }
   }
