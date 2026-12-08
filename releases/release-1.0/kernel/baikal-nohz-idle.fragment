@@ -1,0 +1,4 @@
+# b248 K7: NO_HZ_IDLE parity with working neocine 5.4 (Android had NO_HZ_FULL=y).
+# Re-assert after olddefconfig — Kconfig may flip FULL back on.
+CONFIG_NO_HZ_IDLE=y
+# CONFIG_NO_HZ_FULL is not set

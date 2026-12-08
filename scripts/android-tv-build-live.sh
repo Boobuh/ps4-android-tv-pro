@@ -34,21 +34,42 @@ else
 fi
 
 run_kernel() {
+	# shellcheck source=lib/atv-kernel-timing.sh
+	source "$ROOT/scripts/lib/atv-kernel-timing.sh"
 	atv_live_banner "Stage: kernel (bzImage-baikal, crashniels v60)" "$KERNEL_LOG"
 	mkdir -p "$(dirname "$KERNEL_LOG")"
+	local hint_mode=fast1
+	[[ "${ATV_KERNEL_FAST:-1}" == 0 ]] && hint_mode=fast0
+	echo "Kernel wait hint (for agents):"
+	atv_kernel_timing_wait_hint "$ROOT" "$hint_mode" || true
 	atv_live_poll_start "kernel" "$KERNEL_LOG" kernel "$KERNEL_ART"
+	local start_s end_s elapsed_ms rc=0
+	start_s=$(date +%s)
 	set +e
 	bash "$ROOT/scripts/android-tv-kernel-docker-run.sh" "$KERNEL_LOG"
 	rc=$?
 	set -e
+	end_s=$(date +%s)
+	elapsed_ms=$(( (end_s - start_s) * 1000 ))
 	atv_live_poll_stop
+	local crc="" bytes=""
+	if [[ -f "$KERNEL_ART" ]]; then
+		bytes=$(wc -c <"$KERNEL_ART" | tr -d ' ')
+		crc=$(python3 -c "import zlib; d=open('$KERNEL_ART','rb').read(); print(f'0x{zlib.crc32(d):08x}')")
+	fi
+	local sid="${ATV_KERNEL_TIMING_ID:-kernel-$(date -u +%Y%m%d-%H%M%S)}"
+	local result=ok
+	[[ "$rc" -eq 0 && -f "$KERNEL_ART" ]] || result=fail
+	atv_kernel_timing_record "$ROOT" "$sid" "$elapsed_ms" "$result" \
+		"ATV_KERNEL_FAST=${ATV_KERNEL_FAST:-1}" "$crc" "$bytes" || true
+	echo "Kernel wall time: $((elapsed_ms / 1000))s (${elapsed_ms} ms) result=$result"
 	if [[ "$rc" -ne 0 ]] || [[ ! -f "$KERNEL_ART" ]]; then
 		atv_live_done fail "Kernel build failed (exit $rc) — see $KERNEL_LOG"
 		return "$rc"
 	fi
-	atv_live_done ok "Kernel: $KERNEL_ART ($(wc -c <"$KERNEL_ART") bytes)"
+	atv_live_done ok "Kernel: $KERNEL_ART ($bytes bytes)"
 	sha256sum "$KERNEL_ART" 2>/dev/null || shasum -a 256 "$KERNEL_ART"
-	python3 -c "import zlib; d=open('$KERNEL_ART','rb').read(); print(f'CRC32 0x{zlib.crc32(d):08x}')"
+	echo "CRC32 $crc"
 }
 
 # shellcheck source=lib/atv-payload-preflight.sh

@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b247-psi-off",
-  "policy": "One axis per PKG. K5 b246 preempt=voluntary \u2192 No. K6 b247 = CONFIG_PSI=n kernel rebuild (neocine parity).",
+  "active_build": "1.1-b248-nohz-idle",
+  "policy": "One axis per PKG. K6 b247 PSI=n \u2192 No. K7 b248 = CONFIG_NO_HZ_IDLE=y / NO_HZ_FULL=n (neocine tick parity).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b246 preempt=voluntary still orbis-pre-jump-cleared / 15s hard. K6 next."
+      "note": "Through b247 PSI-off still orbis-pre-jump-cleared / 15s hard. K7 next."
     },
     "O3": {
       "axis": "observability",
@@ -258,10 +258,18 @@
     "K6": {
       "axis": "kernel_stack",
       "name": "config_psi_off",
-      "status": "shipped",
+      "status": "no",
       "build": "b247",
       "priority": 1,
-      "note": "Sole new axis: CONFIG_PSI=n (Android had y; neocine off). Keep =m + preempt=voluntary + G2."
+      "note": "2026-12-08 ~07:58/+22:02: stamp b247; launcher 5/5 crc 0xe5163aee; stage9/state2; orbis-pre-jump-cleared; 15s hard. PSI-off ruled out as sole hang."
+    },
+    "K7": {
+      "axis": "kernel_stack",
+      "name": "config_no_hz_idle",
+      "status": "shipped",
+      "build": "b248",
+      "priority": 1,
+      "note": "Sole new axis: CONFIG_NO_HZ_IDLE=y / NO_HZ_FULL=n. Keep PSI off + =m + preempt=voluntary + G2."
     }
   },
   "do_not_repeat": [
@@ -303,10 +311,11 @@
     "re-enable builtin DRM_AMDGPU=y on Baikal Pro without new evidence",
     "K3 nomodeset alone as sole pre-/init fix (b244 No)",
     "K4 strip console=tty0+fbcon=* alone as sole pre-/init fix (b245 No)",
-    "K5 preempt=voluntary alone as sole pre-/init fix (b246 No)"
+    "K5 preempt=voluntary alone as sole pre-/init fix (b246 No)",
+    "K6 CONFIG_PSI=n alone as sole pre-/init fix (b247 No)"
   ],
   "notes_latest": {
-    "b246_pull": "2026-12-08 ~07:26 stamp 1.1-b246-preempt-vol; kernel 0x1d665d07; orbis-pre-jump-cleared; 15s hard. K5 No.",
-    "b247_shipped": "K6 CONFIG_PSI=n rebuild. Success=bootstrap phase=android-init. If No \u2192 PSI ruled out; next NO_HZ_IDLE or maxcpus=1."
+    "b247_pull": "2026-12-08 launcher 5/5 crc 0xe5163aee; orbis-pre-jump-cleared; 15s hard. K6 No.",
+    "b248_shipped": "K7 NO_HZ_IDLE. Success=bootstrap phase=android-init. If No \u2192 tick mode ruled out; next maxcpus=1 or VIRT_CPU_ACCOUNTING_GEN off."
   }
 }

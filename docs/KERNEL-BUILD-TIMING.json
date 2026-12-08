@@ -1,0 +1,57 @@
+{
+  "updated": "2026-12-08",
+  "host": "macOS Docker Desktop linux/amd64 (Apple Silicon host)",
+  "command": "ATV_KERNEL_FAST=0 bash scripts/android-tv-build-live.sh kernel",
+  "samples": [
+    {
+      "id": "b247-psi-off",
+      "date": "2026-12-08",
+      "atv_kernel_fast": 0,
+      "note": "Full tree reset + olddefconfig + compile + amdgpu modules; CONFIG_PSI=n",
+      "ended_at_utc": "2026-12-08T05:53:45.307Z",
+      "elapsed_ms": 1082104,
+      "elapsed_s": 1082.104,
+      "elapsed_human": "18m 2.104s",
+      "result": "ok",
+      "bzImage_crc32": "0xe5163aee",
+      "bzImage_bytes": 9843712
+    },
+    {
+      "id": "b248-nohz-idle",
+      "date": "2026-12-08",
+      "atv_kernel_fast": 0,
+      "note": "ATV_KERNEL_FAST=0",
+      "ended_at_utc": "2026-12-08T21:39:03.746Z",
+      "elapsed_ms": 5641000,
+      "elapsed_s": 5641.0,
+      "elapsed_human": "94m 1.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xb2da207f",
+      "bzImage_bytes": 9831424
+    }
+  ],
+  "predict": {
+    "cold_fast0": {
+      "description": "ATV_KERNEL_FAST=0 full rebuild (reset tree, recompile)",
+      "baseline_ms_warm": 1082104,
+      "baseline_ms_cold_after_docker": 5641000,
+      "baseline_ms": 5641000,
+      "await_block_until_ms": 6488000,
+      "await_human": "~108.1 min (max FAST=0 \u00d7 1.15)",
+      "poll_pattern": "Kernel wall time:",
+      "note": "b247 warm ~18m; b248 after Docker restart ~94m \u2014 await uses max.",
+      "from_samples": [
+        "b247-psi-off",
+        "b248-nohz-idle"
+      ]
+    },
+    "incremental_fast1": {
+      "description": "ATV_KERNEL_FAST=1 incremental (default; patch stamp hit)",
+      "baseline_ms": null,
+      "await_block_until_ms": 600000,
+      "await_human": "~10 min until measured; use cold if unsure",
+      "poll_pattern": "CRC32 0x|\u2713 Kernel:|Done\\. Tail logs|ERROR:|Error 1|exit_code:"
+    }
+  },
+  "agent_rule": "Before awaiting a kernel Docker build, run: bash scripts/android-tv-kernel-build-wait-hint.sh [--fast0|--fast1]. Use printed block_until_ms (not a guess). After each successful kernel stage, timing is appended to this file via scripts/lib/atv-kernel-timing.sh."
+}

@@ -128,7 +128,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K3** | Kernel | `nomodeset` on android-pro bootargs | **1** | **No (b244)** | **2026-12-08 ~05:57** stage9 OK; CRC `0x1d665d07`; still pre-/init. nomodeset **ruled out** as sole hang. |
 | **K4** | Kernel | Strip `console=tty0` + `fbcon=*` (vs b243) | **1** | **No (b245)** | **2026-12-08 ~07:11** stage9 OK; still pre-/init. tty0/fbcon **ruled out** as sole hang. |
 | **K5** | Kernel | `preempt=voluntary` (PREEMPT_DYNAMIC) | **1** | **No (b246)** | **2026-12-08 ~07:26** stage9 OK; still pre-/init. preempt=voluntary **ruled out** as sole hang. |
-| **K6** | Kernel | `CONFIG_PSI=n` (neocine parity rebuild) | **1** | **Shipped (b247)** | After K5 No — real kernel rebuild; PSI untested; neocine has PSI off. |
+| **K6** | Kernel | `CONFIG_PSI=n` (neocine parity rebuild) | **1** | **No (b247)** | **2026-12-08** stage9 OK; CRC `0xe5163aee`; still pre-/init. PSI-off **ruled out** as sole hang. |
+| **K7** | Kernel | `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n` | **1** | **Shipped (b248)** | After K6 No — neocine tick-mode parity rebuild. Keep PSI off + =m. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -150,7 +151,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | After O3 `kernel.log` evidence. |
 
-**Suggested order:** Package Install **b247** (`1.1-b247-psi-off`, **new** =m kernel CRC, `CONFIG_PSI=n`) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → PSI ruled out (next: NO_HZ_IDLE / `maxcpus=1` / UART).
+**Suggested order:** Package Install **b248** (`1.1-b248-nohz-idle`, **new** kernel CRC, `NO_HZ_IDLE`) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → tick mode ruled out (next: `maxcpus=1` / VIRT_CPU_ACCOUNTING_GEN / UART).
 
 ---
 
@@ -314,7 +315,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b244 nomodeset | `0x1d665d07` / initrd `0xfc8507ef` | **K3:** +`nomodeset` (sole new axis); 0002o warn-clean; keep =m + G2; SFO **01.54** | **No** | **2026-12-08 ~05:57** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — nomodeset **ruled out** |
 | b245 nofbcon | `0x1d665d07` / initrd `0xfc8507ef` | **K4:** strip `console=tty0`+`fbcon=*` (vs b243; no nomodeset); splash Pro pad/inset; SFO **01.55** | **No** | **2026-12-08 ~07:11** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — tty0/fbcon **ruled out** |
 | b246 preempt-vol | `0x1d665d07` / initrd `0xfc8507ef` | **K5:** +`preempt=voluntary`; splash AA expand + rim thicken; SFO **01.56** | **No** | **2026-12-08 ~07:26** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — preempt **ruled out** |
-| b247 psi-off | `0xe5163aee` / initrd `0xfc8507ef` | **K6:** `CONFIG_PSI=n` kernel rebuild; keep =m + preempt=voluntary + G2; SFO **01.57** | **?** | **2026-12-08** shipping — Package Install → soft reboot → deep-pull |
+| b247 psi-off | `0xe5163aee` / initrd `0xfc8507ef` | **K6:** `CONFIG_PSI=n` kernel rebuild; keep =m + preempt=voluntary + G2; SFO **01.57** | **No** | **2026-12-08 ~07:58/+22:02** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — PSI **ruled out** |
+| b248 nohz-idle | `0xb2da207f` / initrd `0xfc8507ef` | **K7:** `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n`; keep PSI off + =m + preempt=voluntary + G2; SFO **01.58** | **?** | **2026-12-08** shipping — Package Install → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -483,9 +485,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b247** `1.1-b247-psi-off` — **K6** `CONFIG_PSI=n` kernel rebuild; keep =m + preempt=voluntary + G2.
+**Latest ship:** **b248** `1.1-b248-nohz-idle` — **K7** `NO_HZ_IDLE`; keep PSI off + =m + preempt=voluntary + G2.
 
-**Latest pull (2026-12-08 ~07:26):** **b246** — preempt=voluntary; stage9 OK; CRC `0x1d665d07`; still `orbis-pre-jump-cleared`; 15s hard. **K5 No** — preempt ruled out as sole hang. **Next: b247 psi-off.**
+**Latest pull (2026-12-08 ~07:58/+22:02):** **b247** — PSI-off; stage9 OK; CRC `0xe5163aee`; still `orbis-pre-jump-cleared`; 15s hard. **K6 No** — PSI ruled out as sole hang. **Next: b248 nohz-idle.**
+
+**Prior pull (2026-12-08 ~07:26):** **b246** — preempt=voluntary; stage9 OK; CRC `0x1d665d07`; still `orbis-pre-jump-cleared`; 15s hard. **K5 No** — preempt ruled out as sole hang.
 
 **Prior pull (2026-12-08 ~07:11):** **b245** — nofbcon; stage9 OK; CRC `0x1d665d07`; still `orbis-pre-jump-cleared`; 15s hard. **K4 No** — tty0/fbcon ruled out as sole hang.
 

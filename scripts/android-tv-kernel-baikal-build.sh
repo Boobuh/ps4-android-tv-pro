@@ -289,7 +289,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   fi
   echo "$line" >>"$BUILD_ROOT/.config"
 done <"$REL/kernel/baikal-amdgpu-module.fragment"
-# b247: force PSI off before olddefconfig (neocine parity / K6 sole axis).
+# b247: force PSI off before olddefconfig (neocine parity / K6).
 if [[ -f "$REL/kernel/baikal-psi-off.fragment" ]]; then
   if grep -q '^CONFIG_PSI=y' "$BUILD_ROOT/.config" 2>/dev/null; then
     sed -i.bak 's|^CONFIG_PSI=y|# CONFIG_PSI is not set|' "$BUILD_ROOT/.config"
@@ -298,9 +298,16 @@ if [[ -f "$REL/kernel/baikal-psi-off.fragment" ]]; then
   fi
   sed -i.bak '/^# CONFIG_PSI_DEFAULT_DISABLED is not set$/d;/^CONFIG_PSI_DEFAULT_DISABLED=y$/d' "$BUILD_ROOT/.config" || true
 fi
+# b248: NO_HZ_IDLE before olddefconfig (neocine parity / K7 sole axis).
+if [[ -f "$REL/kernel/baikal-nohz-idle.fragment" ]]; then
+  sed -i.bak 's|^# CONFIG_NO_HZ_IDLE is not set|CONFIG_NO_HZ_IDLE=y|;s|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
+  grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config" || echo 'CONFIG_NO_HZ_IDLE=y' >>"$BUILD_ROOT/.config"
+  grep -q '^# CONFIG_NO_HZ_FULL is not set' "$BUILD_ROOT/.config" || echo '# CONFIG_NO_HZ_FULL is not set' >>"$BUILD_ROOT/.config"
+  sed -i.bak '/^CONFIG_NO_HZ_FULL=y$/d' "$BUILD_ROOT/.config" || true
+fi
 rm -f "$BUILD_ROOT/.config.bak"
 make -C "$DEPS" O="$BUILD_ROOT" olddefconfig
-# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU / PSI — always re-apply.
+# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU / PSI / NO_HZ — always re-apply.
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
   key="${line%%=*}"
@@ -334,6 +341,16 @@ if [[ -f "$REL/kernel/baikal-psi-off.fragment" ]]; then
   fi
   sed -i.bak '/^# CONFIG_PSI_DEFAULT_DISABLED is not set$/d;/^CONFIG_PSI_DEFAULT_DISABLED=y$/d' "$BUILD_ROOT/.config" || true
 fi
+# b248: re-assert NO_HZ_IDLE after olddefconfig.
+if [[ -f "$REL/kernel/baikal-nohz-idle.fragment" ]]; then
+  sed -i.bak 's|^# CONFIG_NO_HZ_IDLE is not set|CONFIG_NO_HZ_IDLE=y|;s|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
+  grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config" || echo 'CONFIG_NO_HZ_IDLE=y' >>"$BUILD_ROOT/.config"
+  if grep -q '^CONFIG_NO_HZ_FULL=y' "$BUILD_ROOT/.config"; then
+    sed -i.bak 's|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
+  elif ! grep -q '^# CONFIG_NO_HZ_FULL is not set' "$BUILD_ROOT/.config"; then
+    echo '# CONFIG_NO_HZ_FULL is not set' >>"$BUILD_ROOT/.config"
+  fi
+fi
 rm -f "$BUILD_ROOT/.config.bak"
 if ! grep -qE '^CONFIG_CMDLINE="(acpi=off )?pci=nocrs' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_CMDLINE missing after olddefconfig"
@@ -347,6 +364,16 @@ if grep -q '^CONFIG_PSI=y' "$BUILD_ROOT/.config"; then
 fi
 if ! grep -q '^# CONFIG_PSI is not set' "$BUILD_ROOT/.config"; then
   echo "ERROR: missing '# CONFIG_PSI is not set' after olddefconfig"
+  exit 1
+fi
+if ! grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config"; then
+  echo "ERROR: Baikal CONFIG_NO_HZ_IDLE=y required for b248 K7 (neocine parity)"
+  grep 'NO_HZ' "$BUILD_ROOT/.config" || true
+  exit 1
+fi
+if grep -q '^CONFIG_NO_HZ_FULL=y' "$BUILD_ROOT/.config"; then
+  echo "ERROR: CONFIG_NO_HZ_FULL must be disabled for b248 K7"
+  grep 'NO_HZ' "$BUILD_ROOT/.config" || true
   exit 1
 fi
 # panic=0 (b169+) preferred for soft-reboot/scratch; panic=30 also acceptable (b156).

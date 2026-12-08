@@ -1,0 +1,14 @@
+---
+description: Use measured Baikal kernel build timings for AwaitShell waits
+alwaysApply: true
+---
+
+# Kernel build wait (measured, not guessed)
+
+Before awaiting `android-tv-build-live.sh kernel` / `android-tv-kernel-docker-run.sh`:
+
+1. Run **`bash scripts/android-tv-kernel-build-wait-hint.sh --fast0`** (if `ATV_KERNEL_FAST=0`) or **`--fast1`** (default incremental).
+2. Start the build with `block_until_ms: 0`, then **AwaitShell** using the printed **`block_until_ms`** and **`poll_pattern`**.
+3. Do **not** invent wait times. Source of truth: [`docs/KERNEL-BUILD-TIMING.json`](docs/KERNEL-BUILD-TIMING.json) + [`docs/BUILD-SPEED.md`](docs/BUILD-SPEED.md) (§ Measured kernel wall times).
+
+Baselines (2026-12-08): warm **18m 2s** (b247); after Docker restart **94m** (b248). Await = max FAST=0 × 1.15 via wait-hint (~**108 min**). Poll `Kernel wall time:`.

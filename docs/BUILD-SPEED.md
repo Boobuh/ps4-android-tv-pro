@@ -65,3 +65,21 @@ ATV_KERNEL_FAST=0 ATV_KEXEC_FORCE=1 ATV_RELEASE_INCREMENTAL=0 \
 
 Force cold behavior when debugging strange linker or kexec issues:  
 `ATV_KERNEL_FAST=0 ATV_KEXEC_FORCE=1 ATV_RELEASE_INCREMENTAL=0`.
+
+## Measured kernel wall times (do not guess)
+
+Machine-readable log: [`KERNEL-BUILD-TIMING.json`](KERNEL-BUILD-TIMING.json).  
+Hint for agents / AwaitShell:
+
+```bash
+bash scripts/android-tv-kernel-build-wait-hint.sh --fast0   # cold rebuild
+bash scripts/android-tv-kernel-build-wait-hint.sh --fast1   # incremental
+```
+
+| Sample | Mode | Wall clock | Notes |
+|--------|------|------------|-------|
+| **b247** `1.1-b247-psi-off` (2026-12-08) | `ATV_KERNEL_FAST=0` | **18m 2.104s** (`1082104` ms) | Warm Docker; CRC `0xe5163aee` |
+| **b248** `1.1-b248-nohz-idle` (2026-12-08) | `ATV_KERNEL_FAST=0` | **94m 1s** (`5641000` ms) | After Docker Desktop restart (colder caches); CRC `0xb2da207f` |
+
+**Predict / wait:** `bash scripts/android-tv-kernel-build-wait-hint.sh --fast0` → uses **max** FAST=0 sample × 1.15 (currently ~**108 min** / `6475000` ms). Prefer poll_pattern `Kernel wall time:` (avoids matching hint text).  
+`android-tv-build-live.sh kernel` records each run into the JSON automatically.
