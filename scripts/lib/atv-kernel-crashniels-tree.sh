@@ -14,6 +14,64 @@ atv_kernel_tree_paths() {
 	REPO_REL="${root}/releases/release-1.0"
 }
 
+# Kernel make O= creates a "source" symlink back to the src tree. Host bind mounts
+# under /Users/Shared (and docker -v of build/android-tv-kernel) are often owned by
+# another uid → "ln: failed to create symbolic link 'source': Permission denied"
+# then outputmakefile Error 1 / auto.conf.cmd Error 2. Docker builds MUST use
+# /var/tmp docker volumes (see android-tv-kernel-docker-run.sh).
+atv_kernel_assert_build_root_ok() {
+	local deps="${1:-$DEPS}"
+	local out="${2:-$BUILD_ROOT}"
+	local in_docker=false
+	[[ -f /.dockerenv ]] || [[ "${KERNEL_SRC_IN_CONTAINER:-}" == 1 ]] && in_docker=true
+
+	if $in_docker && [[ "${ATV_KERNEL_DOCKER_TREE:-1}" == 1 ]]; then
+		case "$out" in
+		/var/tmp/atv-kernel-build-out | /var/tmp/atv-kernel-build-out/*) ;;
+		*)
+			echo "ERROR: Docker kernel O= must be /var/tmp/atv-kernel-build-out (got: $out)" >&2
+			echo "  Host bind-mount O= cannot create the 'source' symlink (Permission denied)." >&2
+			echo "  Use: bash scripts/android-tv-kernel-docker-run.sh" >&2
+			return 1
+			;;
+		esac
+		case "$deps" in
+		/var/tmp/atv-crashniels-linux | /var/tmp/atv-crashniels-linux/*) ;;
+		*)
+			echo "ERROR: Docker kernel DEPS must be /var/tmp/atv-crashniels-linux (got: $deps)" >&2
+			echo "  Use: bash scripts/android-tv-kernel-docker-run.sh" >&2
+			return 1
+			;;
+		esac
+	fi
+
+	# Refuse common wrong O= even outside the docker-tree flag.
+	case "$out" in
+	*/build/android-tv-kernel | */build/android-tv-kernel/ | \
+	*/build/android-tv-kernel/deps/* | /work/build/android-tv-kernel | \
+	/work/build/android-tv-kernel/*)
+		# Allow .../build/android-tv-kernel/build-out on native Linux only.
+		if [[ "$out" != */build/android-tv-kernel/build-out && "$out" != */build/android-tv-kernel/build-out/* ]]; then
+			echo "ERROR: refusing kernel O=$out" >&2
+			echo "  That path is the artifact/deps tree, not an out-of-tree build dir." >&2
+			echo "  Docker: O=/var/tmp/atv-kernel-build-out via scripts/android-tv-kernel-docker-run.sh" >&2
+			echo "  Linux:  O=build/android-tv-kernel/build-out" >&2
+			return 1
+		fi
+		;;
+	esac
+
+	mkdir -p "$out"
+	# Prove we can create/replace the Makefile "source" symlink before make does.
+	if ! ln -sfn "$deps" "$out/.atv-source-link-test" 2>/dev/null; then
+		echo "ERROR: cannot create symlink in O=$out (Permission denied / read-only)." >&2
+		echo "  Fix ownership or use Docker volumes via scripts/android-tv-kernel-docker-run.sh" >&2
+		return 1
+	fi
+	rm -f "$out/.atv-source-link-test"
+	return 0
+}
+
 # Fingerprint patch set + pinned kernel branch HEAD (skips reset/repatch when unchanged).
 atv_kernel_patch_fingerprint() {
 	local rel="${1:-$REPO_REL}"

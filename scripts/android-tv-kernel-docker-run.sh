@@ -14,6 +14,8 @@ docker_ubuntu_build_image_ensure "$ROOT"
 LOG="${1:-$ROOT/tmp/android-tv-kernel-build.log}"
 mkdir -p "$(dirname "$LOG")"
 
+# Named volumes (not host bind mounts): make O= must create a "source" symlink;
+# bind-mounting build/android-tv-kernel as O= → Permission denied / outputmakefile Error 1.
 ATV_DOCKER_KERNEL_VOLUMES=(
   -v atv-kernel-src:/var/tmp/atv-crashniels-linux
   -v atv-kernel-out:/var/tmp/atv-kernel-build-out

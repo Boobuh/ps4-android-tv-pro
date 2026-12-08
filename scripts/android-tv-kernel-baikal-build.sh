@@ -255,6 +255,9 @@ if [[ -n "${ATV_KERNEL_PATCHES_ONLY:-}" ]]; then
   exit 0
 fi
 
+# Fail fast: wrong O= → ln source Permission denied → outputmakefile Error 1.
+atv_kernel_assert_build_root_ok "$DEPS" "$BUILD_ROOT" || exit 1
+
 mkdir -p "$BUILD_ROOT"
 cp "$REL/kernel/config" "$BUILD_ROOT/.config"
 while IFS= read -r line || [[ -n "$line" ]]; do
