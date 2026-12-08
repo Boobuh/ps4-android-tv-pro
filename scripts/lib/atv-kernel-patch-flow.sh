@@ -1106,6 +1106,143 @@ atv_kernel_ps4_b178_kexec_skip_load_ucode_present() {
 	grep -q 'ps4 kexec skip load_ucode' "$DEPS/arch/x86/kernel/head64.c" 2>/dev/null
 }
 
+# 0002o: ps4_bridge / asm/ps4.h prototype warnings (CONFIG_DRM_AMDGPU=m).
+atv_kernel_ps4_bridge_prototypes_present() {
+	[[ -f "$DEPS/drivers/gpu/drm/amd/amdgpu/ps4_bridge.h" ]] \
+		&& grep -q '#include "ps4_bridge.h"' "$DEPS/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c" 2>/dev/null \
+		&& grep -q '^struct pci_dev;' "$DEPS/arch/x86/include/asm/ps4.h" 2>/dev/null \
+		&& grep -q '^static void ps4_bridge_mode_set' "$DEPS/drivers/gpu/drm/amd/amdgpu/ps4_bridge.c" 2>/dev/null
+}
+
+atv_kernel_inject_ps4_bridge_prototypes() {
+	atv_kernel_ps4_bridge_prototypes_present && {
+		echo "0002o: ps4_bridge prototypes already clean"
+		return 0
+	}
+	# Prefer unified diff when the tree still matches; otherwise idempotent inject.
+	local patch="$REL/kernel/baikal/0002o-crashniels-ps4-bridge-prototypes-warnings.patch"
+	if [[ -f "$patch" ]] && ! atv_kernel_ps4_bridge_prototypes_present; then
+		if atv_patch_already_in_tree "$patch" 2>/dev/null; then
+			echo "0002o: already in kernel tree"
+			return 0
+		fi
+		if git -C "$DEPS" apply --check --whitespace=nowarn "$patch" >/dev/null 2>&1; then
+			atv_kernel_apply_patch "$patch"
+			atv_kernel_ps4_bridge_prototypes_present && return 0
+		fi
+	fi
+	python3 - "$DEPS" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+deps = Path(sys.argv[1])
+header = deps / "drivers/gpu/drm/amd/amdgpu/ps4_bridge.h"
+header.write_text(
+    "/* SPDX-License-Identifier: GPL-2.0 */\n"
+    "/*\n"
+    " * Panasonic MN86471A DP->HDMI bridge (PS4 Aeolia/Baikal ICC)\n"
+    " *\n"
+    " * Shared prototypes for amdgpu connector/encoder hooks. Included by\n"
+    " * ps4_bridge.c so -Wmissing-prototypes stays clean under CONFIG_DRM_AMDGPU=m.\n"
+    " */\n"
+    "#ifndef _AMDGPU_PS4_BRIDGE_H_\n"
+    "#define _AMDGPU_PS4_BRIDGE_H_\n"
+    "\n"
+    "#include <drm/drm_connector.h>\n"
+    "#include <drm/drm_modes.h>\n"
+    "\n"
+    "struct drm_encoder;\n"
+    "\n"
+    "void ps4_bridge_probe_lane_status(const char *tag);\n"
+    "int ps4_bridge_get_modes(struct drm_connector *connector);\n"
+    "enum drm_connector_status ps4_bridge_detect(struct drm_connector *connector,\n"
+    "					    bool force);\n"
+    "enum drm_mode_status ps4_bridge_mode_valid(struct drm_connector *connector,\n"
+    "					   const struct drm_display_mode *mode);\n"
+    "int ps4_bridge_register(struct drm_connector *connector,\n"
+    "			struct drm_encoder *encoder);\n"
+    "\n"
+    "#endif /* _AMDGPU_PS4_BRIDGE_H_ */\n"
+)
+
+ps4h = deps / "arch/x86/include/asm/ps4.h"
+text = ps4h.read_text()
+if "struct pci_dev;" not in text.split("#ifdef CONFIG_X86_PS4", 1)[0]:
+    text = text.replace(
+        "#define _ASM_X86_PS4_H\n\n",
+        "#define _ASM_X86_PS4_H\n\n"
+        "/* Forward decl — asm headers must not pull linux/pci.h. */\n"
+        "struct pci_dev;\n\n",
+        1,
+    )
+    ps4h.write_text(text)
+
+bridge = deps / "drivers/gpu/drm/amd/amdgpu/ps4_bridge.c"
+text = bridge.read_text()
+if '#include "ps4_bridge.h"' not in text:
+    text = text.replace(
+        '#include "ObjectID.h"\n',
+        '#include "ObjectID.h"\n#include "ps4_bridge.h"\n',
+        1,
+    )
+text = re.sub(
+    r"^void ps4_bridge_mode_set\(",
+    "static void ps4_bridge_mode_set(",
+    text,
+    count=1,
+    flags=re.M,
+)
+bridge.write_text(text)
+
+amdgpu = deps / "drivers/gpu/drm/amd/amdgpu"
+for name, old in (
+    (
+        "atombios_crtc.c",
+        "extern void ps4_bridge_probe_lane_status(const char *tag);",
+    ),
+    (
+        "atombios_encoders.c",
+        "extern void ps4_bridge_probe_lane_status(const char *tag);",
+    ),
+):
+    path = amdgpu / name
+    t = path.read_text()
+    if '#include "ps4_bridge.h"' not in t and old in t:
+        path.write_text(t.replace(old, '#include "ps4_bridge.h"', 1))
+
+path = amdgpu / "amdgpu_encoders.c"
+t = path.read_text()
+pat = re.compile(
+    r"#ifdef CONFIG_X86_PS4\nint\s*\nps4_bridge_register\(struct drm_connector \*connector,\n"
+    r"\s*struct drm_encoder \*encoder\);\n\n",
+    re.M,
+)
+if '#include "ps4_bridge.h"' not in t and pat.search(t):
+    path.write_text(pat.sub('#ifdef CONFIG_X86_PS4\n#include "ps4_bridge.h"\n\n', t, count=1))
+
+path = amdgpu / "amdgpu_connectors.c"
+t = path.read_text()
+pat = re.compile(
+    r"#ifdef CONFIG_X86_PS4\n"
+    r"int ps4_bridge_get_modes\(struct drm_connector \*connector\);\n"
+    r"enum drm_mode_status ps4_bridge_mode_valid\(struct drm_connector \*connector,\n"
+    r"\s*const struct drm_display_mode \*mode\);\n"
+    r"enum drm_connector_status ps4_bridge_detect\(struct drm_connector \*connector,\n"
+    r"\s*bool force\);\n\n\n",
+    re.M,
+)
+if '#include "ps4_bridge.h"' not in t and pat.search(t):
+    path.write_text(pat.sub('#ifdef CONFIG_X86_PS4\n#include "ps4_bridge.h"\n\n', t, count=1))
+
+print("injected 0002o ps4_bridge prototype warning cleanup")
+PY
+	atv_kernel_ps4_bridge_prototypes_present || {
+		echo "ERROR: 0002o ps4_bridge prototype cleanup failed"
+		exit 1
+	}
+}
+
 atv_kernel_ps4_0002n_driver_warnings_present() {
 	grep -q 'ATV ps4 driver warning cleanup' "$DEPS/drivers/ps4/ps4-bpcie.c" 2>/dev/null
 }
@@ -2774,6 +2911,7 @@ atv_kernel_inject_ps4_post_initrd_hooks() {
 	atv_kernel_inject_setup_arch_done
 	atv_kernel_inject_b162_early_boot_path
 	atv_kernel_inject_0002n_ps4_driver_warnings
+	atv_kernel_inject_ps4_bridge_prototypes
 	atv_kernel_inject_b163_kexec_arena
 }
 
@@ -2797,6 +2935,7 @@ atv_kernel_assert_baikal_policy() {
 		|| missing+=("ps4_bridge v60 (0002e)")
 	atv_kernel_early_boot_diag_present || missing+=("early boot diag inject")
 	atv_kernel_ps4_0002n_driver_warnings_present || missing+=("0002n ps4 driver warning cleanup")
+	atv_kernel_ps4_bridge_prototypes_present || missing+=("0002o ps4_bridge prototype warnings")
 	atv_kernel_ps4_initrd_fixup_present || missing+=("PS4 initrd direct-map (setup.c)")
 	atv_kernel_ps4_mtrr_skip_present || missing+=("PS4 mtrr_trim skip (setup.c)")
 	atv_kernel_initramfs_diag_present || missing+=("initramfs unpack diag")

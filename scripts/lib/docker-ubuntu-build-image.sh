@@ -1,7 +1,7 @@
 # Ensure local Ubuntu build image (apt-utils baked in). Source after docker-env.sh.
 # ATV_DOCKER_UBUNTU_IMAGE overrides the tag (default ps4-android-tv-pro/android-tv-build:24.04).
 
-ATV_DOCKER_UBUNTU_IMAGE="${ATV_DOCKER_UBUNTU_IMAGE:-ps4-android-tv-pro/android-tv-build:24.04-v4}"
+ATV_DOCKER_UBUNTU_IMAGE="${ATV_DOCKER_UBUNTU_IMAGE:-ps4-android-tv-pro/android-tv-build:24.04-v5}"
 
 docker_buildx_lock_ok() {
 	local lock="${HOME}/.docker/buildx/.lock"

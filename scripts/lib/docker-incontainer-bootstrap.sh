@@ -59,5 +59,6 @@ docker_build_deps_ready() {
 		&& command -v clang-18 >/dev/null 2>&1 \
 		&& command -v ld.lld-18 >/dev/null 2>&1 \
 		&& command -v git >/dev/null 2>&1 \
-		&& command -v ccache >/dev/null 2>&1
+		&& command -v ccache >/dev/null 2>&1 \
+		&& command -v depmod >/dev/null 2>&1
 }

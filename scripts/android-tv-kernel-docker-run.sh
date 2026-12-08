@@ -43,7 +43,11 @@ set -e
 source /work/scripts/lib/docker-incontainer-bootstrap.sh
 if ! docker_build_deps_ready; then
   docker_apt_install \
-    git make gcc flex bison libssl-dev libelf-dev bc python3 ca-certificates patch xz-utils ccache
+    git make gcc flex bison libssl-dev libelf-dev bc python3 ca-certificates patch xz-utils ccache kmod
+fi
+# modules_install needs depmod even on prebaked images that skipped apt.
+if ! command -v depmod >/dev/null 2>&1; then
+  docker_apt_install kmod
 fi
 stdbuf -oL bash scripts/android-tv-kernel-baikal-build.sh
 ' 2>&1 | tee "$LOG"

@@ -4,6 +4,6 @@ RUN apt-get update -qq \
     && apt-get install -y -qq --no-install-recommends apt-utils ca-certificates \
     && apt-get install -y -qq \
     git make gcc flex bison libssl-dev libelf-dev bc python3 \
-    patch curl llvm-18 clang-18 lld-18 binutils \
+    patch curl llvm-18 clang-18 lld-18 binutils kmod \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /work

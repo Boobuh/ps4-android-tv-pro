@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b239-r2-vram-only",
-  "policy": "One axis per PKG. b238 softreset under MINIMAL \u2192 15s hard + stale logs; split softreset off.",
+  "active_build": "1.1-b244-nomodeset",
+  "policy": "One axis per PKG. K2 b243 DRM_AMDGPU=m \u2192 No (still pre-/init). K3 b244 = nomodeset discriminator.",
   "axes": {
     "observability": [
       "uart",
@@ -62,9 +62,9 @@
       "axis": "observability",
       "name": "reach_/init_for_HDD_bootstrap",
       "status": "no",
-      "build": "b241",
+      "build": "b243",
       "priority": 1,
-      "note": "2026-12-08 ~04:53: clean android-pro bootargs+vram4096+G2; stage9 OK; orbis-pre-jump-cleared; 15s hard. 6.15 dies before /init."
+      "note": "Through b243 (=m) still orbis-pre-jump-cleared / 15s hard. K3 next."
     },
     "O3": {
       "axis": "observability",
@@ -207,6 +207,14 @@
       "priority": 5,
       "note": "After HDMI works on R2 Arch path."
     },
+    "K2": {
+      "axis": "kernel_stack",
+      "name": "drm_amdgpu_module_not_builtin",
+      "status": "no",
+      "build": "b243",
+      "priority": 1,
+      "note": "2026-12-08 ~05:43: stamp b243; kernel 0x0b421d6a; stage9 OK; orbis-pre-jump-cleared; 15s hard. Builtin Gladius probe ruled out as sole hang."
+    },
     "G2": {
       "axis": "gpu",
       "name": "configure_vram_only_under_minimal",
@@ -222,6 +230,14 @@
       "build": "b239",
       "priority": 1,
       "note": "Orbis pre-jump clear + live /init rewrite confirmed by fresh on-screen boot (not stale b237)."
+    },
+    "K3": {
+      "axis": "kernel_stack",
+      "name": "nomodeset_after_amdgpu_module",
+      "status": "shipped",
+      "build": "b244",
+      "priority": 1,
+      "note": "2026-12-08 ~05:46 FTP: kernel 0x1d665d07 initrd 0xfc8507ef; android-pro bootargs+nomodeset; 0002o warn-clean. Await Package Install."
     }
   },
   "do_not_repeat": [
@@ -258,7 +274,12 @@
     "keep b228/b229 ban after b237 VRAM:0M proof (superseded \u2014 GPU block required for amdgpu)",
     "G1 VRAM+softreset under MINIMAL (b238 \u2192 15s hard; stale b237 kernel logs)",
     "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)",
-    "b240 Android return with leftover R2 bootargs/vram (contaminated \u2014 use b241)"
+    "b240 Android return with leftover R2 bootargs/vram (contaminated \u2014 use b241)",
+    "K2 DRM_AMDGPU=m alone as sole pre-/init fix (b243 No)",
+    "re-enable builtin DRM_AMDGPU=y on Baikal Pro without new evidence"
   ],
-  "notes_latest": {}
+  "notes_latest": {
+    "b243_pull": "2026-12-08 ~05:43 stamp 1.1-b243-amdgpu-module; kernel 0x0b421d6a; orbis-pre-jump-cleared; scratch wiped; 15s hard. K2 No.",
+    "b244_shipped": "K3 nomodeset. Success=bootstrap phase=android-init. If No \u2192 DRM/fb ruled out for pre-/init."
+  }
 }

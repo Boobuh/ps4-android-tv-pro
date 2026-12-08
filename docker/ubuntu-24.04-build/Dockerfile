@@ -8,7 +8,7 @@ RUN apt-get update -qq \
 	&& apt-get install -y -qq --no-install-recommends \
 		apt-utils ca-certificates \
 		git make gcc g++ flex bison libssl-dev libelf-dev bc python3 python3-pil \
-		patch xz-utils cpio binutils curl ffmpeg timidity freepats \
+		patch xz-utils cpio binutils kmod curl ffmpeg timidity freepats \
 		clang-18 lld-18 llvm-18 \
 		ccache wget curl \
 		libicu74 libssl3 openssl \

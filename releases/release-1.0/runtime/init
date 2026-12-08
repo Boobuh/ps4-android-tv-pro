@@ -31,6 +31,24 @@ quota_module=/lib/modules/$(uname -r)/extra/xt_quota2.ko
 if [ -f "$quota_module" ]; then
     insmod "$quota_module" || echo 'Android quota2 module failed to load'
 fi
+# b243: amdgpu must be a module on Baikal Pro — builtin probe hangs before /init.
+# Load after basic mounts so HDD bootstrap can land even if GPU bind is slow.
+_amdgpu_loaded=0
+for _ver in "$(uname -r)" "$(uname -r | tr -d '+')" "6.15.4-androidtv-ps4-aeolia"; do
+  for _ko in \
+    "/lib/modules/$_ver/extra/amdgpu.ko" \
+    "/lib/modules/$_ver/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko"; do
+    [ -f "$_ko" ] || continue
+    if insmod "$_ko" 2>/dev/kmsg; then
+      echo "PS4 Android TV: loaded amdgpu from $_ko" >/dev/kmsg
+      _amdgpu_loaded=1
+      break 2
+    fi
+  done
+done
+if [ "$_amdgpu_loaded" = 0 ]; then
+  modprobe amdgpu 2>/dev/kmsg || echo "PS4 Android TV: amdgpu not loaded yet" >/dev/kmsg
+fi
 ip link set lo up
 mkdir -p /run/androidtv-ps4
 uname -a > /run/androidtv-ps4/uname.txt
@@ -115,7 +133,8 @@ early_hdd_logs() {
  open_user() {
   cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --offset 0 --skip "$1" \
    --key-file /key/eap_hdd_key.bin "$userpart" ps4-early-log 2>/dev/null || return 1
-  mount -t ufs -o ufstype=ufs2,ro,noatime /dev/mapper/ps4-early-log /mnt/ps4-early-log 2>/dev/null
+  # b243: must be rw — ro mount left Orbis orbis-pre-jump-cleared stubs forever.
+  mount -t ufs -o ufstype=ufs2,rw,noatime /dev/mapper/ps4-early-log /mnt/ps4-early-log 2>/dev/null
  }
  if [ "$southbridge" = aeolia ]; then order="0 $tweaked"; else order="$tweaked 0"; fi
  for skip in $order; do open_user "$skip" && break; cryptsetup close ps4-early-log 2>/dev/null; done
@@ -123,10 +142,14 @@ early_hdd_logs() {
  dest=/mnt/ps4-early-log/app/ps4-android/logs
  mkdir -p "$dest"
  {
+  echo "build=$(sed -n 's/.*androidtv.boot_id=\([^ ]*\).*/\1/p' /proc/cmdline)"
+  echo "phase=android-init"
   echo "Early bootstrap @ $(cut -d' ' -f1 /proc/uptime)s southbridge=$southbridge"
   echo "Cmdline: $(cat /proc/cmdline)"
   echo "Init reached userspace (rdinit=/init)."
+  echo "kernelver=$(uname -r)"
  } >"$dest/bootstrap.log"
+ echo "phase=android-init" >"$dest/progress.log"
  dmesg >"$dest/kernel.log" 2>/dev/null
  cp /run/androidtv-ps4/*.txt "$dest/" 2>/dev/null
  {

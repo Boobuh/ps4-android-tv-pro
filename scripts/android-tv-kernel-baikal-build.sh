@@ -152,14 +152,17 @@ apply_ps4_bridge_v60_crashniels() {
     if grep -q 'ps4_bridge_disable' "$bridge_ps4" 2>/dev/null; then
       atv_kernel_apply_patch "$REL/kernel/baikal/0002g-ps4-bridge-v60-deadcode.patch"
     fi
+    atv_kernel_inject_ps4_bridge_prototypes
     return 0
   fi
   if [[ -f "$patch" ]]; then
     atv_kernel_apply_patch "$patch"
     atv_kernel_apply_patch "$REL/kernel/baikal/0002g-ps4-bridge-v60-deadcode.patch"
+    atv_kernel_inject_ps4_bridge_prototypes
     return 0
   fi
   ensure_ps4_bridge_probe_stub
+  atv_kernel_inject_ps4_bridge_prototypes
 }
 
 ensure_ps4_bridge_probe_stub() {
@@ -285,7 +288,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 done <"$REL/kernel/baikal-amdgpu-module.fragment"
 rm -f "$BUILD_ROOT/.config.bak"
 make -C "$DEPS" O="$BUILD_ROOT" olddefconfig
-# olddefconfig can revert CONFIG_CMDLINE to Kconfig defaults — always re-apply our fragment.
+# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU — always re-apply fragments.
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
   key="${line%%=*}"
@@ -299,6 +302,17 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     ;;
   esac
 done <"$REL/kernel/baikal-cmdline.fragment"
+# b243: olddefconfig was flipping DRM_AMDGPU back to =y (builtin Gladius probe
+# hangs before rdinit=/init on Baikal Pro). Re-assert module after olddefconfig.
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  if grep -q "^${key}=" "$BUILD_ROOT/.config" 2>/dev/null; then
+    sed -i.bak "s|^${key}=.*|${line}|" "$BUILD_ROOT/.config"
+  else
+    echo "$line" >>"$BUILD_ROOT/.config"
+  fi
+done <"$REL/kernel/baikal-amdgpu-module.fragment"
 rm -f "$BUILD_ROOT/.config.bak"
 if ! grep -qE '^CONFIG_CMDLINE="(acpi=off )?pci=nocrs' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_CMDLINE missing after olddefconfig"
@@ -336,6 +350,38 @@ if command -v ccache >/dev/null 2>&1; then
   echo "ATV kernel: ccache $CCACHE_DIR (hits speed incremental compiles)"
 fi
 make -C "$DEPS" O="$BUILD_ROOT" -j"$MAKE_JOBS" bzImage
+# b243: ship amdgpu.ko for DRM_AMDGPU=m (initramfs loads it after /init).
+echo "ATV_STAGE: kernel/modules (amdgpu.ko)"
+make -C "$DEPS" O="$BUILD_ROOT" -j"$MAKE_JOBS" modules
+MOD_STAGE="${ARTIFACT_ROOT}/modules-stage"
+rm -rf "$MOD_STAGE"
+make -C "$DEPS" O="$BUILD_ROOT" modules_install INSTALL_MOD_PATH="$MOD_STAGE" INSTALL_MOD_STRIP=1
+AMDGPU_KO="$(find "$MOD_STAGE" -name amdgpu.ko -print -quit 2>/dev/null | head -1 || true)"
+[[ -n "$AMDGPU_KO" && -f "$AMDGPU_KO" ]] || {
+  echo "ERROR: amdgpu.ko missing after modules_install (DRM_AMDGPU must be =m)" >&2
+  exit 1
+}
+MODVER="$(printf '%s\n' "$AMDGPU_KO" | sed -n 's|.*/lib/modules/\([^/]*\)/.*|\1|p')"
+[[ -n "$MODVER" ]] || MODVER="6.15.4-androidtv-ps4-aeolia"
+# Normalize to the runtime module tree Android already uses.
+EXTRA_REL="lib/modules/6.15.4-androidtv-ps4-aeolia/extra/amdgpu.ko"
+EXTRA_DIR="${REL}/runtime/lib/modules/6.15.4-androidtv-ps4-aeolia/extra"
+ADDITIONS_DIR="${ROOT}/build/android-tv-runtime-additions"
+mkdir -p "$EXTRA_DIR" "$ADDITIONS_DIR/$(dirname "$EXTRA_REL")"
+cp -f "$AMDGPU_KO" "$EXTRA_DIR/amdgpu.ko"
+cp -f "$AMDGPU_KO" "$ADDITIONS_DIR/$EXTRA_REL"
+# Also keep uname -r path with optional '+' for init fallbacks.
+mkdir -p "${REL}/runtime/lib/modules/${MODVER}/extra"
+cp -f "$AMDGPU_KO" "${REL}/runtime/lib/modules/${MODVER}/extra/amdgpu.ko"
+python3 - "$EXTRA_REL" "$EXTRA_DIR/amdgpu.ko" <<'PY'
+import hashlib, sys
+from pathlib import Path
+relpath, ko = sys.argv[1], Path(sys.argv[2])
+sha = hashlib.sha256(ko.read_bytes()).hexdigest()
+# Keep out of runtime-additions.json / initramfs (16 MiB xz budget).
+print(f"amdgpu.ko staged (not in initramfs): {relpath} sha256={sha[:16]}… size={ko.stat().st_size}")
+PY
+echo "Staged amdgpu.ko → runtime extra only (not initramfs; modver=$MODVER size=$(wc -c <"$EXTRA_DIR/amdgpu.ko"))"
 
 if ! grep -q 'ps4_android_map_high_initrd' "$DEPS/arch/x86/kernel/setup.c" 2>/dev/null; then
 	echo "ERROR: setup.c missing PS4 high-initrd inject"

@@ -1,7 +1,7 @@
 {
-  "initramfs_sha256": "7ab7e799219537888f7b60f0cc4911af4c9164a5ae69930773a775bc76f2aab7",
+  "initramfs_sha256": "7821967e7932398fa66abe5d19a4069a96652644de9c75c6b4923c06b1e1cce0",
   "text_files": {
-    "init": "df13c69bc8d029ce57c49101301d9d938310be611c54f3fafb374cf6c53ac74d",
+    "init": "63dcd0b8d808d59394b0f27b8f36ced837a915c9421acbc3bab1b40cfc4bd643",
     "usr/sbin/androidtv-ps4-start": "46f029b7b9139ff4de98495822c94568578cb4757df62b7e21ca2614253b1891",
     "opt/androidtv-ps4/android-child.sh": "4a1551aff5ead43e307faf96a8e943eef9234fe5c24f3355d58da253801156b3",
     "opt/androidtv-ps4/autoboot.sh": "46f029b7b9139ff4de98495822c94568578cb4757df62b7e21ca2614253b1891",
