@@ -31,6 +31,15 @@ Several 0300 patches also add display diagnostics to the kernel log (ATOM table 
 
 The Baikal kernel has `CONFIG_CMDLINE="pci=nocrs intremap=off video=HDMI-A-1:1920x1080@60D"`, added in front of `bootargs.txt`, so other consoles never see them. Every Baikal setup reported working uses `intremap=off` and `pci=nocrs`: the loader turns the IOMMU off on Baikal, and interrupt remapping without it loses interrupts. The `D` forces the HDMI output on.
 
+## Android Pro boot profile (do not contaminate)
+
+Canonical release sources:
+
+- `boot-profile.android-pro.json` — contract (vram=4096, required cmdline tokens, banned R2 markers)
+- `bootargs.baikal.txt` / `vram.baikal-pro.txt` — only writers into `build/android-tv-assets/`
+
+`scripts/lib/atv-boot-profile.sh` syncs + **fails the release** if neocine / `my_edid` / vram=1024 leftovers appear. R2 reference kits live under `experiments/r2-neocine/` (opt-in only).
+
 ## Status
 
 Built, not yet run on a Baikal console. The upstream results are on Baikal Slims; Baikal Pros haven't been confirmed working on any 6.x kernel. Starting with the build that includes this kernel, Linux also copies its log to a USB stick every few seconds (the `AndroidTV-PS4-startup-logs` folder, see [INSTALL](../../../../docs/INSTALL.md#logs-and-reporting-problems)), so a Baikal start with no picture still reports how far it got.

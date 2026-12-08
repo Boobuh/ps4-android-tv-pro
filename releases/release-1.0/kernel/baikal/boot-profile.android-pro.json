@@ -1,0 +1,32 @@
+{
+  "id": "android-pro",
+  "description": "Canonical Baikal Pro Android TV boot profile. R2/neocine reference kits must not overwrite these assets.",
+  "vram_mb": 4096,
+  "bootargs_min_bytes": 300,
+  "initramfs_min_bytes": 8000000,
+  "kernel_must_contain": ["androidtv-ps4", "6.15"],
+  "kernel_must_not_contain": ["neocine"],
+  "bootargs_must_contain": [
+    "pci=nocrs",
+    "intremap=off",
+    "iommu=off",
+    "1920x1080@60D",
+    "edid/1920x1080.bin",
+    "androidtv.failsafe=1",
+    "androidtv.kernel_logs=1"
+  ],
+  "bootargs_must_not_contain": [
+    "edid/my_edid.bin",
+    "earlycon=",
+    "earlyprintk",
+    "C890E000"
+  ],
+  "forbid_asset_basenames": [
+    "bootargs.baikal.txt",
+    "vram.baikal-pro.txt"
+  ],
+  "sources": {
+    "bootargs": "releases/release-1.0/kernel/baikal/bootargs.baikal.txt",
+    "vram": "releases/release-1.0/kernel/baikal/vram.baikal-pro.txt"
+  }
+}

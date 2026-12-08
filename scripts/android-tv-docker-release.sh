@@ -22,6 +22,10 @@ REL="${ROOT}/releases/release-1.0"
 source "$ROOT/scripts/lib/atv-runtime-preflight.sh"
 # shellcheck source=lib/atv-payload-preflight.sh
 source "$ROOT/scripts/lib/atv-payload-preflight.sh"
+# shellcheck source=lib/atv-boot-profile.sh
+source "$ROOT/scripts/lib/atv-boot-profile.sh"
+atv_boot_profile_sync_assets "$ROOT"
+atv_boot_profile_assert_clean "$ROOT"
 atv_runtime_preflight "$ROOT"
 atv_baikal_no_earlycon_preflight "$ROOT"
 

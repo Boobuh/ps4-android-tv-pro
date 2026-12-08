@@ -53,28 +53,32 @@ run_kernel() {
 
 # shellcheck source=lib/atv-payload-preflight.sh
 source "$ROOT/scripts/lib/atv-payload-preflight.sh" 2>/dev/null || true
+# shellcheck source=lib/atv-boot-profile.sh
+source "$ROOT/scripts/lib/atv-boot-profile.sh"
 
 sync_assets() {
-	[[ -f "$KERNEL_ART" ]] || { echo "Missing $KERNEL_ART — run kernel stage first" >&2; exit 1; }
-	mkdir -p "$ASSETS"
-	cp -f "$KERNEL_ART" "$ASSETS/bzImage-baikal" 2>/dev/null || cat "$KERNEL_ART" >"$ASSETS/bzImage-baikal"
-	local baikal_bootargs="$ROOT/releases/release-1.0/kernel/baikal/bootargs.baikal.txt"
-	if [[ -f "$baikal_bootargs" ]]; then
-		grep -v '^#' "$baikal_bootargs" | tr -d '\n' >"$ASSETS/bootargs.txt"
-		echo >>"$ASSETS/bootargs.txt"
+	# Always re-apply android-pro bootargs/vram first (blocks R2 leftovers).
+	atv_boot_profile_sync_assets "$ROOT"
+	if [[ -f "$KERNEL_ART" ]]; then
+		mkdir -p "$ASSETS"
+		cp -f "$KERNEL_ART" "$ASSETS/bzImage-baikal" 2>/dev/null || cat "$KERNEL_ART" >"$ASSETS/bzImage-baikal"
+		python3 -c "import zlib; d=open('$ASSETS/bzImage-baikal','rb').read(); open('$(dirname "$KERNEL_ART")/.kernel-baikal-crc','w').write(f'0x{zlib.crc32(d):08x}\n')"
+		echo "Synced → $ASSETS/bzImage-baikal ($(wc -c <"$ASSETS/bzImage-baikal") bytes)"
+	elif [[ ! -f "$ASSETS/bzImage-baikal" ]]; then
+		echo "Missing $KERNEL_ART and $ASSETS/bzImage-baikal — run kernel stage or restore Android bzImage" >&2
+		exit 1
 	fi
-	local vram_pro="$ROOT/releases/release-1.0/kernel/baikal/vram.baikal-pro.txt"
-	if [[ -f "$vram_pro" ]]; then
-		cp -f "$vram_pro" "$ASSETS/vram.txt" 2>/dev/null || cat "$vram_pro" >"$ASSETS/vram.txt"
-	fi
-	python3 -c "import zlib; d=open('$ASSETS/bzImage-baikal','rb').read(); open('$(dirname "$KERNEL_ART")/.kernel-baikal-crc','w').write(f'0x{zlib.crc32(d):08x}\n')"
-	echo "Synced → $ASSETS/bzImage-baikal ($(wc -c <"$ASSETS/bzImage-baikal") bytes)"
+	atv_boot_profile_assert_clean "$ROOT"
 	atv_boot_inputs_sync_from_assets "$ROOT"
 }
 
 ensure_payload_crcs() {
 	# shellcheck source=lib/atv-payload-preflight.sh
 	source "$ROOT/scripts/lib/atv-payload-preflight.sh"
+	# shellcheck source=lib/atv-boot-profile.sh
+	source "$ROOT/scripts/lib/atv-boot-profile.sh"
+	atv_boot_profile_sync_assets "$ROOT"
+	atv_boot_profile_assert_clean "$ROOT"
 	atv_boot_inputs_sync_from_assets "$ROOT"
 	set +e
 	atv_baikal_no_earlycon_preflight "$ROOT"
@@ -88,7 +92,7 @@ ensure_payload_crcs() {
 			echo "Refreshing boot payload CRCs to match assets…"
 			bash "$ROOT/scripts/android-tv-payload-only-rebuild.sh"
 			atv_baikal_no_earlycon_preflight "$ROOT"
-	atv_payload_assets_preflight "$ROOT"
+			atv_payload_assets_preflight "$ROOT"
 		else
 			echo "payload preflight: boot-inputs.h stale — full release will regenerate CRCs"
 		fi
@@ -132,12 +136,8 @@ for stage in "${STAGES[@]}"; do
 	case "$stage" in
 	kernel) run_kernel ;;
 	release)
-		if [[ ! " ${STAGES[*]} " == *" kernel "* ]]; then
-			sync_assets 2>/dev/null || true
-		fi
-		if [[ " ${STAGES[*]} " == *" kernel "* ]]; then
-			sync_assets
-		fi
+		# Always sync+assert android-pro (no silent skip — b240 R2 leftover lesson).
+		sync_assets
 		run_release
 		;;
 	upload) run_upload ;;

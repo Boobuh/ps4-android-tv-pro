@@ -1,11 +1,10 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b241-android-clean-args"
+#define ATV_BUILD_ID "1.1-b242-boot-profile-gate"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.51"
-/* b241: b240 No — Orbis stage9 OK but bootstrap stayed orbis-pre-jump-cleared
- * (pre-/init) + 15s hard. b240 shipped Android 6.15.4 + Lineage initramfs with
- * leftover R2 bootargs (179B my_edid) and vram.txt=1024. Restore Android
- * bootargs (@60D / 1920x1080.bin) + vram=4096; keep G2 configure_vram-only. */
+#define ATV_APP_VER "01.52"
+/* b242: hygiene — android-pro boot-profile contract + contamination gate so R2
+ * neocine bootargs/vram/kernel cannot leak into Android releases (b240 lesson).
+ * Same Android 6.15 + G2 VRAM-only path as b241; release refuses dirty assets. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

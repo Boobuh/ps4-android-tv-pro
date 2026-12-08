@@ -1,5 +1,9 @@
 atv_boot_inputs_sync_from_assets() {
 	local root="${1:?repo root}"
+	# Keep bootargs/vram on android-pro before CRC snapshot (idempotent).
+	# shellcheck source=atv-boot-profile.sh
+	source "${root}/scripts/lib/atv-boot-profile.sh"
+	atv_boot_profile_sync_assets "$root"
 	bash "${root}/scripts/android-tv-sync-boot-inputs.sh"
 }
 

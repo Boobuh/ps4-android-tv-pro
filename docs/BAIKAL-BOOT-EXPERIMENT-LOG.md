@@ -303,7 +303,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b238 r2-gpu-vram-ref | initrd `0x4d943cbe` | **G1:** MINIMAL + `configure_vram`+softreset; SFO **01.48** | **No** | **2026-12-08 ~04:09** Orbis b238 OK; **15s hard**; kernel.log **identical to b237** (`boot_id` still b237) — softreset; no `/init` rewrite |
 | b239 r2-vram-only | *(same initrd)* | **G2:** `configure_vram` only; softreset off; Orbis clear linux logs; SFO **01.49** | **Yes** | **2026-12-08 ~04:26** user: **HDMI + on-screen logs**; booted **psxitarch Arch** (R2 expected) |
 | b240 android-vram-only | `0x5bef5ea8` / initrd `0x4d222652` | **O2:** 6.15.4 + Lineage initramfs + G2; SFO **01.50** | **No (contaminated)** | **2026-12-08 ~04:41** stage9 OK; logs stayed `orbis-pre-jump-cleared`; **15s hard**; HDD still R2 bootargs (179B) + vram=1024 |
-| b241 android-clean-args | `0x5bef5ea8` / initrd `0x4d222652` | Same Android stack + **Android bootargs + vram=4096**; G2; SFO **01.51** | **?** | **Shipping** |
+| b241 android-clean-args | `0x5bef5ea8` / initrd `0x4d222652` | Same Android stack + **Android bootargs + vram=4096**; G2; SFO **01.51** | **?** | FTP shipped; superseded by b242 gate |
+| b242 boot-profile-gate | `0x5bef5ea8` / initrd `0x4d222652` | Hygiene: android-pro JSON contract + release assert; SFO **01.52** | **?** | **Shipping** |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -455,6 +456,7 @@ Tracked so we do not confuse **compile/release noise** with **Baikal boot** expe
 | 60 | b239 | configure_vram only + Orbis log clear | **Yes** — HDMI + Arch on-screen (2026-12-08 ~04:26) |
 | 61 | b240 | Android 6.15 + G2 (R2 bootargs/vram leftover) | **No** — pre-/init; 15s hard; contaminated (2026-12-08 ~04:41) |
 | 62 | b241 | Android 6.15 + G2 + clean bootargs/vram4096 | **Shipped** |
+| 63 | b242 | android-pro boot-profile contamination gate | **Shipped** |
 
 **Ops mistakes (not kernel):** FTP upload without Package Installer + open app once → stale `boot/`; comparing builds without `package-build-id` / boot verify CRC lines; **same `ATV_BUILD_ID` after kernel CRC change** (warn-fix rebuild kept b187 stamp).
 
@@ -471,7 +473,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b241** `1.1-b241-android-clean-args` — Android 6.15.4 + Lineage + G2 + clean Android bootargs/vram=4096.
+**Latest ship:** **b242** `1.1-b242-boot-profile-gate` — android-pro contract + contamination gate (same 6.15+G2 as b241).
 
 **Latest pull (2026-12-08 ~04:41):** **b240** — Orbis stage9 OK; bootstrap/kernel stayed `orbis-pre-jump-cleared` (**/init never ran**); **15s hard**; white LED. Contaminated: R2 bootargs + vram=1024 with Android kernel/initrd.
 
