@@ -131,7 +131,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K6** | Kernel | `CONFIG_PSI=n` (neocine parity rebuild) | **1** | **No (b247)** | **2026-12-08** stage9 OK; CRC `0xe5163aee`; still pre-/init. PSI-off **ruled out** as sole hang. |
 | **K7** | Kernel | `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n` | **1** | **No (b248)** | **2026-12-09 ~02:42** stage9 OK; CRC `0xb2da207f`; still pre-/init. NO_HZ_IDLE **ruled out** as sole hang. |
 | **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **No (b249)** | **2026-12-09 ~05:34** stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. Tick accounting **ruled out**. |
-| **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **Shipped (b250)** | After K8 No — SMP bring-up isolate. Same kernel CRC as b249; bootargs-only PKG. |
+| **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **No (b250)** | **2026-12-09 ~05:49** stamp b250; launcher verify bootargs 421/`0x222f4996`; stage9; still pre-/init. maxcpus=1 **ruled out**. |
+| **K10** | Cmdline | `tsc=reliable` | **1** | **Shipped (b251)** | After K9 No — rtyker Baikal TSC parity. Keep maxcpus=1. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -153,7 +154,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | After O3 `kernel.log` evidence. |
 
-**Suggested order:** Package Install **b250** (`1.1-b250-maxcpus1`, same kernel CRC `0x297f19a6`, **`maxcpus=1`**) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → SMP ruled out (next: UART O1 / other compile axes).
+**Suggested order:** Package Install **b251** (`1.1-b251-tsc-reliable`, **`tsc=reliable`**) → open once → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → TSC flag ruled out (next: UART O1 / HZ_PERIODIC).
 
 ---
 
@@ -320,7 +321,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b247 psi-off | `0xe5163aee` / initrd `0xfc8507ef` | **K6:** `CONFIG_PSI=n` kernel rebuild; keep =m + preempt=voluntary + G2; SFO **01.57** | **No** | **2026-12-08 ~07:58/+22:02** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — PSI **ruled out** |
 | b248 nohz-idle | `0xb2da207f` / initrd `0xfc8507ef` | **K7:** `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n`; keep PSI off + =m + preempt=voluntary + G2; SFO **01.58** | **No** | **2026-12-09 ~02:42** stamp b248; launcher stage9/state2; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; white LED **15s hard** — NO_HZ_IDLE **ruled out** |
 | b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **No** | **2026-12-09 ~05:34** deep-pull (nexHEN FTP): stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; white LED **15s hard** — tick accounting **ruled out** |
-| b250 maxcpus1 | `0x297f19a6` / initrd `0xfc8507ef` | **K9:** +`maxcpus=1` (sole new axis; same kernel); SFO **01.60** | **?** | **2026-12-09** shipping — Package Install → soft reboot → deep-pull |
+| b250 maxcpus1 | `0x297f19a6` / initrd `0xfc8507ef` | **K9:** +`maxcpus=1` (sole new axis; same kernel); SFO **01.60** | **No** | **2026-12-09 ~05:49** stamp b250; stage9; launcher bootargs OK 421/`0x222f4996`; still `orbis-pre-jump-cleared`; **15s hard** — maxcpus **ruled out** |
+| b251 tsc-reliable | `0x297f19a6` / initrd `0xfc8507ef` | **K10:** +`tsc=reliable` (keep maxcpus=1); SFO **01.61** | **?** | **2026-12-09** shipping — Package Install → open once → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -489,9 +491,9 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b250** `1.1-b250-maxcpus1` — **K9** `maxcpus=1`; same kernel as b249 (`0x297f19a6`); keep tick accounting + NO_HZ_IDLE + PSI off + =m + G2.
+**Latest ship:** **b251** `1.1-b251-tsc-reliable` — **K10** `tsc=reliable`; keep maxcpus=1 + tick accounting + NO_HZ_IDLE + PSI off + =m + G2.
 
-**Latest pull (2026-12-09 ~05:34, nexHEN FTP):** **b249** — stamp OK; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. **K8 No**. Note: boot-verify size mismatch (HDD 9831424 vs expected 9827328) — reinstall b250 + open app once. **Next: b250 maxcpus=1.**
+**Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 
 **Ops note (nexHEN):** FTP `:2121`, klog `:3232`, BIN loader `:9090`, PKG install API `:12800`, ELF `:9021`. Toolbox can **Restart Daemon** / **Reload ShellUI** without full reboot (helps FTP recovery).
 

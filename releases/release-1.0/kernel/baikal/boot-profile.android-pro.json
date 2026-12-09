@@ -8,6 +8,7 @@
   "kernel_must_not_contain": ["neocine"],
   "bootargs_must_contain": [
     "maxcpus=1",
+    "tsc=reliable",
     "preempt=voluntary",
     "pci=nocrs",
     "intremap=off",

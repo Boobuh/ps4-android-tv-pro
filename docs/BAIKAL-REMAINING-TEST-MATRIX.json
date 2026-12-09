@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b250-maxcpus1",
-  "policy": "One axis per PKG. K8 b249 tick-accounting \u2192 No (user 15s hard; FTP down). K9 b250 = maxcpus=1 (SMP isolate; same kernel CRC).",
+  "active_build": "1.1-b251-tsc-reliable",
+  "policy": "One axis per PKG. K9 b250 maxcpus=1 \u2192 No. K10 b251 = tsc=reliable (rtyker Baikal parity; keep maxcpus=1).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b249 tick-accounting still pre-/init / 15s hard (FTP pull blocked). K9 next."
+      "note": "Through b250 maxcpus=1 still orbis-pre-jump-cleared / 15s hard. K10 next."
     },
     "O3": {
       "axis": "observability",
@@ -282,10 +282,18 @@
     "K9": {
       "axis": "cmdline",
       "name": "maxcpus_1",
-      "status": "shipped",
+      "status": "no",
       "build": "b250",
       "priority": 1,
-      "note": "Sole new axis: maxcpus=1 on android-pro bootargs. Same bzImage CRC 0x297f19a6 as b249."
+      "note": "2026-12-09 ~05:49: stamp b250; launcher bootargs 421/0x222f4996; stage9/state2; orbis-pre-jump-cleared; 15s hard. maxcpus=1 ruled out."
+    },
+    "K10": {
+      "axis": "cmdline",
+      "name": "tsc_reliable",
+      "status": "shipped",
+      "build": "b251",
+      "priority": 1,
+      "note": "Sole new axis: tsc=reliable. Keep maxcpus=1 + prior kernel pins."
     }
   },
   "do_not_repeat": [
@@ -330,11 +338,11 @@
     "K5 preempt=voluntary alone as sole pre-/init fix (b246 No)",
     "K6 CONFIG_PSI=n alone as sole pre-/init fix (b247 No)",
     "K7 CONFIG_NO_HZ_IDLE alone as sole pre-/init fix (b248 No)",
-    "K8 CONFIG_TICK_CPU_ACCOUNTING alone as sole pre-/init fix (b249 No)"
+    "K8 CONFIG_TICK_CPU_ACCOUNTING alone as sole pre-/init fix (b249 No)",
+    "K9 maxcpus=1 alone as sole pre-/init fix (b250 No)"
   ],
   "notes_latest": {
-    "b249_pull": "2026-12-09 ~05:34 stamp b249 crc 0x297f19a6; orbis-pre-jump-cleared; 15s hard. K8 No.",
-    "b250_uploaded": "K9 maxcpus=1 uploaded via nexHEN FTP to /data/pkg + /data/nexHEN/pkgs. Install \u2192 open once \u2192 soft reboot \u2192 deep-pull.",
-    "nexhen": "Services up: FTP 2121, klog 3232, binsrv 9090, PKG 12800, elfldr 9021. Restart Daemon recovers FTP without full reboot."
+    "b250_pull": "2026-12-09 ~05:49 stamp b250; maxcpus applied; orbis-pre-jump-cleared; 15s hard. K9 No.",
+    "b251_shipped": "K10 tsc=reliable. Success=bootstrap phase=android-init. If No \u2192 next UART O1 or HZ_PERIODIC."
   }
 }
