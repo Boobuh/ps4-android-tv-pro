@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b253-k1a-neocine-probe",
-  "policy": "One axis per PKG. K11 b252 HZ_PERIODIC \u2192 No. K1-a b253 = neocine 5.4 + Android probe init (stop 6.15 tick/cmdline nibbles).",
+  "active_build": "1.1-b254-k1b-r2-cmdline-probe",
+  "policy": "One axis per PKG. K1-a b253 neocine+probe+android-pro \u2192 No. K1-b b254 = same neocine+probe with R2 bootargs/vram1024.",
   "axes": {
     "observability": [
       "uart",
@@ -205,7 +205,7 @@
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "R2 HDMI done. K1-a (b253) is first staged cell: neocine + probe init. Full Lineage still deferred."
+      "note": "K1-a No under android-pro args. K1-b tests R2 cmdline/vram with probe. Full Lineage still deferred."
     },
     "K2": {
       "axis": "kernel_stack",
@@ -306,10 +306,18 @@
     "K1a": {
       "axis": "kernel_stack",
       "name": "neocine_5.4_android_probe_init",
-      "status": "shipped",
+      "status": "no",
       "build": "b253",
       "priority": 1,
-      "note": "Sole new axis: feeRnt 5.4 neocine bzImage + runtime-probe/init under G2 + vram 4096 + android-pro bootargs. Success=phase=k1a-neocine-probe."
+      "note": "2026-12-09 ~08:29: stamp b253; launcher 5/5 neocine+probe; stage9; orbis-pre-jump-cleared. 5.4+Android-probe under android-pro args also pre-/init."
+    },
+    "K1b": {
+      "axis": "kernel_stack",
+      "name": "neocine_probe_r2_cmdline_vram1024",
+      "status": "shipped",
+      "build": "b254",
+      "priority": 1,
+      "note": "Sole new axis vs K1-a: R2 bootargs + vram=1024. Same neocine + Android probe + G2."
     }
   },
   "do_not_repeat": [
@@ -359,10 +367,11 @@
     "K10 tsc=reliable alone as sole pre-/init fix (b251 No)",
     "neocine 5.4 kernel swap without full Android rebuild (K1)",
     "K11 CONFIG_HZ_PERIODIC alone as sole pre-/init fix (b252 No)",
-    "further 6.15 tick/cmdline micro-toggles without UART or K1 evidence"
+    "further 6.15 tick/cmdline micro-toggles without UART or K1 evidence",
+    "K1-a neocine+Android probe+android-pro args/vram4096 alone (b253 No)"
   ],
   "notes_latest": {
-    "b252_pull": "2026-12-09 ~07:09 stamp b252; HZ_PERIODIC; orbis-pre-jump-cleared; 15s hard. K11 No.",
-    "b253_shipped": "K1-a neocine+probe. Success=bootstrap phase=k1a-neocine-probe + uname 5.4.247-neocine. If No \u2192 UART O1 (same pre-/init on proven family under Android-shaped initrd)."
+    "b253_pull": "2026-12-09 ~08:29 stamp b253; neocine+probe; launcher 5/5; orbis-pre-jump-cleared. K1-a No \u2014 5.4 also dies with Android-shaped probe under android-pro path.",
+    "b254_shipped": "K1-b R2 cmdline+vram1024 + neocine + probe. Success=phase=k1a-neocine-probe. If No \u2192 probe/initrd class under ATV (not android-pro args alone); UART O1."
   }
 }
