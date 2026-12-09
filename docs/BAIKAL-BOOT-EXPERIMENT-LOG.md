@@ -493,7 +493,9 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 
 **Latest pull (2026-12-09 ~05:34, nexHEN FTP):** **b249** — stamp OK; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. **K8 No**. Note: boot-verify size mismatch (HDD 9831424 vs expected 9827328) — reinstall b250 + open app once. **Next: b250 maxcpus=1.**
 
-**Ops note (nexHEN):** FTP `:2121`, klog `:3232`, BIN loader `:9090`, PKG install API `:12800`, ELF `:9021`. Toolbox can **Restart Daemon** / **Reload ShellUI** without full reboot (helps FTP recovery). PKGs also land in `/data/nexHEN/pkgs/`.
+**Ops note (nexHEN):** FTP `:2121`, klog `:3232`, BIN loader `:9090`, PKG install API `:12800`, ELF `:9021`. Toolbox can **Restart Daemon** / **Reload ShellUI** without full reboot (helps FTP recovery).
+
+**nexHEN PKG install = No for ATV (2026-12-09):** Toolbox install from `/data/nexHEN/pkgs/…` → BGFT `invalid content_url` → **`0x80990004`**, plus “Conflicts with installed title” / stuck queue `0x80990086`. **Use GoldHEN Package Installer** (or Debug Settings → Package Installer) on **`/data/pkg/Android-TV-baikal-kernel.pkg`** instead. Keep nexHEN for FTP/klog if wanted; do not use its pkgs UI for this title.
 
 **Prior pull (2026-12-09 ~02:42):** **b248** — NO_HZ_IDLE; stage9 OK; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; 15s hard. **K7 No** — tick mode ruled out as sole hang.
 

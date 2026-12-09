@@ -11,7 +11,8 @@
 ## First installation
 
 1. Copy `Android-TV-for-PS4-1.1-b132.pkg` to the top level of the USB drive and plug it into the PS4.
-2. Load GoldHEN and install the PKG with the **Package Installer**.
+2. Load **GoldHEN** and install the PKG with the **Package Installer** (preferred).  
+   **nexHEN toolbox install is broken for this PKG** (BGFT `0x80990004` / invalid `content_url` under `/data/nexHEN/pkgs/`). If you run nexHEN for FTP, still install via GoldHEN Package Installer or **Debug Settings → Package Installer** pointing at `/data/pkg/`.
 3. In **GoldHEN → Servers**, enable **BinLoader** on port **9090**.
 4. Open **Android TV for PS4** from the home screen.
 5. Wait for installation and startup to finish, then go through Android TV setup.
