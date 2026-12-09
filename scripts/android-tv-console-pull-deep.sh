@@ -15,9 +15,10 @@ MANIFEST="$OUT/_manifest.txt"
 : >"$MANIFEST"
 printf "status\tbytes\tremote\tnotes\n" >>"$MANIFEST"
 
-curl -sS --connect-timeout 10 "${BASE}/${PREFIX}/logs/" -o "$OUT/_ftp_logs_listing.txt" || true
-curl -sS --connect-timeout 10 "${BASE}/${PREFIX}/logs/previous/" -o "$OUT/_ftp_logs_previous_listing.txt" 2>/dev/null || true
-curl -sS --connect-timeout 10 "${BASE}/${PREFIX}/boot/" -o "$OUT/_ftp_boot_listing.txt" || true
+# -m caps hang on GoldHEN FTP (directory LIST can stall forever with only --connect-timeout).
+curl -sS --connect-timeout 8 -m 20 "${BASE}/${PREFIX}/logs/" -o "$OUT/_ftp_logs_listing.txt" || true
+curl -sS --connect-timeout 8 -m 20 "${BASE}/${PREFIX}/logs/previous/" -o "$OUT/_ftp_logs_previous_listing.txt" 2>/dev/null || true
+curl -sS --connect-timeout 8 -m 20 "${BASE}/${PREFIX}/boot/" -o "$OUT/_ftp_boot_listing.txt" || true
 
 pull_one() {
   local remote="$1"

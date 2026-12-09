@@ -130,7 +130,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K5** | Kernel | `preempt=voluntary` (PREEMPT_DYNAMIC) | **1** | **No (b246)** | **2026-12-08 ~07:26** stage9 OK; still pre-/init. preempt=voluntary **ruled out** as sole hang. |
 | **K6** | Kernel | `CONFIG_PSI=n` (neocine parity rebuild) | **1** | **No (b247)** | **2026-12-08** stage9 OK; CRC `0xe5163aee`; still pre-/init. PSI-off **ruled out** as sole hang. |
 | **K7** | Kernel | `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n` | **1** | **No (b248)** | **2026-12-09 ~02:42** stage9 OK; CRC `0xb2da207f`; still pre-/init. NO_HZ_IDLE **ruled out** as sole hang. |
-| **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **Shipped (b249)** | After K7 No — neocine cputime-accounting parity. Keep NO_HZ_IDLE + PSI off + =m. |
+| **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **No (b249)** | **2026-12-09** user: black / white LED **15s hard**. FTP data-channel dead (no CRC re-verify). Tick accounting **ruled out** as sole hang. |
+| **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **Shipped (b250)** | After K8 No — SMP bring-up isolate. Same kernel CRC as b249; bootargs-only PKG. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -152,7 +153,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | After O3 `kernel.log` evidence. |
 
-**Suggested order:** Package Install **b249** (`1.1-b249-tick-accounting`, **new** kernel CRC, tick accounting) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → cputime accounting ruled out (next: `maxcpus=1` / UART O1).
+**Suggested order:** Package Install **b250** (`1.1-b250-maxcpus1`, same kernel CRC `0x297f19a6`, **`maxcpus=1`**) → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → SMP ruled out (next: UART O1 / other compile axes).
 
 ---
 
@@ -318,7 +319,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b246 preempt-vol | `0x1d665d07` / initrd `0xfc8507ef` | **K5:** +`preempt=voluntary`; splash AA expand + rim thicken; SFO **01.56** | **No** | **2026-12-08 ~07:26** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — preempt **ruled out** |
 | b247 psi-off | `0xe5163aee` / initrd `0xfc8507ef` | **K6:** `CONFIG_PSI=n` kernel rebuild; keep =m + preempt=voluntary + G2; SFO **01.57** | **No** | **2026-12-08 ~07:58/+22:02** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — PSI **ruled out** |
 | b248 nohz-idle | `0xb2da207f` / initrd `0xfc8507ef` | **K7:** `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n`; keep PSI off + =m + preempt=voluntary + G2; SFO **01.58** | **No** | **2026-12-09 ~02:42** stamp b248; launcher stage9/state2; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; white LED **15s hard** — NO_HZ_IDLE **ruled out** |
-| b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **?** | **2026-12-09** shipping — Package Install → soft reboot → deep-pull |
+| b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **No** | **2026-12-09** user black/white LED **15s hard**; FTP data-channel timed out (no stamp re-pull) — tick accounting **ruled out** |
+| b250 maxcpus1 | `0x297f19a6` / initrd `0xfc8507ef` | **K9:** +`maxcpus=1` (sole new axis; same kernel); SFO **01.60** | **?** | **2026-12-09** shipping — Package Install → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -487,9 +489,11 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b249** `1.1-b249-tick-accounting` — **K8** tick CPU accounting; keep NO_HZ_IDLE + PSI off + =m + preempt=voluntary + G2.
+**Latest ship:** **b250** `1.1-b250-maxcpus1` — **K9** `maxcpus=1`; same kernel as b249 (`0x297f19a6`); keep tick accounting + NO_HZ_IDLE + PSI off + =m + G2.
 
-**Latest pull (2026-12-09 ~02:42):** **b248** — NO_HZ_IDLE; stage9 OK; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; 15s hard. **K7 No** — tick mode ruled out as sole hang. **Next: b249 tick-accounting.**
+**Latest console report (2026-12-09 ~04:25):** **b249** — user: black HDMI / white LED **15s hard**. GoldHEN FTP **data channel timed out** (control OK; RETR/STOR hang) — no deep-pull stamp. Same failure class → **K8 No**. **Next: b250 maxcpus=1.**
+
+**Prior pull (2026-12-09 ~02:42):** **b248** — NO_HZ_IDLE; stage9 OK; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; 15s hard. **K7 No** — tick mode ruled out as sole hang.
 
 **Prior pull (2026-12-08 ~07:58/+22:02):** **b247** — PSI-off; stage9 OK; CRC `0xe5163aee`; still `orbis-pre-jump-cleared`; 15s hard. **K6 No** — PSI ruled out as sole hang.
 

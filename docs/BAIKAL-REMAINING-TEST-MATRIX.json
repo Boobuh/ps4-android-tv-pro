@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b249-tick-accounting",
-  "policy": "One axis per PKG. K7 b248 NO_HZ_IDLE \u2192 No. K8 b249 = CONFIG_TICK_CPU_ACCOUNTING=y / VIRT_CPU_ACCOUNTING_GEN=n (neocine cputime parity).",
+  "active_build": "1.1-b250-maxcpus1",
+  "policy": "One axis per PKG. K8 b249 tick-accounting \u2192 No (user 15s hard; FTP down). K9 b250 = maxcpus=1 (SMP isolate; same kernel CRC).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b248 NO_HZ_IDLE still orbis-pre-jump-cleared / 15s hard. K8 next."
+      "note": "Through b249 tick-accounting still pre-/init / 15s hard (FTP pull blocked). K9 next."
     },
     "O3": {
       "axis": "observability",
@@ -274,10 +274,18 @@
     "K8": {
       "axis": "kernel_stack",
       "name": "config_tick_cpu_accounting",
-      "status": "shipped",
+      "status": "no",
       "build": "b249",
       "priority": 1,
-      "note": "Sole new axis: CONFIG_TICK_CPU_ACCOUNTING=y / VIRT_CPU_ACCOUNTING_GEN=n. Keep NO_HZ_IDLE + PSI off + =m + preempt=voluntary + G2."
+      "note": "2026-12-09 ~04:25 user: black/white LED 15s hard. FTP data-channel timed out \u2014 no CRC re-verify. Tick accounting ruled out as sole hang."
+    },
+    "K9": {
+      "axis": "cmdline",
+      "name": "maxcpus_1",
+      "status": "shipped",
+      "build": "b250",
+      "priority": 1,
+      "note": "Sole new axis: maxcpus=1 on android-pro bootargs. Same bzImage CRC 0x297f19a6 as b249."
     }
   },
   "do_not_repeat": [
@@ -321,10 +329,12 @@
     "K4 strip console=tty0+fbcon=* alone as sole pre-/init fix (b245 No)",
     "K5 preempt=voluntary alone as sole pre-/init fix (b246 No)",
     "K6 CONFIG_PSI=n alone as sole pre-/init fix (b247 No)",
-    "K7 CONFIG_NO_HZ_IDLE alone as sole pre-/init fix (b248 No)"
+    "K7 CONFIG_NO_HZ_IDLE alone as sole pre-/init fix (b248 No)",
+    "K8 CONFIG_TICK_CPU_ACCOUNTING alone as sole pre-/init fix (b249 No)"
   ],
   "notes_latest": {
-    "b248_pull": "2026-12-09 ~02:42 stamp b248 crc 0xb2da207f; orbis-pre-jump-cleared; 15s hard. K7 No.",
-    "b249_shipped": "K8 TICK_CPU_ACCOUNTING. Success=bootstrap phase=android-init. If No \u2192 accounting ruled out; next maxcpus=1 or UART O1."
+    "b249_report": "2026-12-09 ~04:25 user 15s hard black/white; FTP data channel dead. K8 No.",
+    "b250_shipped": "K9 maxcpus=1. Success=bootstrap phase=android-init. If No \u2192 SMP ruled out; next UART O1.",
+    "ftp_note": "2026-12-09 GoldHEN FTP control OK / data channel timeout \u2014 restart FTP payload or soft-reboot Orbis before deep-pull/upload."
   }
 }
