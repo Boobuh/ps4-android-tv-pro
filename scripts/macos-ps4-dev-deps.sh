@@ -23,10 +23,14 @@ if ! python3 -c 'import PIL' 2>/dev/null; then
 	python3 -m pip install --user pillow
 fi
 
-chmod +x "$ROOT/tools/bin/rg" "$ROOT/tools/bin/brew" 2>/dev/null || true
+chmod +x "$ROOT/tools/bin/rg" "$ROOT/tools/bin/brew" "$ROOT/tools/bin/gh" 2>/dev/null || true
 if ! "$ROOT/tools/bin/rg" --version >/dev/null 2>&1; then
 	echo "Installing ripgrep (rg) for log grepping…"
 	bash "$ROOT/scripts/macos-install-ripgrep.sh" || true
+fi
+if ! "$ROOT/tools/bin/gh" --version >/dev/null 2>&1; then
+	echo "Installing GitHub CLI (gh)…"
+	bash "$ROOT/scripts/macos-install-gh.sh" || true
 fi
 
 if command -v brew >/dev/null 2>&1; then
@@ -38,6 +42,11 @@ if command -v rg >/dev/null 2>&1; then
 	echo "OK: rg ($(rg --version 2>/dev/null | head -1))"
 else
 	echo "rg: not ready — run: bash scripts/macos-install-ripgrep.sh" >&2
+fi
+if command -v gh >/dev/null 2>&1; then
+	echo "OK: gh ($(gh --version 2>/dev/null | head -1))"
+else
+	echo "gh: not ready — run: bash scripts/macos-install-gh.sh" >&2
 fi
 
 set +e

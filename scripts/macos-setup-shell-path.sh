@@ -43,7 +43,7 @@ else
 fi
 
 mkdir -p "$LINK_DIR" "$REPO_BIN"
-chmod +x "$REPO_BIN/rg" "$REPO_BIN/brew" "$REPO_BIN/git" 2>/dev/null || true
+chmod +x "$REPO_BIN/rg" "$REPO_BIN/brew" "$REPO_BIN/git" "$REPO_BIN/gh" 2>/dev/null || true
 
 echo "Run: source $shell_rc   (or open a new terminal)"
-echo "Verify: which brew rg   → Homebrew + $REPO_BIN/rg"
+echo "Verify: which brew rg gh   → Homebrew + $REPO_BIN/{rg,gh}"

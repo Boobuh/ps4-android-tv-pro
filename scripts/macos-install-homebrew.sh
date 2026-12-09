@@ -40,7 +40,7 @@ echo "OK: $(brew --version | head -1) at $(command -v brew)"
 
 # Formulae used on the Mac (Docker still does release builds; these are for local tooling).
 # git: use /usr/bin/git or tools/bin/git — installing via brew at ~/.homebrew builds gettext from source.
-BREW_PACKAGES=(ripgrep ffmpeg)
+BREW_PACKAGES=(ripgrep ffmpeg gh)
 for pkg in "${BREW_PACKAGES[@]}"; do
 	if brew list "$pkg" >/dev/null 2>&1; then
 		echo "  have: $pkg"
@@ -61,6 +61,7 @@ if brew search timidity 2>/dev/null | grep -qx timidity-plus; then
 fi
 
 bash "$ROOT/scripts/macos-install-ripgrep.sh"
+bash "$ROOT/scripts/macos-install-gh.sh"
 bash "$ROOT/scripts/macos-setup-shell-path.sh"
 
 echo ""

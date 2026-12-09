@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Repo-local gh: prefers installed GitHub CLI; can brew/bootstrap if missing.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../scripts/lib/macos-brew.sh
+source "$ROOT/scripts/lib/macos-brew.sh"
+macos_brew_ensure_path 2>/dev/null || true
+
+find_gh() {
+	local c
+	for c in \
+		"${HOME}/.local/bin/gh" \
+		"${HOME}/.homebrew/bin/gh" \
+		"/opt/homebrew/bin/gh" \
+		"/usr/local/bin/gh"
+	do
+		[[ -x "$c" ]] && echo "$c" && return 0
+	done
+	if command -v gh >/dev/null 2>&1; then
+		local p here
+		p="$(command -v gh)"
+		here="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+		[[ "$p" != "$here" ]] && [[ -x "$p" ]] && echo "$p" && return 0
+	fi
+	return 1
+}
+
+bin=""
+bin="$(find_gh)" || true
+if [[ -z "$bin" ]]; then
+	# One-shot bootstrap — install into ~/.local/bin (no sudo).
+	bash "$ROOT/scripts/macos-install-gh.sh" >/dev/null 2>&1 || true
+	bin="$(find_gh)" || true
+fi
+if [[ -n "$bin" ]]; then
+	exec "$bin" "$@"
+fi
+
+echo "gh: not found — run: bash scripts/macos-install-gh.sh" >&2
+exit 127
