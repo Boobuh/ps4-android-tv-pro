@@ -1,6 +1,6 @@
 #!/bin/sh
-# b209: minimal rdinit — HDD-only (p27, skip removable). Prove /init + tty0 + HDD logs.
-# Paired with dual-mirror ATV scratch (NVS+soft-RAM) + Orbis bootlog-strip.
+# Minimal rdinit — HDD-only (p27, skip removable). Prove /init + tty0 + HDD logs.
+# b253 K1-a: same probe paired with feeRnt 5.4 neocine bzImage (not 6.15).
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 /bin/busybox --install -s /bin 2>/dev/null
 mount -t proc proc /proc
@@ -11,7 +11,7 @@ mount -t tmpfs tmpfs /run 2>/dev/null
 mount -t tmpfs tmpfs /tmp 2>/dev/null
 
 UP=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
-MSG="*** ATV b209 PROBE: Linux reached /init @ ${UP}s — HDD-only early boot OK ***"
+MSG="*** ATV K1-a PROBE: Linux reached /init @ ${UP}s — HDD-only early boot OK ***"
 echo "$MSG" >/dev/kmsg
 for _t in /dev/tty0 /dev/tty1 /dev/console; do
   [ -w "$_t" ] || continue
@@ -52,13 +52,16 @@ early_hdd_logs() {
  grep -q ' /mnt/ps4-early-log ' /proc/mounts || return 1
  mkdir -p "$dest"
  {
-  echo "PROBE b209 — minimal init HDD-only (p27). rdinit=/init reached userspace"
+  echo "phase=k1a-neocine-probe"
+  echo "PROBE K1-a — neocine 5.4 + minimal Android probe init (p27 HDD-only)"
   echo "Uptime: $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s"
+  echo "Uname: $(uname -a 2>/dev/null)"
   echo "Cmdline: $(cat /proc/cmdline 2>/dev/null)"
   echo "Southbridge: $southbridge"
   echo "Build: androidtv.boot_id from cmdline above"
  } >"$dest/bootstrap.log"
- echo "probe progress @ $(cut -d' ' -f1 /proc/uptime)s" >"$dest/progress.log"
+ echo "phase=k1a-neocine-probe" >"$dest/progress.log"
+ echo "probe progress @ $(cut -d' ' -f1 /proc/uptime)s" >>"$dest/progress.log"
  dmesg >"$dest/kernel.log" 2>/dev/null
  dmesg 2>/dev/null | grep -iE 'ATV early boot|baikal|amdgpu|panic|Oops|probe' | tail -200 >"$dest/kernel-tail.log"
  sync

@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b252-hz-periodic",
-  "policy": "One axis per PKG. K10 b251 tsc=reliable \u2192 No. K11 b252 = CONFIG_HZ_PERIODIC (drop NO_HZ_IDLE). Keep tsc=reliable + maxcpus=1.",
+  "active_build": "1.1-b253-k1a-neocine-probe",
+  "policy": "One axis per PKG. K11 b252 HZ_PERIODIC \u2192 No. K1-a b253 = neocine 5.4 + Android probe init (stop 6.15 tick/cmdline nibbles).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b251 tsc=reliable still orbis-pre-jump-cleared / 15s hard. K11 HZ_PERIODIC next."
+      "note": "Through b252 HZ_PERIODIC still orbis-pre-jump-cleared / 15s hard. K1-a neocine probe next."
     },
     "O3": {
       "axis": "observability",
@@ -205,7 +205,7 @@
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "R2 HDMI gate DONE (b239). Not a bzImage swap: full 5.4 Android host rebuild (binder/binderfs, modules for 5.4.247-neocine, Mesa\u226425.1/libdrm, initramfs path rewrite, new boot-profile, payload CRC). Keep kit: tmp/android-tv-r2-neocine-b239-keep. Staged: K1-0 config diff \u2192 K1-a probe init on neocine \u2192 K1-b binder+amdgpu \u2192 K1-c Lineage. See experiment log \u00a7 K1 investigation. Do not ship without K1-a first."
+      "note": "R2 HDMI done. K1-a (b253) is first staged cell: neocine + probe init. Full Lineage still deferred."
     },
     "K2": {
       "axis": "kernel_stack",
@@ -298,10 +298,18 @@
     "K11": {
       "axis": "kernel_stack",
       "name": "config_hz_periodic",
-      "status": "shipped",
+      "status": "no",
       "build": "b252",
       "priority": 1,
-      "note": "Sole new axis: CONFIG_HZ_PERIODIC=y (disable NO_HZ_IDLE). Keep tsc=reliable + maxcpus=1 + tick accounting + PSI off + =m + G2."
+      "note": "2026-12-09 ~07:09 deep-pull: stamp b252; launcher 5/5 CRC 0x47ff08c0; stage9/state2; orbis-pre-jump-cleared; 15s hard. HZ_PERIODIC ruled out."
+    },
+    "K1a": {
+      "axis": "kernel_stack",
+      "name": "neocine_5.4_android_probe_init",
+      "status": "shipped",
+      "build": "b253",
+      "priority": 1,
+      "note": "Sole new axis: feeRnt 5.4 neocine bzImage + runtime-probe/init under G2 + vram 4096 + android-pro bootargs. Success=phase=k1a-neocine-probe."
     }
   },
   "do_not_repeat": [
@@ -349,11 +357,12 @@
     "K8 CONFIG_TICK_CPU_ACCOUNTING alone as sole pre-/init fix (b249 No)",
     "K9 maxcpus=1 alone as sole pre-/init fix (b250 No)",
     "K10 tsc=reliable alone as sole pre-/init fix (b251 No)",
-    "neocine 5.4 kernel swap without full Android rebuild (K1)"
+    "neocine 5.4 kernel swap without full Android rebuild (K1)",
+    "K11 CONFIG_HZ_PERIODIC alone as sole pre-/init fix (b252 No)",
+    "further 6.15 tick/cmdline micro-toggles without UART or K1 evidence"
   ],
   "notes_latest": {
-    "b251_pull": "2026-12-09 ~06:04 stamp b251; tsc=reliable applied; orbis-pre-jump-cleared; 15s hard. K10 No.",
-    "b252_shipped": "K11 HZ_PERIODIC. Success=bootstrap phase=android-init. If No \u2192 stop tick/cmdline nibbles; UART O1 or start K1-a.",
-    "k1_investigation": "2026-12-09: documented \u2014 full rebuild only; R2 proves Arch not Lineage."
+    "b252_pull": "2026-12-09 ~07:09 stamp b252; HZ_PERIODIC; orbis-pre-jump-cleared; 15s hard. K11 No.",
+    "b253_shipped": "K1-a neocine+probe. Success=bootstrap phase=k1a-neocine-probe + uname 5.4.247-neocine. If No \u2192 UART O1 (same pre-/init on proven family under Android-shaped initrd)."
   }
 }

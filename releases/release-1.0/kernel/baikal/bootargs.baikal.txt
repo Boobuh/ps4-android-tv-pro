@@ -1,6 +1,6 @@
 # ATV_BOOT_PROFILE=android-pro
 # Canonical Android TV Baikal Pro cmdline. Do NOT replace with R2/neocine
 # fragments (my_edid / short rescue args). See experiments/r2-neocine/README.md.
-# b252 K11: keep tsc=reliable + maxcpus=1 (K9/K10 No as sole fixes). Kernel axis
-# is CONFIG_HZ_PERIODIC (not cmdline). G2 + DRM_AMDGPU=m + preempt + edid; no earlycon.
+# b253 K1-a: same android-pro cmdline under neocine 5.4 + probe init (kernel axis
+# is the bzImage family, not these args). Keep tsc+maxcpus=1; G2; no earlycon.
 panic=0 reboot=b nokaslr maxcpus=1 tsc=reliable preempt=voluntary pci=nocrs intremap=off iommu=off rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin consoleblank=0 clocksource=tsc net.ifnames=0 loglevel=7 ignore_loglevel printk.time=1 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000

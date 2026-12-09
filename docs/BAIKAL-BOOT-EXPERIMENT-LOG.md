@@ -133,7 +133,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **No (b249)** | **2026-12-09 ~05:34** stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. Tick accounting **ruled out**. |
 | **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **No (b250)** | **2026-12-09 ~05:49** stamp b250; launcher verify bootargs 421/`0x222f4996`; stage9; still pre-/init. maxcpus=1 **ruled out**. |
 | **K10** | Cmdline | `tsc=reliable` | **1** | **No (b251)** | **2026-12-09 ~06:04** stamp b251; launcher 5/5; stage9; still pre-/init. tsc=reliable **ruled out**. |
-| **K11** | Kernel | `CONFIG_HZ_PERIODIC=y` (drop `NO_HZ_IDLE`) | **1** | **Shipped (b252)** | After K10 No — opposite of K7 tick idle; keep tsc+maxcpus=1. |
+| **K11** | Kernel | `CONFIG_HZ_PERIODIC=y` (drop `NO_HZ_IDLE`) | **1** | **No (b252)** | **2026-12-09 ~07:09** stamp b252; launcher 5/5; stage9; still pre-/init. HZ_PERIODIC **ruled out**. |
+| **K1-a** | Stack | neocine 5.4 + Android **probe** init | **1** | **Shipped (b253)** | After K2–K11 No — first K1 stage; G2 + vram 4096. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -155,7 +156,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** Package Install **b252** (`1.1-b252-hz-periodic`, **`CONFIG_HZ_PERIODIC`**) → open once → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → stop tick/cmdline micro-toggles; next **UART O1** or **K1-a** (neocine + Android probe init).
+**Suggested order:** Package Install **b253** (`1.1-b253-k1a-neocine-probe`) → open once → soft reboot → deep-pull. Success = `bootstrap` `phase=k1a-neocine-probe` + `uname` 5.4 neocine. If No → **UART O1** (6.15 tick/cmdline closed).
 
 ---
 
@@ -324,7 +325,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **No** | **2026-12-09 ~05:34** deep-pull (nexHEN FTP): stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; white LED **15s hard** — tick accounting **ruled out** |
 | b250 maxcpus1 | `0x297f19a6` / initrd `0xfc8507ef` | **K9:** +`maxcpus=1` (sole new axis; same kernel); SFO **01.60** | **No** | **2026-12-09 ~05:49** stamp b250; stage9; launcher bootargs OK 421/`0x222f4996`; still `orbis-pre-jump-cleared`; **15s hard** — maxcpus **ruled out** |
 | b251 tsc-reliable | `0x297f19a6` / initrd `0xfc8507ef` | **K10:** +`tsc=reliable` (keep maxcpus=1); SFO **01.61** | **No** | **2026-12-09 ~06:04** stamp b251; launcher 5/5 bootargs 434/`0x45a333bb`; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — tsc=reliable **ruled out** |
-| b252 hz-periodic | `0x47ff08c0` / initrd `0xfc8507ef` | **K11:** `CONFIG_HZ_PERIODIC=y` / `NO_HZ_IDLE=n`; keep tsc+maxcpus=1 + tick + PSI off + =m + G2; SFO **01.62** | **?** | **2026-12-09** shipping — Package Install → open once → soft reboot → deep-pull |
+| b252 hz-periodic | `0x47ff08c0` / initrd `0xfc8507ef` | **K11:** `CONFIG_HZ_PERIODIC=y` / `NO_HZ_IDLE=n`; keep tsc+maxcpus=1 + tick + PSI off + =m + G2; SFO **01.62** | **No** | **2026-12-09 ~07:09** stamp b252; launcher 5/5 CRC `0x47ff08c0`; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — HZ_PERIODIC **ruled out** |
+| b253 k1a-neocine-probe | `0xffffffff` / initrd `0x0d4de28a` | **K1-a:** 5.4 neocine bzImage + Android probe init; G2 + vram 4096 + android-pro bootargs; SFO **01.63** | **?** | **2026-12-09** shipping — Package Install → open once → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -493,7 +495,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b252** `1.1-b252-hz-periodic` — **K11** `CONFIG_HZ_PERIODIC`; keep tsc=reliable + maxcpus=1 + tick accounting + PSI off + =m + G2.
+**Latest ship:** **b253** `1.1-b253-k1a-neocine-probe` — **K1-a** neocine 5.4 + Android probe init; G2 + vram 4096.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 

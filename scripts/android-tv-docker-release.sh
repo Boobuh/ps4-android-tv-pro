@@ -24,8 +24,17 @@ source "$ROOT/scripts/lib/atv-runtime-preflight.sh"
 source "$ROOT/scripts/lib/atv-payload-preflight.sh"
 # shellcheck source=lib/atv-boot-profile.sh
 source "$ROOT/scripts/lib/atv-boot-profile.sh"
-atv_boot_profile_sync_assets "$ROOT"
-atv_boot_profile_assert_clean "$ROOT"
+if [[ "${ATV_K1A_NEOCINE_PROBE:-}" == 1 ]]; then
+  # K1-a: android-pro bootargs/vram + neocine bzImage + probe initrd (not a silent R2 ship).
+  export ATV_ALLOW_R2_REFERENCE=1
+  export ATV_BOOT_PROFILE="${ATV_BOOT_PROFILE:-k1a}"
+  export ATV_INITRAMFS_PROBE=1
+  bash "$ROOT/scripts/android-tv-k1a-prepare-assets.sh"
+  atv_boot_profile_assert_clean "$ROOT"
+else
+  atv_boot_profile_sync_assets "$ROOT"
+  atv_boot_profile_assert_clean "$ROOT"
+fi
 atv_runtime_preflight "$ROOT"
 atv_baikal_no_earlycon_preflight "$ROOT"
 
