@@ -41,23 +41,29 @@
       "result": "ok",
       "bzImage_crc32": "0x297f19a6",
       "bzImage_bytes": 9827328
+    },
+    {
+      "id": "b252-hz-periodic",
+      "date": "2026-12-09",
+      "atv_kernel_fast": 0,
+      "note": "ATV_KERNEL_FAST=0",
+      "ended_at_utc": "2026-12-09T04:09:22.709Z",
+      "elapsed_ms": 214000,
+      "elapsed_s": 214.0,
+      "elapsed_human": "3m 34.000s",
+      "result": "ok",
+      "bzImage_crc32": "0x47ff08c0",
+      "bzImage_bytes": 9819136
     }
   ],
   "predict": {
     "cold_fast0": {
       "description": "ATV_KERNEL_FAST=0 full rebuild (reset tree, recompile)",
-      "baseline_ms_warm": 1082104,
-      "baseline_ms_cold_after_docker": 5641000,
-      "baseline_ms": 5641000,
-      "await_block_until_ms": 6488000,
-      "await_human": "~108.1 min (max FAST=0 \u00d7 1.15)",
-      "poll_pattern": "Kernel wall time: [0-9]",
-      "note": "Pattern needs [0-9] so wait-hint echo of poll_pattern= does not false-match. Await uses max sample.",
-      "from_samples": [
-        "b247-psi-off",
-        "b248-nohz-idle",
-        "b249-tick-accounting"
-      ]
+      "baseline_ms": 214000,
+      "await_block_until_ms": 267500,
+      "await_human": "~4.5 min (baseline \u00d7 1.25)",
+      "poll_pattern": "CRC32 0x|\u2713 Kernel:|Done\\. Tail logs|ERROR:|Error 1|exit_code:",
+      "from_sample": "b252-hz-periodic"
     },
     "incremental_fast1": {
       "description": "ATV_KERNEL_FAST=1 incremental (default; patch stamp hit)",

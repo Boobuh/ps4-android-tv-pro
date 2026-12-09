@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b251-tsc-reliable",
-  "policy": "One axis per PKG. K9 b250 maxcpus=1 \u2192 No. K10 b251 = tsc=reliable (rtyker Baikal parity; keep maxcpus=1).",
+  "active_build": "1.1-b252-hz-periodic",
+  "policy": "One axis per PKG. K10 b251 tsc=reliable \u2192 No. K11 b252 = CONFIG_HZ_PERIODIC (drop NO_HZ_IDLE). Keep tsc=reliable + maxcpus=1.",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b250 maxcpus=1 still orbis-pre-jump-cleared / 15s hard. K10 next."
+      "note": "Through b251 tsc=reliable still orbis-pre-jump-cleared / 15s hard. K11 HZ_PERIODIC next."
     },
     "O3": {
       "axis": "observability",
@@ -205,7 +205,7 @@
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "After HDMI works on R2 Arch path."
+      "note": "R2 HDMI gate DONE (b239). Not a bzImage swap: full 5.4 Android host rebuild (binder/binderfs, modules for 5.4.247-neocine, Mesa\u226425.1/libdrm, initramfs path rewrite, new boot-profile, payload CRC). Keep kit: tmp/android-tv-r2-neocine-b239-keep. Staged: K1-0 config diff \u2192 K1-a probe init on neocine \u2192 K1-b binder+amdgpu \u2192 K1-c Lineage. See experiment log \u00a7 K1 investigation. Do not ship without K1-a first."
     },
     "K2": {
       "axis": "kernel_stack",
@@ -290,10 +290,18 @@
     "K10": {
       "axis": "cmdline",
       "name": "tsc_reliable",
-      "status": "shipped",
+      "status": "no",
       "build": "b251",
       "priority": 1,
-      "note": "Sole new axis: tsc=reliable. Keep maxcpus=1 + prior kernel pins."
+      "note": "2026-12-09 ~06:04 deep-pull: stamp b251; launcher 5/5 bootargs 434/0x45a333bb; stage9/state2; orbis-pre-jump-cleared; 15s hard. tsc=reliable ruled out."
+    },
+    "K11": {
+      "axis": "kernel_stack",
+      "name": "config_hz_periodic",
+      "status": "shipped",
+      "build": "b252",
+      "priority": 1,
+      "note": "Sole new axis: CONFIG_HZ_PERIODIC=y (disable NO_HZ_IDLE). Keep tsc=reliable + maxcpus=1 + tick accounting + PSI off + =m + G2."
     }
   },
   "do_not_repeat": [
@@ -339,10 +347,13 @@
     "K6 CONFIG_PSI=n alone as sole pre-/init fix (b247 No)",
     "K7 CONFIG_NO_HZ_IDLE alone as sole pre-/init fix (b248 No)",
     "K8 CONFIG_TICK_CPU_ACCOUNTING alone as sole pre-/init fix (b249 No)",
-    "K9 maxcpus=1 alone as sole pre-/init fix (b250 No)"
+    "K9 maxcpus=1 alone as sole pre-/init fix (b250 No)",
+    "K10 tsc=reliable alone as sole pre-/init fix (b251 No)",
+    "neocine 5.4 kernel swap without full Android rebuild (K1)"
   ],
   "notes_latest": {
-    "b250_pull": "2026-12-09 ~05:49 stamp b250; maxcpus applied; orbis-pre-jump-cleared; 15s hard. K9 No.",
-    "b251_shipped": "K10 tsc=reliable. Success=bootstrap phase=android-init. If No \u2192 next UART O1 or HZ_PERIODIC."
+    "b251_pull": "2026-12-09 ~06:04 stamp b251; tsc=reliable applied; orbis-pre-jump-cleared; 15s hard. K10 No.",
+    "b252_shipped": "K11 HZ_PERIODIC. Success=bootstrap phase=android-init. If No \u2192 stop tick/cmdline nibbles; UART O1 or start K1-a.",
+    "k1_investigation": "2026-12-09: documented \u2014 full rebuild only; R2 proves Arch not Lineage."
   }
 }

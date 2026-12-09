@@ -298,12 +298,17 @@ if [[ -f "$REL/kernel/baikal-psi-off.fragment" ]]; then
   fi
   sed -i.bak '/^# CONFIG_PSI_DEFAULT_DISABLED is not set$/d;/^CONFIG_PSI_DEFAULT_DISABLED=y$/d' "$BUILD_ROOT/.config" || true
 fi
-# b248: NO_HZ_IDLE before olddefconfig (neocine parity / K7 sole axis).
-if [[ -f "$REL/kernel/baikal-nohz-idle.fragment" ]]; then
-  sed -i.bak 's|^# CONFIG_NO_HZ_IDLE is not set|CONFIG_NO_HZ_IDLE=y|;s|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
-  grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config" || echo 'CONFIG_NO_HZ_IDLE=y' >>"$BUILD_ROOT/.config"
-  grep -q '^# CONFIG_NO_HZ_FULL is not set' "$BUILD_ROOT/.config" || echo '# CONFIG_NO_HZ_FULL is not set' >>"$BUILD_ROOT/.config"
+# b252: HZ_PERIODIC before olddefconfig (K11 sole axis; supersedes K7 NO_HZ_IDLE pin).
+if [[ -f "$REL/kernel/baikal-hz-periodic.fragment" ]]; then
+  sed -i.bak 's|^CONFIG_NO_HZ_IDLE=y|# CONFIG_NO_HZ_IDLE is not set|;s|^# CONFIG_HZ_PERIODIC is not set|CONFIG_HZ_PERIODIC=y|;s|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
+  grep -q '^CONFIG_HZ_PERIODIC=y' "$BUILD_ROOT/.config" || echo 'CONFIG_HZ_PERIODIC=y' >>"$BUILD_ROOT/.config"
+  if grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config"; then
+    sed -i.bak 's|^CONFIG_NO_HZ_IDLE=y|# CONFIG_NO_HZ_IDLE is not set|' "$BUILD_ROOT/.config"
+  elif ! grep -q '^# CONFIG_NO_HZ_IDLE is not set' "$BUILD_ROOT/.config"; then
+    echo '# CONFIG_NO_HZ_IDLE is not set' >>"$BUILD_ROOT/.config"
+  fi
   sed -i.bak '/^CONFIG_NO_HZ_FULL=y$/d' "$BUILD_ROOT/.config" || true
+  grep -q '^# CONFIG_NO_HZ_FULL is not set' "$BUILD_ROOT/.config" || echo '# CONFIG_NO_HZ_FULL is not set' >>"$BUILD_ROOT/.config"
 fi
 # b249: TICK_CPU_ACCOUNTING before olddefconfig (neocine parity / K8 sole axis).
 if [[ -f "$REL/kernel/baikal-tick-accounting.fragment" ]]; then
@@ -314,7 +319,7 @@ if [[ -f "$REL/kernel/baikal-tick-accounting.fragment" ]]; then
 fi
 rm -f "$BUILD_ROOT/.config.bak"
 make -C "$DEPS" O="$BUILD_ROOT" olddefconfig
-# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU / PSI / NO_HZ / tick accounting — always re-apply.
+# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU / PSI / HZ / tick accounting — always re-apply.
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
   key="${line%%=*}"
@@ -348,10 +353,15 @@ if [[ -f "$REL/kernel/baikal-psi-off.fragment" ]]; then
   fi
   sed -i.bak '/^# CONFIG_PSI_DEFAULT_DISABLED is not set$/d;/^CONFIG_PSI_DEFAULT_DISABLED=y$/d' "$BUILD_ROOT/.config" || true
 fi
-# b248: re-assert NO_HZ_IDLE after olddefconfig.
-if [[ -f "$REL/kernel/baikal-nohz-idle.fragment" ]]; then
-  sed -i.bak 's|^# CONFIG_NO_HZ_IDLE is not set|CONFIG_NO_HZ_IDLE=y|;s|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
-  grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config" || echo 'CONFIG_NO_HZ_IDLE=y' >>"$BUILD_ROOT/.config"
+# b252: re-assert HZ_PERIODIC after olddefconfig (K11).
+if [[ -f "$REL/kernel/baikal-hz-periodic.fragment" ]]; then
+  sed -i.bak 's|^# CONFIG_HZ_PERIODIC is not set|CONFIG_HZ_PERIODIC=y|;s|^CONFIG_NO_HZ_IDLE=y|# CONFIG_NO_HZ_IDLE is not set|;s|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
+  grep -q '^CONFIG_HZ_PERIODIC=y' "$BUILD_ROOT/.config" || echo 'CONFIG_HZ_PERIODIC=y' >>"$BUILD_ROOT/.config"
+  if grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config"; then
+    sed -i.bak 's|^CONFIG_NO_HZ_IDLE=y|# CONFIG_NO_HZ_IDLE is not set|' "$BUILD_ROOT/.config"
+  elif ! grep -q '^# CONFIG_NO_HZ_IDLE is not set' "$BUILD_ROOT/.config"; then
+    echo '# CONFIG_NO_HZ_IDLE is not set' >>"$BUILD_ROOT/.config"
+  fi
   if grep -q '^CONFIG_NO_HZ_FULL=y' "$BUILD_ROOT/.config"; then
     sed -i.bak 's|^CONFIG_NO_HZ_FULL=y|# CONFIG_NO_HZ_FULL is not set|' "$BUILD_ROOT/.config"
   elif ! grep -q '^# CONFIG_NO_HZ_FULL is not set' "$BUILD_ROOT/.config"; then
@@ -385,14 +395,19 @@ if ! grep -q '^# CONFIG_PSI is not set' "$BUILD_ROOT/.config"; then
   echo "ERROR: missing '# CONFIG_PSI is not set' after olddefconfig"
   exit 1
 fi
-if ! grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config"; then
-  echo "ERROR: Baikal CONFIG_NO_HZ_IDLE=y required for b248 K7 (neocine parity)"
-  grep 'NO_HZ' "$BUILD_ROOT/.config" || true
+if ! grep -q '^CONFIG_HZ_PERIODIC=y' "$BUILD_ROOT/.config"; then
+  echo "ERROR: Baikal CONFIG_HZ_PERIODIC=y required for b252 K11"
+  grep -E 'HZ_PERIODIC|NO_HZ' "$BUILD_ROOT/.config" || true
+  exit 1
+fi
+if grep -q '^CONFIG_NO_HZ_IDLE=y' "$BUILD_ROOT/.config"; then
+  echo "ERROR: CONFIG_NO_HZ_IDLE must be disabled for b252 K11 (HZ_PERIODIC)"
+  grep -E 'HZ_PERIODIC|NO_HZ' "$BUILD_ROOT/.config" || true
   exit 1
 fi
 if grep -q '^CONFIG_NO_HZ_FULL=y' "$BUILD_ROOT/.config"; then
-  echo "ERROR: CONFIG_NO_HZ_FULL must be disabled for b248 K7"
-  grep 'NO_HZ' "$BUILD_ROOT/.config" || true
+  echo "ERROR: CONFIG_NO_HZ_FULL must be disabled for b252 K11"
+  grep -E 'HZ_PERIODIC|NO_HZ' "$BUILD_ROOT/.config" || true
   exit 1
 fi
 if ! grep -q '^CONFIG_TICK_CPU_ACCOUNTING=y' "$BUILD_ROOT/.config"; then

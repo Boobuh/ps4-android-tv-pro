@@ -1,4 +1,3 @@
-# b248 K7: NO_HZ_IDLE parity with working neocine 5.4 (Android had NO_HZ_FULL=y).
-# Re-assert after olddefconfig — Kconfig may flip FULL back on.
-CONFIG_NO_HZ_IDLE=y
-# CONFIG_NO_HZ_FULL is not set
+# SUPERSEDED by baikal-hz-periodic.fragment (b252 K11).
+# Kept as a marker file only — android-tv-kernel-baikal-build.sh no longer applies this.
+# K7 proved NO_HZ_IDLE alone is not the pre-/init hang (b248 No).

@@ -1,0 +1,5 @@
+# b252 K11: CONFIG_HZ_PERIODIC (sole new axis after K10 tsc=reliable No).
+# Opposite of K7 NO_HZ_IDLE (ruled out as sole fix). Classic periodic ticks.
+CONFIG_HZ_PERIODIC=y
+# CONFIG_NO_HZ_IDLE is not set
+# CONFIG_NO_HZ_FULL is not set

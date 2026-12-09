@@ -132,7 +132,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K7** | Kernel | `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n` | **1** | **No (b248)** | **2026-12-09 ~02:42** stage9 OK; CRC `0xb2da207f`; still pre-/init. NO_HZ_IDLE **ruled out** as sole hang. |
 | **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **No (b249)** | **2026-12-09 ~05:34** stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. Tick accounting **ruled out**. |
 | **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **No (b250)** | **2026-12-09 ~05:49** stamp b250; launcher verify bootargs 421/`0x222f4996`; stage9; still pre-/init. maxcpus=1 **ruled out**. |
-| **K10** | Cmdline | `tsc=reliable` | **1** | **Shipped (b251)** | After K9 No — rtyker Baikal TSC parity. Keep maxcpus=1. |
+| **K10** | Cmdline | `tsc=reliable` | **1** | **No (b251)** | **2026-12-09 ~06:04** stamp b251; launcher 5/5; stage9; still pre-/init. tsc=reliable **ruled out**. |
+| **K11** | Kernel | `CONFIG_HZ_PERIODIC=y` (drop `NO_HZ_IDLE`) | **1** | **Shipped (b252)** | After K10 No — opposite of K7 tick idle; keep tsc+maxcpus=1. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -152,9 +153,9 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **L2** | Loader | Page-tables / GDT / MTRR variants in quiesce | **4** | **No (b223–b225)** | MTRR / Orbis-ident / page0 all No — **CLOSED**; do not skip GDT/CR3 with jump. |
 | **H1** | head64 | Skip **platform quirks** alone on stock | **3** | **No (b221)** | 2026-12-07 ~20:27 — quirks on/off irrelevant on D2 stock. |
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
-| **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | After O3 `kernel.log` evidence. |
+| **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** Package Install **b251** (`1.1-b251-tsc-reliable`, **`tsc=reliable`**) → open once → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → TSC flag ruled out (next: UART O1 / HZ_PERIODIC).
+**Suggested order:** Package Install **b252** (`1.1-b252-hz-periodic`, **`CONFIG_HZ_PERIODIC`**) → open once → soft reboot → deep-pull. Success = `bootstrap` `phase=android-init`. If still No → stop tick/cmdline micro-toggles; next **UART O1** or **K1-a** (neocine + Android probe init).
 
 ---
 
@@ -322,7 +323,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b248 nohz-idle | `0xb2da207f` / initrd `0xfc8507ef` | **K7:** `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n`; keep PSI off + =m + preempt=voluntary + G2; SFO **01.58** | **No** | **2026-12-09 ~02:42** stamp b248; launcher stage9/state2; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; white LED **15s hard** — NO_HZ_IDLE **ruled out** |
 | b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **No** | **2026-12-09 ~05:34** deep-pull (nexHEN FTP): stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; white LED **15s hard** — tick accounting **ruled out** |
 | b250 maxcpus1 | `0x297f19a6` / initrd `0xfc8507ef` | **K9:** +`maxcpus=1` (sole new axis; same kernel); SFO **01.60** | **No** | **2026-12-09 ~05:49** stamp b250; stage9; launcher bootargs OK 421/`0x222f4996`; still `orbis-pre-jump-cleared`; **15s hard** — maxcpus **ruled out** |
-| b251 tsc-reliable | `0x297f19a6` / initrd `0xfc8507ef` | **K10:** +`tsc=reliable` (keep maxcpus=1); SFO **01.61** | **?** | **2026-12-09** shipping — Package Install → open once → soft reboot → deep-pull |
+| b251 tsc-reliable | `0x297f19a6` / initrd `0xfc8507ef` | **K10:** +`tsc=reliable` (keep maxcpus=1); SFO **01.61** | **No** | **2026-12-09 ~06:04** stamp b251; launcher 5/5 bootargs 434/`0x45a333bb`; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — tsc=reliable **ruled out** |
+| b252 hz-periodic | `0x47ff08c0` / initrd `0xfc8507ef` | **K11:** `CONFIG_HZ_PERIODIC=y` / `NO_HZ_IDLE=n`; keep tsc+maxcpus=1 + tick + PSI off + =m + G2; SFO **01.62** | **?** | **2026-12-09** shipping — Package Install → open once → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -491,7 +493,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b251** `1.1-b251-tsc-reliable` — **K10** `tsc=reliable`; keep maxcpus=1 + tick accounting + NO_HZ_IDLE + PSI off + =m + G2.
+**Latest ship:** **b252** `1.1-b252-hz-periodic` — **K11** `CONFIG_HZ_PERIODIC`; keep tsc=reliable + maxcpus=1 + tick accounting + PSI off + =m + G2.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 
@@ -558,11 +560,44 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 | Physical UART @ `0xC890E000` 9600 8N1 | Best signal for **pre-`bootstrap`**; needs hardware — see **UART ladder** above (predict lines; need last rung) |
 | Denser decompress scratch stamps (no wires) | **b203** carries b202 ATV5/ATV6 — soft power required |
 | Bluetooth as serial | **Not possible** — separate Marvell SDIO; dead before Android |
-| Swap to 5.4 neocine kernel | Full Android stack rebuild |
+| Swap to 5.4 neocine kernel | **K1** full Android stack rebuild — see § K1 (not a drop-in) |
+| K1-a/b/c without documenting | Forbidden — staged only after K11 or UART evidence |
 | More boot profile sweeps | Policy: no matrix until `bootstrap.log` once |
 | Re-open quiesce cells / feeRnt DM patches | **Forbidden** without new evidence |
 
 ---
+
+
+---
+
+## K1 investigation (2026-12-09) — 5.4 neocine Android stack
+
+**Verdict:** K1 is a **full Android host rebuild on feeRnt `5.4.247-neocine`**, not swapping `bzImage-baikal` into android-pro assets. R2 already proved this console boots that kernel family to **Arch/psxitarch** (b239 / G2). Lineage still needs binder, 5.4-built modules, Mesa≤25.1, and a new boot profile.
+
+### What R2 proved (≠ Android)
+
+| Asset | Path / fact |
+|-------|-------------|
+| Keep kit | `tmp/android-tv-r2-neocine-b239-keep/` — `5.4.247-neocine-1.1` |
+| Initrd | ~3 MB Nazky rescue → `Arch.img` (`switch_root`); **no** `lib/modules` |
+| FW in cpio | liverpool-only (Gladius register fixes are in neocine kernel; ATV often still prepends FW) |
+| Quarantine | `experiments/r2-neocine/`; opt-in `ATV_ALLOW_R2_REFERENCE=1` |
+
+### Why android-pro gates forbid a naïve swap
+
+`boot-profile.android-pro.json` requires `kernel_must_contain` `6.15`/`androidtv-ps4`, forbids `neocine`, `initramfs_min_bytes` 8 MB, vram **4096**, bans `my_edid`. Runtime hard-paths `6.15.4-androidtv-ps4-aeolia` `.ko`s (`xt_quota2`, `amdgpu`, `psx_mts_net`, mt76). Stock neocine has **no** binder strings; feeRnt lists Android binder on **6.15 Aeolia**, not Baikal neocine. Mesa on 5.4 needs **≤25.1** / older libdrm vs current Android `libgallium` hashes. Payload CRC + PKG rebuild required for any kernel swap.
+
+### Staged order (if/when pulled)
+
+1. **K1-0** — Diff feeRnt/neocine config vs `releases/release-1.0/kernel/config` Android deltas (binder/quota/…).
+2. **K1-a** — neocine bzImage + **minimal** Android probe init (HDD log only) under G2 + vram 4096.
+3. **K1-b** — Rebuild 5.4 with binderfs; module paths; load amdgpu after bootstrap.
+4. **K1-c** — `system.sfs` + Mesa≤25.1 Lineage path.
+
+**Do not repeat:** “neocine 5.4 kernel swap without full Android rebuild” (`BAIKAL-QUIESCE-MATRIX.json` / remaining matrix).
+
+**Upstream source:** [feeRnt/ps4-linux-12xx](https://github.com/feeRnt/ps4-linux-12xx) `v5.4.247__neocine-1.1` (CUH-7216B tested). This repo has **no** in-tree feeRnt build pipeline yet.
+
 
 ## How to update this file
 
