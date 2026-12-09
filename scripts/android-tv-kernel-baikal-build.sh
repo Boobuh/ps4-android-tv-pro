@@ -305,9 +305,16 @@ if [[ -f "$REL/kernel/baikal-nohz-idle.fragment" ]]; then
   grep -q '^# CONFIG_NO_HZ_FULL is not set' "$BUILD_ROOT/.config" || echo '# CONFIG_NO_HZ_FULL is not set' >>"$BUILD_ROOT/.config"
   sed -i.bak '/^CONFIG_NO_HZ_FULL=y$/d' "$BUILD_ROOT/.config" || true
 fi
+# b249: TICK_CPU_ACCOUNTING before olddefconfig (neocine parity / K8 sole axis).
+if [[ -f "$REL/kernel/baikal-tick-accounting.fragment" ]]; then
+  sed -i.bak 's|^CONFIG_VIRT_CPU_ACCOUNTING_GEN=y|# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set|;s|^# CONFIG_TICK_CPU_ACCOUNTING is not set|CONFIG_TICK_CPU_ACCOUNTING=y|' "$BUILD_ROOT/.config"
+  sed -i.bak '/^CONFIG_VIRT_CPU_ACCOUNTING_GEN=y$/d' "$BUILD_ROOT/.config" || true
+  grep -q '^# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set' "$BUILD_ROOT/.config" || echo '# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set' >>"$BUILD_ROOT/.config"
+  grep -q '^CONFIG_TICK_CPU_ACCOUNTING=y' "$BUILD_ROOT/.config" || echo 'CONFIG_TICK_CPU_ACCOUNTING=y' >>"$BUILD_ROOT/.config"
+fi
 rm -f "$BUILD_ROOT/.config.bak"
 make -C "$DEPS" O="$BUILD_ROOT" olddefconfig
-# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU / PSI / NO_HZ — always re-apply.
+# olddefconfig can revert CONFIG_CMDLINE / DRM_AMDGPU / PSI / NO_HZ / tick accounting — always re-apply.
 while IFS= read -r line || [[ -n "$line" ]]; do
   [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
   key="${line%%=*}"
@@ -351,6 +358,18 @@ if [[ -f "$REL/kernel/baikal-nohz-idle.fragment" ]]; then
     echo '# CONFIG_NO_HZ_FULL is not set' >>"$BUILD_ROOT/.config"
   fi
 fi
+# b249: re-assert TICK_CPU_ACCOUNTING after olddefconfig.
+if [[ -f "$REL/kernel/baikal-tick-accounting.fragment" ]]; then
+  if grep -q '^CONFIG_VIRT_CPU_ACCOUNTING_GEN=y' "$BUILD_ROOT/.config"; then
+    sed -i.bak 's|^CONFIG_VIRT_CPU_ACCOUNTING_GEN=y|# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set|' "$BUILD_ROOT/.config"
+  elif ! grep -q '^# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set' "$BUILD_ROOT/.config"; then
+    echo '# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set' >>"$BUILD_ROOT/.config"
+  fi
+  sed -i.bak 's|^# CONFIG_TICK_CPU_ACCOUNTING is not set|CONFIG_TICK_CPU_ACCOUNTING=y|' "$BUILD_ROOT/.config"
+  grep -q '^CONFIG_TICK_CPU_ACCOUNTING=y' "$BUILD_ROOT/.config" || echo 'CONFIG_TICK_CPU_ACCOUNTING=y' >>"$BUILD_ROOT/.config"
+  # Drop GEN select residue so choice stays tick-based.
+  sed -i.bak '/^CONFIG_VIRT_CPU_ACCOUNTING_GEN=y$/d' "$BUILD_ROOT/.config" || true
+fi
 rm -f "$BUILD_ROOT/.config.bak"
 if ! grep -qE '^CONFIG_CMDLINE="(acpi=off )?pci=nocrs' "$BUILD_ROOT/.config"; then
   echo "ERROR: Baikal CONFIG_CMDLINE missing after olddefconfig"
@@ -374,6 +393,16 @@ fi
 if grep -q '^CONFIG_NO_HZ_FULL=y' "$BUILD_ROOT/.config"; then
   echo "ERROR: CONFIG_NO_HZ_FULL must be disabled for b248 K7"
   grep 'NO_HZ' "$BUILD_ROOT/.config" || true
+  exit 1
+fi
+if ! grep -q '^CONFIG_TICK_CPU_ACCOUNTING=y' "$BUILD_ROOT/.config"; then
+  echo "ERROR: Baikal CONFIG_TICK_CPU_ACCOUNTING=y required for b249 K8 (neocine parity)"
+  grep -E 'TICK_CPU_ACCOUNTING|VIRT_CPU_ACCOUNTING' "$BUILD_ROOT/.config" || true
+  exit 1
+fi
+if grep -q '^CONFIG_VIRT_CPU_ACCOUNTING_GEN=y' "$BUILD_ROOT/.config"; then
+  echo "ERROR: CONFIG_VIRT_CPU_ACCOUNTING_GEN must be disabled for b249 K8"
+  grep -E 'TICK_CPU_ACCOUNTING|VIRT_CPU_ACCOUNTING' "$BUILD_ROOT/.config" || true
   exit 1
 fi
 # panic=0 (b169+) preferred for soft-reboot/scratch; panic=30 also acceptable (b156).

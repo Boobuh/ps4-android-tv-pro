@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "host": "macOS Docker Desktop linux/amd64 (Apple Silicon host)",
   "command": "ATV_KERNEL_FAST=0 bash scripts/android-tv-build-live.sh kernel",
   "samples": [
@@ -28,6 +28,19 @@
       "result": "ok",
       "bzImage_crc32": "0xb2da207f",
       "bzImage_bytes": 9831424
+    },
+    {
+      "id": "b249-tick-accounting",
+      "date": "2026-12-09",
+      "atv_kernel_fast": 0,
+      "note": "ATV_KERNEL_FAST=0",
+      "ended_at_utc": "2026-12-09T02:11:22.606Z",
+      "elapsed_ms": 5126000,
+      "elapsed_s": 5126.0,
+      "elapsed_human": "85m 26.000s",
+      "result": "ok",
+      "bzImage_crc32": "0x297f19a6",
+      "bzImage_bytes": 9827328
     }
   ],
   "predict": {
@@ -38,11 +51,12 @@
       "baseline_ms": 5641000,
       "await_block_until_ms": 6488000,
       "await_human": "~108.1 min (max FAST=0 \u00d7 1.15)",
-      "poll_pattern": "Kernel wall time:",
-      "note": "b247 warm ~18m; b248 after Docker restart ~94m \u2014 await uses max.",
+      "poll_pattern": "Kernel wall time: [0-9]",
+      "note": "Pattern needs [0-9] so wait-hint echo of poll_pattern= does not false-match. Await uses max sample.",
       "from_samples": [
         "b247-psi-off",
-        "b248-nohz-idle"
+        "b248-nohz-idle",
+        "b249-tick-accounting"
       ]
     },
     "incremental_fast1": {

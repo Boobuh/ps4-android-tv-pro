@@ -1,0 +1,5 @@
+# b249 K8: simple tick cputime accounting (neocine 5.4 parity).
+# Android 6.15 defaulted to VIRT_CPU_ACCOUNTING_GEN (context-tracking overhead).
+# Re-assert after olddefconfig — choice may flip GEN back on.
+CONFIG_TICK_CPU_ACCOUNTING=y
+# CONFIG_VIRT_CPU_ACCOUNTING_GEN is not set

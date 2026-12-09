@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "closed_matrices": [
     "baikal_quiesce_iommu_msi_gpu_8cells",
     "orbis_handoff_through_stage9",
@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b248-nohz-idle",
-  "policy": "One axis per PKG. K6 b247 PSI=n \u2192 No. K7 b248 = CONFIG_NO_HZ_IDLE=y / NO_HZ_FULL=n (neocine tick parity).",
+  "active_build": "1.1-b249-tick-accounting",
+  "policy": "One axis per PKG. K7 b248 NO_HZ_IDLE \u2192 No. K8 b249 = CONFIG_TICK_CPU_ACCOUNTING=y / VIRT_CPU_ACCOUNTING_GEN=n (neocine cputime parity).",
   "axes": {
     "observability": [
       "uart",
@@ -64,7 +64,7 @@
       "status": "no",
       "build": "b243",
       "priority": 1,
-      "note": "Through b247 PSI-off still orbis-pre-jump-cleared / 15s hard. K7 next."
+      "note": "Through b248 NO_HZ_IDLE still orbis-pre-jump-cleared / 15s hard. K8 next."
     },
     "O3": {
       "axis": "observability",
@@ -266,10 +266,18 @@
     "K7": {
       "axis": "kernel_stack",
       "name": "config_no_hz_idle",
-      "status": "shipped",
+      "status": "no",
       "build": "b248",
       "priority": 1,
-      "note": "Sole new axis: CONFIG_NO_HZ_IDLE=y / NO_HZ_FULL=n. Keep PSI off + =m + preempt=voluntary + G2."
+      "note": "2026-12-09 ~02:42 deep-pull: stamp b248; CRC 0xb2da207f; stage9/state2; orbis-pre-jump-cleared; 15s hard. NO_HZ_IDLE ruled out as sole hang."
+    },
+    "K8": {
+      "axis": "kernel_stack",
+      "name": "config_tick_cpu_accounting",
+      "status": "shipped",
+      "build": "b249",
+      "priority": 1,
+      "note": "Sole new axis: CONFIG_TICK_CPU_ACCOUNTING=y / VIRT_CPU_ACCOUNTING_GEN=n. Keep NO_HZ_IDLE + PSI off + =m + preempt=voluntary + G2."
     }
   },
   "do_not_repeat": [
@@ -312,10 +320,11 @@
     "K3 nomodeset alone as sole pre-/init fix (b244 No)",
     "K4 strip console=tty0+fbcon=* alone as sole pre-/init fix (b245 No)",
     "K5 preempt=voluntary alone as sole pre-/init fix (b246 No)",
-    "K6 CONFIG_PSI=n alone as sole pre-/init fix (b247 No)"
+    "K6 CONFIG_PSI=n alone as sole pre-/init fix (b247 No)",
+    "K7 CONFIG_NO_HZ_IDLE alone as sole pre-/init fix (b248 No)"
   ],
   "notes_latest": {
-    "b247_pull": "2026-12-08 launcher 5/5 crc 0xe5163aee; orbis-pre-jump-cleared; 15s hard. K6 No.",
-    "b248_shipped": "K7 NO_HZ_IDLE. Success=bootstrap phase=android-init. If No \u2192 tick mode ruled out; next maxcpus=1 or VIRT_CPU_ACCOUNTING_GEN off."
+    "b248_pull": "2026-12-09 ~02:42 stamp b248 crc 0xb2da207f; orbis-pre-jump-cleared; 15s hard. K7 No.",
+    "b249_shipped": "K8 TICK_CPU_ACCOUNTING. Success=bootstrap phase=android-init. If No \u2192 accounting ruled out; next maxcpus=1 or UART O1."
   }
 }
