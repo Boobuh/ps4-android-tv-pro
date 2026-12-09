@@ -277,7 +277,7 @@
       "status": "no",
       "build": "b249",
       "priority": 1,
-      "note": "2026-12-09 ~04:25 user: black/white LED 15s hard. FTP data-channel timed out \u2014 no CRC re-verify. Tick accounting ruled out as sole hang."
+      "note": "2026-12-09 ~05:34 nexHEN deep-pull: stamp b249; CRC 0x297f19a6; stage9/state2; orbis-pre-jump-cleared; 15s hard. Tick accounting ruled out."
     },
     "K9": {
       "axis": "cmdline",
@@ -333,8 +333,8 @@
     "K8 CONFIG_TICK_CPU_ACCOUNTING alone as sole pre-/init fix (b249 No)"
   ],
   "notes_latest": {
-    "b249_report": "2026-12-09 ~04:25 user 15s hard black/white; FTP data channel dead. K8 No.",
-    "b250_shipped": "K9 maxcpus=1. Success=bootstrap phase=android-init. If No \u2192 SMP ruled out; next UART O1.",
-    "ftp_note": "2026-12-09 GoldHEN FTP control OK / data channel timeout \u2014 restart FTP payload or soft-reboot Orbis before deep-pull/upload."
+    "b249_pull": "2026-12-09 ~05:34 stamp b249 crc 0x297f19a6; orbis-pre-jump-cleared; 15s hard. K8 No.",
+    "b250_uploaded": "K9 maxcpus=1 uploaded via nexHEN FTP to /data/pkg + /data/nexHEN/pkgs. Install \u2192 open once \u2192 soft reboot \u2192 deep-pull.",
+    "nexhen": "Services up: FTP 2121, klog 3232, binsrv 9090, PKG 12800, elfldr 9021. Restart Daemon recovers FTP without full reboot."
   }
 }

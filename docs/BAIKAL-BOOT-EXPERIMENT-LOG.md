@@ -130,7 +130,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K5** | Kernel | `preempt=voluntary` (PREEMPT_DYNAMIC) | **1** | **No (b246)** | **2026-12-08 ~07:26** stage9 OK; still pre-/init. preempt=voluntary **ruled out** as sole hang. |
 | **K6** | Kernel | `CONFIG_PSI=n` (neocine parity rebuild) | **1** | **No (b247)** | **2026-12-08** stage9 OK; CRC `0xe5163aee`; still pre-/init. PSI-off **ruled out** as sole hang. |
 | **K7** | Kernel | `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n` | **1** | **No (b248)** | **2026-12-09 ~02:42** stage9 OK; CRC `0xb2da207f`; still pre-/init. NO_HZ_IDLE **ruled out** as sole hang. |
-| **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **No (b249)** | **2026-12-09** user: black / white LED **15s hard**. FTP data-channel dead (no CRC re-verify). Tick accounting **ruled out** as sole hang. |
+| **K8** | Kernel | `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n` | **1** | **No (b249)** | **2026-12-09 ~05:34** stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. Tick accounting **ruled out**. |
 | **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **Shipped (b250)** | After K8 No — SMP bring-up isolate. Same kernel CRC as b249; bootargs-only PKG. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
@@ -319,7 +319,7 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b246 preempt-vol | `0x1d665d07` / initrd `0xfc8507ef` | **K5:** +`preempt=voluntary`; splash AA expand + rim thicken; SFO **01.56** | **No** | **2026-12-08 ~07:26** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — preempt **ruled out** |
 | b247 psi-off | `0xe5163aee` / initrd `0xfc8507ef` | **K6:** `CONFIG_PSI=n` kernel rebuild; keep =m + preempt=voluntary + G2; SFO **01.57** | **No** | **2026-12-08 ~07:58/+22:02** launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared`; white LED **15s hard** — PSI **ruled out** |
 | b248 nohz-idle | `0xb2da207f` / initrd `0xfc8507ef` | **K7:** `CONFIG_NO_HZ_IDLE=y` / `NO_HZ_FULL=n`; keep PSI off + =m + preempt=voluntary + G2; SFO **01.58** | **No** | **2026-12-09 ~02:42** stamp b248; launcher stage9/state2; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; white LED **15s hard** — NO_HZ_IDLE **ruled out** |
-| b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **No** | **2026-12-09** user black/white LED **15s hard**; FTP data-channel timed out (no stamp re-pull) — tick accounting **ruled out** |
+| b249 tick-accounting | `0x297f19a6` / initrd `0xfc8507ef` | **K8:** `CONFIG_TICK_CPU_ACCOUNTING=y` / `VIRT_CPU_ACCOUNTING_GEN=n`; keep NO_HZ_IDLE + PSI off + =m + G2; SFO **01.59** | **No** | **2026-12-09 ~05:34** deep-pull (nexHEN FTP): stamp b249; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; white LED **15s hard** — tick accounting **ruled out** |
 | b250 maxcpus1 | `0x297f19a6` / initrd `0xfc8507ef` | **K9:** +`maxcpus=1` (sole new axis; same kernel); SFO **01.60** | **?** | **2026-12-09** shipping — Package Install → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
@@ -491,7 +491,9 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 
 **Latest ship:** **b250** `1.1-b250-maxcpus1` — **K9** `maxcpus=1`; same kernel as b249 (`0x297f19a6`); keep tick accounting + NO_HZ_IDLE + PSI off + =m + G2.
 
-**Latest console report (2026-12-09 ~04:25):** **b249** — user: black HDMI / white LED **15s hard**. GoldHEN FTP **data channel timed out** (control OK; RETR/STOR hang) — no deep-pull stamp. Same failure class → **K8 No**. **Next: b250 maxcpus=1.**
+**Latest pull (2026-12-09 ~05:34, nexHEN FTP):** **b249** — stamp OK; stage9/state2; CRC `0x297f19a6`; still `orbis-pre-jump-cleared`; 15s hard. **K8 No**. Note: boot-verify size mismatch (HDD 9831424 vs expected 9827328) — reinstall b250 + open app once. **Next: b250 maxcpus=1.**
+
+**Ops note (nexHEN):** FTP `:2121`, klog `:3232`, BIN loader `:9090`, PKG install API `:12800`, ELF `:9021`. Toolbox can **Restart Daemon** / **Reload ShellUI** without full reboot (helps FTP recovery). PKGs also land in `/data/nexHEN/pkgs/`.
 
 **Prior pull (2026-12-09 ~02:42):** **b248** — NO_HZ_IDLE; stage9 OK; CRC `0xb2da207f`; still `orbis-pre-jump-cleared`; 15s hard. **K7 No** — tick mode ruled out as sole hang.
 
