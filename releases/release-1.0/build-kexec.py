@@ -60,6 +60,7 @@ def build(define,directory):
     mgv=_flag('ATV_MINIMAL_GPU_VRAM')
     mgs=_flag('ATV_MINIMAL_GPU_SOFTRESET')
     msd=_flag('ATV_MINIMAL_GPU_SDMA_RESET')
+    ogc=_flag('ATV_ORBIS_GPU_CLEAR')
     extra=(
         '-fcf-protection=none -mno-sse -mno-sse2 -mno-mmx -msoft-float '
         '-Wa,--noexecstack -Wl,--no-warn-rwx-segments '
@@ -67,7 +68,7 @@ def build(define,directory):
         f'-DATV_L2_SKIP_ORBIS_IDENT={l2i} -DATV_L2_SKIP_PAGE0_MEMSET={l2p} '
         f'-DATV_SKIP_GPU_FW={sgf} -DATV_SKIP_GPU_FREQ={sfreq} '
         f'-DATV_MINIMAL_GPU_VRAM={mgv} -DATV_MINIMAL_GPU_SOFTRESET={mgs} '
-        f'-DATV_MINIMAL_GPU_SDMA_RESET={msd}'
+        f'-DATV_MINIMAL_GPU_SDMA_RESET={msd} -DATV_ORBIS_GPU_CLEAR={ogc}'
     )
     subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),
         'EXTRA_CFLAGS='+extra],check=True)

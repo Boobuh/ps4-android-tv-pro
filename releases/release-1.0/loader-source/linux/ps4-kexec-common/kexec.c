@@ -26,6 +26,34 @@
 #ifndef ATV_SKIP_GPU_FREQ
 #define ATV_SKIP_GPU_FREQ 0
 #endif
+#ifndef ATV_ORBIS_GPU_CLEAR
+#define ATV_ORBIS_GPU_CLEAR 0
+#endif
+
+#if ATV_ORBIS_GPU_CLEAR
+/*
+ * Clear dirty Gladius while Orbis is still alive (sys_kexec prepare).
+ * G1/K1-f proved the same MMIO in cpu_quiesce_gate hangs pre-/init.
+ * fail0verflow sequence + udelay; NOT eeply 0x30005 / HDMI pin block.
+ */
+static void atv_orbis_gpu_clear_dirty(void)
+{
+    kern.printf("ATV kexec: Orbis-side GPU clear (pre-quiesce)\n");
+    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; /* Halt RLC */
+    *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; /* Halt CP */
+    *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; /* Halt MEC */
+    *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; /* Halt SDMA0 */
+    *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; /* Halt SDMA1 */
+    *(volatile u64 *)PA_TO_DM(0xe4808020) |= 0x10003;
+    udelay(50);
+    *(volatile u64 *)PA_TO_DM(0xe4808020) &= ~0x10003;
+    udelay(50);
+    *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
+    udelay(50);
+    *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+    udelay(50);
+}
+#endif
 
 u8 sb_id = 0;
 
@@ -419,6 +447,10 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     kern.update_vddnp(0x12);
 #endif
 
+#if ATV_ORBIS_GPU_CLEAR
+    /* Dirty-GPU clear each boot from code (Orbis alive). Quiesce stays G2-only. */
+    atv_orbis_gpu_clear_dirty();
+#endif
 
     // Copy in the kernel's setup sectors whole (boot params are built from
     // them), then stage its protected-mode code in pieces bound for

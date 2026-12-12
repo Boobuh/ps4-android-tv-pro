@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b259-k1g-amdgpu-dpm0",
-  "policy": "Anchor b239 G2 VRAM-only HDMI Yes. No kexec SDMA/softreset MMIO (G1+K1-f hang). No IRQ cmdline. K1-g = amdgpu.dpm=0 on pure G2. Hard-unplug if GPU dirty.",
+  "active_build": "1.1-b260-k1h-orbis-gpu-clear",
+  "policy": "Anchor b239. Ban quiesce SDMA/softreset (G1/K1-f). Ban IRQ cmdline. Dirty GPU: clear in Orbis prepare (K1-h), not quiesce. See docs/BAIKAL-CLEARLY-BREAKS.md",
   "axes": {
     "observability": [
       "uart",
@@ -349,15 +349,23 @@
       "status": "no",
       "build": "b258",
       "priority": 1,
-      "note": "2026-12-12 ~09:18: stage9 OK; orbis-pre-jump-cleared; SDMA MMIO hang class like G1. Do not re-enable."
+      "note": "2026-12-12 ~09:18 and ~09:42 re-pull: still b258 on console; orbis-pre-jump-cleared. CLEARLY BREAKS. b259 never Package-Installed."
     },
     "K1g": {
       "axis": "gpu",
       "name": "amdgpu_dpm0_pure_g2",
-      "status": "shipped",
+      "status": "not_installed",
       "build": "b259",
+      "priority": 2,
+      "note": "FTP shipped but 2026-12-12 ~09:42 pull still stamp b258 / APP_VER 01.68 \u2014 user did not Package Install."
+    },
+    "K1h": {
+      "axis": "gpu",
+      "name": "orbis_prequiesce_gpu_clear",
+      "status": "shipped",
+      "build": "b260",
       "priority": 1,
-      "note": "Pure G2 + amdgpu.dpm=0 only. Success=Initialized amdgpu / HDMI. Prefer hard-unplug before install."
+      "note": "Sole axis: fail0verflow softreset+udelay in sys_kexec while Orbis alive. Quiesce=G2 only. Success=Initialized amdgpu/HDMI."
     }
   },
   "do_not_repeat": [
@@ -417,17 +425,20 @@
     "amdgpu.msi=0 alone on R2 keep (b257 No \u2014 cik_ih sw_init -22)",
     "further PCI IRQ cmdline as sole HDMI fix after biosirq+msi0 No",
     "SDMA halt/softreset MMIO after configure_vram (b258 K1-f No \u2014 pre-/init hang)",
-    "any kexec SDMA/GRBM softreset poke on Baikal Pro without new evidence (G1+K1-f)"
+    "any kexec SDMA/GRBM softreset poke on Baikal Pro without new evidence (G1+K1-f)",
+    "re-test b259 without Package Install (HDD stamp stayed b258)"
   ],
   "notes_latest": {
-    "b258_pull": "2026-12-12 ~09:18 K1-f No: orbis-pre-jump-cleared after SDMA halt/reset.",
-    "b259_shipped": "K1-g pure G2 + amdgpu.dpm=0. Anchor b239. Hard-unplug recommended.",
-    "anchor": "b239 HDMI Yes \u2014 match G2+clean args; never SDMA MMIO from kexec."
+    "b258_repull": "2026-12-12 ~09:42 still b258; K1-f confirmed No.",
+    "b259": "never installed (stamp stayed 01.68 / b258).",
+    "b260_shipped": "K1-h Orbis-side GPU clear each boot. MUST Package Install.",
+    "dirty_gpu_from_code": "Yes via Orbis prepare; No via quiesce MMIO."
   },
   "closest_working": {
     "build": "b239",
     "result": "HDMI + Arch Yes",
     "stack": "neocine 5.4 + Nazky rescue + G2 configure_vram only + vram1024 + clean R2 bootargs",
     "note": "Only HDMI Yes. b255 same stack /init+sdma-110. Any SDMA/softreset MMIO \u2192 pre-/init hang."
-  }
+  },
+  "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }

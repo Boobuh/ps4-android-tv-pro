@@ -61,6 +61,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b258, 2026-12-12 ~09:18):** **SDMA halt/reset No** — pre-/init hang. Ban kexec SDMA/GRBM softreset on this Pro (with G1).
 
+**Clearly breaks:** [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md) — quiesce SDMA/softreset, biosirq, amdgpu.msi=0, …
+
 **Closest working (anchor):** **b239** — G2 `configure_vram` only + neocine + Nazky rescue → **HDMI + Arch**. Later identical assets → sdma0 -110 (dirty GPU). Do not wander from this stack.
 
 **Milestone (b257, 2026-12-12 ~09:03):** **`amdgpu.msi=0` No** — `/init` still Yes but GPU fails earlier (`cik_ih` **-22**). Anchor remains **b239** HDMI Yes (G2 VRAM-only); IRQ cmdline abandoned.
@@ -150,7 +152,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K1-d** | GPU | `pci=biosirq` on R2 keep | **1** | **No (b256)** | **2026-12-12 ~08:52** pre-/init regression (`orbis-pre-jump-cleared`). |
 | **K1-e** | GPU | `amdgpu.msi=0` on R2 keep | **1** | **No (b257)** | **/init Yes** but **cik_ih -22** (worse than sdma -110). |
 | **K1-f** | GPU | G2 + **SDMA halt/reset only** | **1** | **No (b258)** | **2026-12-12 ~09:18** pre-/init hang (G1-class). |
-| **K1-g** | GPU | pure G2 + `amdgpu.dpm=0` | **1** | **Shipped (b259)** | No SDMA MMIO; classic PS4 dpm off. |
+| **K1-g** | GPU | pure G2 + `amdgpu.dpm=0` | **2** | **Not installed** | FTP’d; pull stayed **b258** — never Package Install. |
+| **K1-h** | GPU | **Orbis-side** GPU clear (pre-quiesce) | **1** | **Shipped (b260)** | Clear dirty GPU from code each boot; quiesce=G2. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -172,7 +175,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** **Hard-unplug 30s** (clear dirty GPU) → Package Install **b259** (`1.1-b259-k1g-amdgpu-dpm0`) → open once → soft reboot → deep-pull. Success = `Initialized amdgpu` / HDMI like **b239**. K1-f SDMA MMIO ruled out.
+**Suggested order:** Package Install **b260** (`1.1-b260-k1h-orbis-gpu-clear`) — **must install** (b259 was skipped). Open once → soft reboot → deep-pull. Success = `Initialized amdgpu` / HDMI. Dirty GPU cleared in Orbis prepare. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
 
 ---
 
@@ -348,7 +351,9 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b256 k1d-pci-biosirq | `0xffffffff` / initrd `0x4d943cbe` | **K1-d:** +`pci=biosirq`; SFO **01.66** | **No** | **2026-12-12 ~08:52** stage9 OK; bootargs+biosirq on console; **orbis-pre-jump-cleared**; user blue+white 3–5s — biosirq **regressed** vs K1-c `/init` |
 | b257 k1e-amdgpu-msi0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-e:** +`amdgpu.msi=0`; SFO **01.67** | **No** | **2026-12-12 ~09:03** `/init` Yes; **cik_ih sw_init -22**; blue+white 3–5s — MSI off breaks IH |
 | b258 k1f-sdma-halt | `0xffffffff` / initrd `0x4d943cbe` | **K1-f:** G2 + SDMA halt/reset; SFO **01.68** | **No** | **2026-12-12 ~09:18** stage9 OK; **orbis-pre-jump-cleared** — SDMA MMIO hang like G1 |
-| b259 k1g-amdgpu-dpm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-g:** pure G2 + `amdgpu.dpm=0`; SFO **01.69** | **?** | **2026-12-12** shipping — hard-unplug → Package Install → open once → soft reboot → deep-pull |
+| b258 k1f-sdma-halt | *(repull)* | **K1-f confirmed** | **No** | **2026-12-12 ~09:42** still on console; `orbis-pre-jump-cleared` — **CLEARLY BREAKS** |
+| b259 k1g-amdgpu-dpm0 | — | **K1-g:** pure G2 + `amdgpu.dpm=0`; SFO **01.69** | **not installed** | FTP’d; HDD stamp never updated |
+| b260 k1h-orbis-gpu-clear | `0xffffffff` / initrd `0x4d943cbe` | **K1-h:** Orbis prepare GPU clear + G2 quiesce; SFO **01.70** | **?** | **2026-12-12** shipping — **Package Install required** → open once → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -517,7 +522,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b259** `1.1-b259-k1g-amdgpu-dpm0` — pure G2 + `amdgpu.dpm=0` after K1-f SDMA MMIO No.
+**Latest ship:** **b260** `1.1-b260-k1h-orbis-gpu-clear` — Orbis-side dirty-GPU clear; see BAIKAL-CLEARLY-BREAKS.md.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 
