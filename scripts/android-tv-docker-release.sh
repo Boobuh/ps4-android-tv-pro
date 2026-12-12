@@ -32,18 +32,28 @@ if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
   export ATV_SKIP_INITRAMFS_PIN=1
   export ATV_INITRAMFS_PROBE=0
   bash "$ROOT/scripts/android-tv-r2-sync-assets.sh"
-  # K1-d: sole axis pci=biosirq (b255 dmesg: can't find IRQ for PCI INT A → sdma0 -110).
-  if [[ "${ATV_R2_BIOSIRQ:-}" == 1 ]]; then
-    args="$ROOT/build/android-tv-assets/bootargs.txt"
-    if ! grep -q 'pci=biosirq' "$args"; then
+  # Optional sole-axis bootarg append on R2 keep (mutually exclusive levers).
+  args="$ROOT/build/android-tv-assets/bootargs.txt"
+  append_bootarg() {
+    local flag="$1" tag="$2"
+    if ! grep -q -F "$flag" "$args"; then
       tr -d '\n' <"$args" >"$args.tmp"
-      printf ' pci=biosirq\n' >>"$args.tmp"
+      printf ' %s\n' "$flag" >>"$args.tmp"
       mv "$args.tmp" "$args"
       if [[ -d "$ROOT/build/android-tv-package/assets" ]]; then
         cp -f "$args" "$ROOT/build/android-tv-package/assets/bootargs.txt"
       fi
-      echo "K1-d: appended pci=biosirq → bootargs $(wc -c <"$args")B"
+      echo "$tag: appended $flag → bootargs $(wc -c <"$args")B"
     fi
+  }
+  # K1-d: pci=biosirq — No (b256): regressed to pre-/init.
+  if [[ "${ATV_R2_BIOSIRQ:-}" == 1 ]]; then
+    append_bootarg 'pci=biosirq' 'K1-d'
+  fi
+  # K1-e: amdgpu.msi=0 — b239 HDMI Yes w/ same INT-A warning; b255 sdma0 -110.
+  # Prefer amdgpu-scoped MSI off over pci=biosirq (early PCI regression).
+  if [[ "${ATV_R2_AMDGPU_MSI0:-}" == 1 ]]; then
+    append_bootarg 'amdgpu.msi=0' 'K1-e'
   fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"

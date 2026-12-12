@@ -59,6 +59,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
+**Milestone (b256, 2026-12-12 ~08:52):** **`pci=biosirq` No** — regresses past K1-c `/init` (bootstrap stuck `orbis-pre-jump-cleared`). b239 already showed HDMI **with** the same PCI INT A warning → IRQ hint was wrong sole axis.
+
 **Milestone (b255, 2026-12-12 ~08:14):** **R2 `/init` Yes again** via ATV kexec — `phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`, Arch.img present. HDMI still No: amdgpu GLADIUS **sdma0 ring test -110** (missing PCI INT A). Blue LED blink ≠ pre-/init white freeze. Android probe (K1-a/b) ruled out as `/init` path.
 
 **Milestone (b239, 2026-12-08 ~04:26):** **HDMI + on-screen logs Yes** — G2 `configure_vram` only (no softreset). User saw live kernel/init output, then **psxitarch Arch** (R2 expected — neocine rescue `switch_root`s Arch.img, not Lineage). **Next:** **b240** Android 6.15.4 + Lineage initramfs with the same VRAM-only loader path.
@@ -139,7 +141,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K1-a** | Stack | neocine 5.4 + Android **probe** + android-pro args | **1** | **No (b253)** | **2026-12-09 ~08:29** launcher 5/5; stage9; still pre-/init — 5.4 also dies here. |
 | **K1-b** | Stack | same + **R2 bootargs/vram=1024** | **1** | **No (b254)** | **2026-12-12** still pre-/init; user **blue blink 3–5s** (Partial vs white 15s). |
 | **K1-c** | Stack | **Full R2 keep** (Nazky rescue initrd) | **1** | **Partial (b255)** | **/init Yes** (`r2-pre-switch-root`); HDMI No — **sdma0 -110**. |
-| **K1-d** | GPU | `pci=biosirq` on R2 keep | **1** | **Shipped (b256)** | dmesg: missing PCI INT A → SDMA timeout. |
+| **K1-d** | GPU | `pci=biosirq` on R2 keep | **1** | **No (b256)** | **2026-12-12 ~08:52** pre-/init regression (`orbis-pre-jump-cleared`). |
+| **K1-e** | GPU | `amdgpu.msi=0` on R2 keep | **1** | **Shipped (b257)** | b239 HDMI Yes w/ same INT-A warn; target sdma -110. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -161,7 +164,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** Package Install **b256** (`1.1-b256-k1d-pci-biosirq`) → open once → soft reboot → deep-pull. Success = no `sdma0` -110 + HDMI/Arch. K1-c already proved `/init`; Android probe ruled out as sole path.
+**Suggested order:** Package Install **b257** (`1.1-b257-k1e-amdgpu-msi0`) → open once → soft reboot → deep-pull. Success = `Initialized amdgpu` / HDMI/Arch. K1-d biosirq ruled out; INT-A warn ≠ fatal (b239).
 
 ---
 
@@ -334,7 +337,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b253 k1a-neocine-probe | `0xffffffff` / initrd `0x0d4de28a` | **K1-a:** neocine + Android probe + android-pro args/vram4096; SFO **01.63** | **No** | **2026-12-09 ~08:29** stamp b253; launcher 5/5; stage9/state2; still `orbis-pre-jump-cleared` — 5.4+probe under android-pro path **ruled out** as sole fix |
 | b254 k1b-r2-cmdline-probe | `0xffffffff` / initrd `0xebdc548b` | **K1-b:** neocine+Android probe + R2 bootargs/vram1024; SFO **01.64** | **No** | **2026-12-12 ~07:23** host `10.0.1.11`; launcher 5/5; stage9; still `orbis-pre-jump-cleared`; user **mostly blue LED blink every 3–5s** (b227-class Partial) — Android probe under R2 env **ruled out** for /init |
 | b255 k1c-r2-full-keep | `0xffffffff` / initrd `0x4d943cbe` | **K1-c:** full R2 keep; SFO **01.65** | **Partial** | **2026-12-12 ~08:14** `/init` Yes `phase=r2-pre-switch-root` neocine 5.4; VRAM 1024M; **sdma0 -110** Fatal GPU; user **blue blink 3–5s** — Nazky rescue OK; Gladius IRQ/SDMA next |
-| b256 k1d-pci-biosirq | `0xffffffff` / initrd `0x4d943cbe` | **K1-d:** +`pci=biosirq` (sole axis); SFO **01.66** | **?** | **2026-12-12** shipping — Package Install → open once → soft reboot → deep-pull |
+| b256 k1d-pci-biosirq | `0xffffffff` / initrd `0x4d943cbe` | **K1-d:** +`pci=biosirq`; SFO **01.66** | **No** | **2026-12-12 ~08:52** stage9 OK; bootargs+biosirq on console; **orbis-pre-jump-cleared**; user blue+white 3–5s — biosirq **regressed** vs K1-c `/init` |
+| b257 k1e-amdgpu-msi0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-e:** +`amdgpu.msi=0` (no biosirq); SFO **01.67** | **?** | **2026-12-12** shipping — Package Install → open once → soft reboot → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -503,7 +507,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b256** `1.1-b256-k1d-pci-biosirq` — **K1-d** `pci=biosirq` after K1-c /init Yes + sdma0 -110.
+**Latest ship:** **b257** `1.1-b257-k1e-amdgpu-msi0` — **K1-e** `amdgpu.msi=0` after K1-d biosirq No.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 
