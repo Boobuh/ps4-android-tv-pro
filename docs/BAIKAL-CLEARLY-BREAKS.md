@@ -31,7 +31,8 @@ Anchor that worked: **b239** G2 `configure_vram` only → HDMI + Arch.
 - Do **not** poke Gladius engine regs from Orbis or quiesce (beyond G2 `configure_vram`).
 - Stay on **pure G2** (b239/b255 `/init` path). Attack `sdma0` -110 from **Linux cmdline / driver**.
 - Tried No for HDMI: `dpm=0`, `aspm=0`, IRQ cmdline.
-- **b264 K1-k No:** `cg_mask=0`/`pg_mask=0` regressed to pre-`/init`. Next: return pure G2 (b255/b263 stack) without CG/PG.
+- **b264 K1-k No:** `cg_mask=0`/`pg_mask=0` regressed to pre-`/init`.
+- **b265 K1-l:** pure G2 + `amdgpu.runpm=0`.
 
 ## Closest working (do not abandon)
 
