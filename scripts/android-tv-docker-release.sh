@@ -24,7 +24,18 @@ source "$ROOT/scripts/lib/atv-runtime-preflight.sh"
 source "$ROOT/scripts/lib/atv-payload-preflight.sh"
 # shellcheck source=lib/atv-boot-profile.sh
 source "$ROOT/scripts/lib/atv-boot-profile.sh"
-if [[ "${ATV_K1A_NEOCINE_PROBE:-}" == 1 ]]; then
+if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
+  # K1-c: full R2 keep (neocine + Nazky Arch rescue + R2 bootargs/vram) control.
+  export ATV_ALLOW_R2_REFERENCE=1
+  export ATV_BOOT_PROFILE="${ATV_BOOT_PROFILE:-r2}"
+  export ATV_SKIP_INITRAMFS_REPACK=1
+  export ATV_SKIP_INITRAMFS_PIN=1
+  export ATV_INITRAMFS_PROBE=0
+  bash "$ROOT/scripts/android-tv-r2-sync-assets.sh"
+  atv_boot_profile_assert_clean "$ROOT"
+  echo "baikal earlycon preflight: skipped (R2 full keep)"
+  echo "initramfs pin check: skipped (R2 Nazky rescue != Android runtime-inputs)"
+elif [[ "${ATV_K1A_NEOCINE_PROBE:-}" == 1 ]]; then
   # K1-a/b: neocine bzImage + probe initrd (not a silent Arch R2 ship).
   # MODE=a android-pro args/vram4096; MODE=b R2 bootargs/vram1024 (sole axis vs a).
   export ATV_ALLOW_R2_REFERENCE=1
@@ -33,17 +44,17 @@ if [[ "${ATV_K1A_NEOCINE_PROBE:-}" == 1 ]]; then
   export ATV_INITRAMFS_PROBE=1
   bash "$ROOT/scripts/android-tv-k1a-prepare-assets.sh"
   atv_boot_profile_assert_clean "$ROOT"
+  if [[ "${ATV_K1_MODE:-a}" == "b" ]]; then
+    echo "baikal earlycon preflight: skipped (K1-b R2 cmdline)"
+  else
+    atv_baikal_no_earlycon_preflight "$ROOT"
+  fi
 else
   atv_boot_profile_sync_assets "$ROOT"
   atv_boot_profile_assert_clean "$ROOT"
-fi
-atv_runtime_preflight "$ROOT"
-# K1-b uses R2 my_edid/tty0 cmdline — skip android-pro earlycon/bootargs gate.
-if [[ "${ATV_K1A_NEOCINE_PROBE:-}" == 1 && "${ATV_K1_MODE:-a}" == "b" ]]; then
-  echo "baikal earlycon preflight: skipped (K1-b R2 cmdline)"
-else
   atv_baikal_no_earlycon_preflight "$ROOT"
 fi
+atv_runtime_preflight "$ROOT"
 
 mkdir -p "$(dirname "$LOG")"
 ATV_RELEASE_INCREMENTAL="${ATV_RELEASE_INCREMENTAL:-1}"

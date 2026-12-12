@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-09",
+  "updated": "2026-12-12",
   "closed_matrices": [
     "baikal_quiesce_iommu_msi_gpu_8cells",
     "orbis_handoff_through_stage9",
@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b254-k1b-r2-cmdline-probe",
-  "policy": "One axis per PKG. K1-a b253 neocine+probe+android-pro \u2192 No. K1-b b254 = same neocine+probe with R2 bootargs/vram1024.",
+  "active_build": "1.1-b255-k1c-r2-full-keep",
+  "policy": "One axis per PKG. K1-b b254 neocine+Android-probe+R2 args \u2192 No (/init) Partial (blue blink 3-5s). K1-c b255 = full R2 keep control.",
   "axes": {
     "observability": [
       "uart",
@@ -205,7 +205,7 @@
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "K1-a No under android-pro args. K1-b tests R2 cmdline/vram with probe. Full Lineage still deferred."
+      "note": "K1-a/b No for /init with Android probe. K1-c = R2 full keep control. Blue blink on K1-b = progress vs white 15s."
     },
     "K2": {
       "axis": "kernel_stack",
@@ -314,10 +314,18 @@
     "K1b": {
       "axis": "kernel_stack",
       "name": "neocine_probe_r2_cmdline_vram1024",
-      "status": "shipped",
+      "status": "no",
       "build": "b254",
       "priority": 1,
-      "note": "Sole new axis vs K1-a: R2 bootargs + vram=1024. Same neocine + Android probe + G2."
+      "note": "2026-12-12 ~07:23: stamp b254; launcher 5/5 R2 args/vram1024; stage9; orbis-pre-jump-cleared. User: mostly BLUE blink every 3-5s (b227-class). Android probe under R2 env still pre-/init."
+    },
+    "K1c": {
+      "axis": "kernel_stack",
+      "name": "r2_full_keep_control",
+      "status": "shipped",
+      "build": "b255",
+      "priority": 1,
+      "note": "Sole axis vs K1-b: Nazky Arch rescue initrd from b239 keep (not Android probe). Reconfirm R2 Yes."
     }
   },
   "do_not_repeat": [
@@ -368,10 +376,11 @@
     "neocine 5.4 kernel swap without full Android rebuild (K1)",
     "K11 CONFIG_HZ_PERIODIC alone as sole pre-/init fix (b252 No)",
     "further 6.15 tick/cmdline micro-toggles without UART or K1 evidence",
-    "K1-a neocine+Android probe+android-pro args/vram4096 alone (b253 No)"
+    "K1-a neocine+Android probe+android-pro args/vram4096 alone (b253 No)",
+    "K1-b neocine+Android probe+R2 bootargs/vram1024 alone (b254 No /init; Partial blue blink)"
   ],
   "notes_latest": {
-    "b253_pull": "2026-12-09 ~08:29 stamp b253; neocine+probe; launcher 5/5; orbis-pre-jump-cleared. K1-a No \u2014 5.4 also dies with Android-shaped probe under android-pro path.",
-    "b254_shipped": "K1-b R2 cmdline+vram1024 + neocine + probe. Success=phase=k1a-neocine-probe. If No \u2192 probe/initrd class under ATV (not android-pro args alone); UART O1."
+    "b254_pull": "2026-12-12 ~07:23 host 10.0.1.11; stamp b254; launcher 5/5; still orbis-pre-jump-cleared; user blue blink 3-5s.",
+    "b255_shipped": "K1-c full R2 keep. Success=phase=r2-pre-switch-root / HDMI Arch. If No \u2192 loader regression since b239; if Yes \u2192 Android probe/initrd is the hang class."
   }
 }
