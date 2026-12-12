@@ -12,6 +12,7 @@ Anchor that worked: **b239** G2 `configure_vram` only → HDMI + Arch.
 | `pci=biosirq` | K1-d b256 | pre-/init regression vs K1-c | Early PCI IRQ path kills `/init` |
 | `amdgpu.msi=0` | K1-e b257 | `/init` Yes but `cik_ih` sw_init **-22** | Worse than sdma0 -110 |
 | `amdgpu.aspm=0` alone on pure G2 | K1-j b263 | `/init` Yes; same **sdma0 -110** as b255 | ASPM off ≠ SDMA unwedge |
+| `amdgpu.cg_mask=0` + `pg_mask=0` | K1-k b264 | `orbis-pre-jump-cleared`; blue/white 1–2s; **15s hard** | Regressed past b263 `/init`; ban CG/PG mask pair |
 | Android probe initrd on neocine | K1-a/b b253/b254 | no `/init` | Nazky rescue is the `/init` path |
 | 6.15 tick/cmdline micro-toggles | K2–K11 | white 15s pre-/init | Exhausted; not the Gladius layer |
 | Treat “can't find IRQ for PCI INT A” as sole HDMI cause | — | b239 HDMI **Yes** with same warn | Red herring |
@@ -30,7 +31,7 @@ Anchor that worked: **b239** G2 `configure_vram` only → HDMI + Arch.
 - Do **not** poke Gladius engine regs from Orbis or quiesce (beyond G2 `configure_vram`).
 - Stay on **pure G2** (b239/b255 `/init` path). Attack `sdma0` -110 from **Linux cmdline / driver**.
 - Tried No for HDMI: `dpm=0`, `aspm=0`, IRQ cmdline.
-- **b264 K1-k:** `amdgpu.cg_mask=0 amdgpu.pg_mask=0` (disable CG/PG).
+- **b264 K1-k No:** `cg_mask=0`/`pg_mask=0` regressed to pre-`/init`. Next: return pure G2 (b255/b263 stack) without CG/PG.
 
 ## Closest working (do not abandon)
 

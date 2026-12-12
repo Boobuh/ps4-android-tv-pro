@@ -386,10 +386,10 @@
     "K1k": {
       "axis": "gpu",
       "name": "pure_g2_amdgpu_cgpg0",
-      "status": "shipped",
+      "status": "no",
       "build": "b264",
       "priority": 1,
-      "note": "cg_mask=0 pg_mask=0 on pure G2. MUST Package Install 01.74."
+      "note": "2026-12-12 ~10:59: stamp b264; stage9; orbis-pre-jump-cleared. CG/PG mask pair CLEARLY BREAKS (/init regression vs b263)."
     }
   },
   "do_not_repeat": [

@@ -162,7 +162,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K1-h** | GPU | **Orbis-side** GPU clear+softreset | **1** | **No (b261)** | **2026-12-12 ~10:08** pre-/init; 15s hard — softreset banned in Orbis too. |
 | **K1-i** | GPU | Orbis **halt-only** (no softreset) | **1** | **No (b262)** | **2026-12-12 ~10:23** pre-/init; 15s hard — **any Orbis engine MMIO banned**. |
 | **K1-j** | GPU | pure G2 + `amdgpu.aspm=0` | **1** | **No (b263)** | **/init Yes**; HDMI No — **sdma0 -110** (same as b255). |
-| **K1-k** | GPU | pure G2 + `cg_mask=0`/`pg_mask=0` | **1** | **Shipped (b264)** | Disable CG/PG for wedged SDMA; keep pure G2. |
+| **K1-k** | GPU | pure G2 + `cg_mask=0`/`pg_mask=0` | **1** | **No (b264)** | **2026-12-12 ~10:59** pre-/init regression vs b263. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -366,7 +366,7 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b261 k1h-orbis-gpu-clear | `0xffffffff` / initrd `0x4d943cbe` | **K1-h:** Orbis GPU clear+softreset + G2; SFO **01.71** | **No** | **2026-12-12 ~10:08** stamp OK; stage9; **orbis-pre-jump-cleared**; user long white → blue/white **1–2s** + **15s hard** — **CLEARLY BREAKS** (softreset class) |
 | b262 k1i-orbis-gpu-halt | `0xffffffff` / initrd `0x4d943cbe` | **K1-i:** Orbis halt-only + G2; SFO **01.72** | **No** | **2026-12-12 ~10:23** stamp OK; stage9; **orbis-pre-jump-cleared**; blue/white **1–2s** + **15s hard** — **CLEARLY BREAKS** (any Orbis engine MMIO) |
 | b263 k1j-amdgpu-aspm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-j:** pure G2 + `amdgpu.aspm=0`; SFO **01.73** | **No** | **2026-12-12 ~10:42** `/init` Yes `r2-pre-switch-root`; **sdma0 -110**; blue/white 1–2s — aspm0 ≠ HDMI |
-| b264 k1k-amdgpu-cgpg0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-k:** pure G2 + `cg_mask=0`/`pg_mask=0`; SFO **01.74** | **?** | **2026-12-12** shipping — **Package Install** → open once → deep-pull |
+| b264 k1k-amdgpu-cgpg0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-k:** pure G2 + `cg_mask=0`/`pg_mask=0`; SFO **01.74** | **No** | **2026-12-12 ~10:59** stamp OK; stage9; bootargs had cg/pg; **orbis-pre-jump-cleared** — **CLEARLY BREAKS** (regressed `/init`) |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
