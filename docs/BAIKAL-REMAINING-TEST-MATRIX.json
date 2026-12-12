@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b263-k1j-amdgpu-aspm0",
-  "policy": "Anchor b239. Ban ALL Orbis/quiesce Gladius engine MMIO. IRQ+dpm0 No. Pure G2 + amdgpu.aspm=0 (K1-j). See BAIKAL-CLEARLY-BREAKS.md",
+  "active_build": "1.1-b264-k1k-amdgpu-cgpg0",
+  "policy": "Anchor b239. Ban Orbis engine MMIO. IRQ+dpm0+aspm0 No for HDMI. Pure G2 + cg/pg mask 0 (K1-k). See BAIKAL-CLEARLY-BREAKS.md",
   "axes": {
     "observability": [
       "uart",
@@ -378,10 +378,18 @@
     "K1j": {
       "axis": "gpu",
       "name": "pure_g2_amdgpu_aspm0",
-      "status": "shipped",
+      "status": "no",
       "build": "b263",
       "priority": 1,
-      "note": "Orbis halt off; G2 only; +amdgpu.aspm=0. MUST Package Install 01.73. Prefer cold power once."
+      "note": "2026-12-12 ~10:42: /init Yes r2-pre-switch-root; sdma0 -110 Fatal \u2014 same as b255. aspm0 No for HDMI."
+    },
+    "K1k": {
+      "axis": "gpu",
+      "name": "pure_g2_amdgpu_cgpg0",
+      "status": "shipped",
+      "build": "b264",
+      "priority": 1,
+      "note": "cg_mask=0 pg_mask=0 on pure G2. MUST Package Install 01.74."
     }
   },
   "do_not_repeat": [
@@ -446,11 +454,12 @@
     "amdgpu.dpm=0 alone on R2/G2 as sdma/-110 fix (b259 No \u2014 same Fatal as b255)",
     "DRAM/page wipe as sole fix for Gladius sdma0 -110 (not implicated; e820/VRAM identical Yes vs No)",
     "Orbis GPU clear+softreset (b261 K1-h No \u2014 pre-/init hang like G1/K1-f)",
-    "Orbis GPU halt-only (b262 K1-i No \u2014 pre-/init; any Orbis engine MMIO)"
+    "Orbis GPU halt-only (b262 K1-i No \u2014 pre-/init; any Orbis engine MMIO)",
+    "amdgpu.aspm=0 alone on pure G2 (b263 K1-j No \u2014 same sdma0 -110)"
   ],
   "notes_latest": {
-    "b262_pull": "2026-12-12 ~10:23 K1-i No: orbis-pre-jump-cleared; 15s hard.",
-    "b263_shipped": "K1-j pure G2 + amdgpu.aspm=0 (SFO 01.73). Package Install required."
+    "b263_pull": "2026-12-12 ~10:42 K1-j No: /init Yes; sdma0 -110.",
+    "b264_shipped": "K1-k cg/pg mask 0 (SFO 01.74). Package Install required."
   },
   "closest_working": {
     "build": "b239",

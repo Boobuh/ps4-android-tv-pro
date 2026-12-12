@@ -58,9 +58,14 @@ if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
   if [[ "${ATV_R2_AMDGPU_DPM0:-}" == 1 ]]; then
     append_bootarg 'amdgpu.dpm=0' 'K1-g'
   fi
-  # K1-j: amdgpu.aspm=0 on pure G2 (Orbis halt/softreset banned — pre-/init).
+  # K1-j: amdgpu.aspm=0 — No (b263): /init Yes; same sdma0 -110.
   if [[ "${ATV_R2_AMDGPU_ASPM0:-}" == 1 ]]; then
     append_bootarg 'amdgpu.aspm=0' 'K1-j'
+  fi
+  # K1-k: disable CG/PG (wedged Gladius / sdma -110 class).
+  if [[ "${ATV_R2_AMDGPU_CGPG0:-}" == 1 ]]; then
+    append_bootarg 'amdgpu.cg_mask=0' 'K1-k'
+    append_bootarg 'amdgpu.pg_mask=0' 'K1-k'
   fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"
