@@ -29,12 +29,14 @@
 #ifndef ATV_ORBIS_GPU_CLEAR
 #define ATV_ORBIS_GPU_CLEAR 0
 #endif
+#ifndef ATV_ORBIS_GPU_HALT
+#define ATV_ORBIS_GPU_HALT 0
+#endif
 
 #if ATV_ORBIS_GPU_CLEAR
 /*
- * Clear dirty Gladius while Orbis is still alive (sys_kexec prepare).
- * G1/K1-f proved the same MMIO in cpu_quiesce_gate hangs pre-/init.
- * fail0verflow sequence + udelay; NOT eeply 0x30005 / HDMI pin block.
+ * Banned (b261 K1-h): softreset bits in Orbis → pre-/init hang (G1/K1-f class).
+ * Kept compiled-out for ban documentation; do not enable.
  */
 static void atv_orbis_gpu_clear_dirty(void)
 {
@@ -51,6 +53,24 @@ static void atv_orbis_gpu_clear_dirty(void)
     *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140;
     udelay(50);
     *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+    udelay(50);
+}
+#endif
+
+#if ATV_ORBIS_GPU_HALT
+/*
+ * K1-i: halt engines only while Orbis alive — NO softreset (0x8020 / 0xe60).
+ * Softreset in Orbis (K1-h) and quiesce (G1/K1-f) both hang pre-/init.
+ * Quiesce stays G2 configure_vram only (b239 anchor).
+ */
+static void atv_orbis_gpu_halt_engines(void)
+{
+    kern.printf("ATV kexec: Orbis-side GPU halt-only (no softreset)\n");
+    *(volatile u64 *)PA_TO_DM(0xe480c300) = 0; /* Halt RLC */
+    *(volatile u64 *)PA_TO_DM(0xe48086d8) = 0x15000000; /* Halt CP */
+    *(volatile u64 *)PA_TO_DM(0xe4808234) = 0x50000000; /* Halt MEC */
+    *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; /* Halt SDMA0 */
+    *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; /* Halt SDMA1 */
     udelay(50);
 }
 #endif
@@ -448,8 +468,10 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
 #endif
 
 #if ATV_ORBIS_GPU_CLEAR
-    /* Dirty-GPU clear each boot from code (Orbis alive). Quiesce stays G2-only. */
     atv_orbis_gpu_clear_dirty();
+#elif ATV_ORBIS_GPU_HALT
+    /* Halt-only dirty-GPU nudge (no softreset). Quiesce stays G2-only. */
+    atv_orbis_gpu_halt_engines();
 #endif
 
     // Copy in the kernel's setup sectors whole (boot params are built from

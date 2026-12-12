@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b261-k1h-orbis-gpu-clear",
-  "policy": "Anchor b239. Ban quiesce SDMA/softreset, IRQ cmdline, amdgpu.dpm=0. Dirty GPU (not RAM) \u2014 Orbis prepare clear (K1-h). See BAIKAL-CLEARLY-BREAKS.md",
+  "active_build": "1.1-b262-k1i-orbis-gpu-halt",
+  "policy": "Anchor b239. Ban ALL softreset (quiesce + Orbis). IRQ cmdline + dpm0 No. Dirty GPU \u2014 try Orbis halt-only (K1-i). See BAIKAL-CLEARLY-BREAKS.md",
   "axes": {
     "observability": [
       "uart",
@@ -362,10 +362,18 @@
     "K1h": {
       "axis": "gpu",
       "name": "orbis_prequiesce_gpu_clear",
-      "status": "shipped",
+      "status": "no",
       "build": "b261",
       "priority": 1,
-      "note": "2026-12-12 ~10:02 FTP OK. Orbis fail0verflow clear each boot; quiesce G2. MUST Package Install 01.71 (prior console still b259 sdma0 -110)."
+      "note": "2026-12-12 ~10:08: stamp b261; stage9 OK; orbis-pre-jump-cleared; long white + blue/white 1-2s + 15s hard. Softreset in Orbis CLEARLY BREAKS."
+    },
+    "K1i": {
+      "axis": "gpu",
+      "name": "orbis_prequiesce_gpu_halt_only",
+      "status": "shipped",
+      "build": "b262",
+      "priority": 1,
+      "note": "Halt RLC/CP/MEC/SDMA only (no softreset). Quiesce G2. Closest to b239 after K1-h ban. MUST Package Install 01.72."
     }
   },
   "do_not_repeat": [
@@ -428,12 +436,12 @@
     "any kexec SDMA/GRBM softreset poke on Baikal Pro without new evidence (G1+K1-f)",
     "re-test b259 without Package Install (HDD stamp stayed b258)",
     "amdgpu.dpm=0 alone on R2/G2 as sdma/-110 fix (b259 No \u2014 same Fatal as b255)",
-    "DRAM/page wipe as sole fix for Gladius sdma0 -110 (not implicated; e820/VRAM identical Yes vs No)"
+    "DRAM/page wipe as sole fix for Gladius sdma0 -110 (not implicated; e820/VRAM identical Yes vs No)",
+    "Orbis GPU clear+softreset (b261 K1-h No \u2014 pre-/init hang like G1/K1-f)"
   ],
   "notes_latest": {
-    "b259_pull": "2026-12-12 ~09:51 K1-g No: /init Yes; sdma0 -110; blue+white 3-5s.",
-    "dirty_memory": "Not necessary for sdma -110. Dirty GPU engines are.",
-    "b261_shipped": "K1-h Orbis GPU clear (SFO 01.71). Package Install required."
+    "b261_pull": "2026-12-12 ~10:08 K1-h No: orbis-pre-jump-cleared; 15s hard.",
+    "b262_shipped": "K1-i Orbis halt-only (SFO 01.72). Package Install required."
   },
   "closest_working": {
     "build": "b239",
