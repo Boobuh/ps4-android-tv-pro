@@ -1,12 +1,11 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b255-k1c-r2-full-keep"
+#define ATV_BUILD_ID "1.1-b256-k1d-pci-biosirq"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.65"
-/* b255 K1-c: b254 K1-b (neocine+Android probe+R2 args/vram1024) launcher 5/5,
- * stage9 OK, still orbis-pre-jump-cleared. User: mostly BLUE LED blink every
- * 3–5s (b227-class Partial — ICC/kernel more alive than white 15s hard).
- * Sole new axis vs K1-b: restore full R2 keep initrd (Nazky Arch rescue) —
- * control that b239 path still reaches /init. Success=phase=r2-pre-switch-root. */
+#define ATV_APP_VER "01.66"
+/* b256 K1-d: b255 K1-c reached /init (phase=r2-pre-switch-root, neocine 5.4) but
+ * amdgpu GLADIUS sdma0 ring test failed (-110); dmesg: can't find IRQ for PCI INT A.
+ * User blue blink 3–5s = post-/init GPU fail (not pre-/init white 15s).
+ * Sole new axis: pci=biosirq on R2 keep bootargs. Keep full R2 + G2 + vram1024. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

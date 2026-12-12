@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b255-k1c-r2-full-keep",
-  "policy": "One axis per PKG. K1-b b254 neocine+Android-probe+R2 args \u2192 No (/init) Partial (blue blink 3-5s). K1-c b255 = full R2 keep control.",
+  "active_build": "1.1-b256-k1d-pci-biosirq",
+  "policy": "One axis per PKG. K1-c b255 /init Yes but amdgpu sdma0 -110. K1-d b256 = pci=biosirq (dmesg IRQ hint).",
   "axes": {
     "observability": [
       "uart",
@@ -205,7 +205,7 @@
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "K1-a/b No for /init with Android probe. K1-c = R2 full keep control. Blue blink on K1-b = progress vs white 15s."
+      "note": "K1-c /init Yes on neocine+Nazky. Next is Gladius sdma IRQ (K1-d). Full Lineage still deferred."
     },
     "K2": {
       "axis": "kernel_stack",
@@ -309,7 +309,7 @@
       "status": "no",
       "build": "b253",
       "priority": 1,
-      "note": "2026-12-09 ~08:29: stamp b253; launcher 5/5 neocine+probe; stage9; orbis-pre-jump-cleared. 5.4+Android-probe under android-pro args also pre-/init."
+      "note": "No for /init. Superseded: K1-c proved Nazky rescue reaches /init; Android probe was hang class."
     },
     "K1b": {
       "axis": "kernel_stack",
@@ -317,15 +317,23 @@
       "status": "no",
       "build": "b254",
       "priority": 1,
-      "note": "2026-12-12 ~07:23: stamp b254; launcher 5/5 R2 args/vram1024; stage9; orbis-pre-jump-cleared. User: mostly BLUE blink every 3-5s (b227-class). Android probe under R2 env still pre-/init."
+      "note": "No for /init with Android probe+R2 args. Blue blink then was still pre-/init; K1-c shows blue can also be post-/init GPU fail."
     },
     "K1c": {
       "axis": "kernel_stack",
       "name": "r2_full_keep_control",
-      "status": "shipped",
+      "status": "partial",
       "build": "b255",
       "priority": 1,
-      "note": "Sole axis vs K1-b: Nazky Arch rescue initrd from b239 keep (not Android probe). Reconfirm R2 Yes."
+      "note": "2026-12-12 ~08:14: /init Yes phase=r2-pre-switch-root neocine 5.4; VRAM 1024M; GLADIUS probe then sdma0 -110 Fatal GPU init. Blue blink 3-5s post-/init. Android probe was the pre-/init hang class."
+    },
+    "K1d": {
+      "axis": "gpu",
+      "name": "pci_biosirq_r2_keep",
+      "status": "shipped",
+      "build": "b256",
+      "priority": 1,
+      "note": "Sole axis: pci=biosirq. Success=HDMI / no sdma0 -110 / Arch desktop."
     }
   },
   "do_not_repeat": [
@@ -377,10 +385,12 @@
     "K11 CONFIG_HZ_PERIODIC alone as sole pre-/init fix (b252 No)",
     "further 6.15 tick/cmdline micro-toggles without UART or K1 evidence",
     "K1-a neocine+Android probe+android-pro args/vram4096 alone (b253 No)",
-    "K1-b neocine+Android probe+R2 bootargs/vram1024 alone (b254 No /init; Partial blue blink)"
+    "K1-b neocine+Android probe+R2 bootargs/vram1024 alone (b254 No /init; Partial blue blink)",
+    "treat K1-c as pre-/init failure (it reached r2-pre-switch-root)",
+    "Android probe as path to /init on neocine (K1-a/b No; K1-c Nazky Yes)"
   ],
   "notes_latest": {
-    "b254_pull": "2026-12-12 ~07:23 host 10.0.1.11; stamp b254; launcher 5/5; still orbis-pre-jump-cleared; user blue blink 3-5s.",
-    "b255_shipped": "K1-c full R2 keep. Success=phase=r2-pre-switch-root / HDMI Arch. If No \u2192 loader regression since b239; if Yes \u2192 Android probe/initrd is the hang class."
+    "b255_pull": "2026-12-12 ~08:14 /init Yes; sdma0 -110; blue blink 3-5s. K1-c Partial (HDMI No).",
+    "b256_shipped": "K1-d pci=biosirq. Success=no sdma0 -110 + HDMI/Arch."
   }
 }

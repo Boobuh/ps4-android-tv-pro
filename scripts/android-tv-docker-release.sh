@@ -25,13 +25,26 @@ source "$ROOT/scripts/lib/atv-payload-preflight.sh"
 # shellcheck source=lib/atv-boot-profile.sh
 source "$ROOT/scripts/lib/atv-boot-profile.sh"
 if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
-  # K1-c: full R2 keep (neocine + Nazky Arch rescue + R2 bootargs/vram) control.
+  # K1-c/d: full R2 keep (neocine + Nazky Arch rescue + R2 bootargs/vram).
   export ATV_ALLOW_R2_REFERENCE=1
   export ATV_BOOT_PROFILE="${ATV_BOOT_PROFILE:-r2}"
   export ATV_SKIP_INITRAMFS_REPACK=1
   export ATV_SKIP_INITRAMFS_PIN=1
   export ATV_INITRAMFS_PROBE=0
   bash "$ROOT/scripts/android-tv-r2-sync-assets.sh"
+  # K1-d: sole axis pci=biosirq (b255 dmesg: can't find IRQ for PCI INT A → sdma0 -110).
+  if [[ "${ATV_R2_BIOSIRQ:-}" == 1 ]]; then
+    args="$ROOT/build/android-tv-assets/bootargs.txt"
+    if ! grep -q 'pci=biosirq' "$args"; then
+      tr -d '\n' <"$args" >"$args.tmp"
+      printf ' pci=biosirq\n' >>"$args.tmp"
+      mv "$args.tmp" "$args"
+      if [[ -d "$ROOT/build/android-tv-package/assets" ]]; then
+        cp -f "$args" "$ROOT/build/android-tv-package/assets/bootargs.txt"
+      fi
+      echo "K1-d: appended pci=biosirq → bootargs $(wc -c <"$args")B"
+    fi
+  fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"
   echo "initramfs pin check: skipped (R2 Nazky rescue != Android runtime-inputs)"
