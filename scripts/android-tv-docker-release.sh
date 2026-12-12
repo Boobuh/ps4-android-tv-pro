@@ -58,6 +58,10 @@ if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
   if [[ "${ATV_R2_AMDGPU_DPM0:-}" == 1 ]]; then
     append_bootarg 'amdgpu.dpm=0' 'K1-g'
   fi
+  # K1-j: amdgpu.aspm=0 on pure G2 (Orbis halt/softreset banned — pre-/init).
+  if [[ "${ATV_R2_AMDGPU_ASPM0:-}" == 1 ]]; then
+    append_bootarg 'amdgpu.aspm=0' 'K1-j'
+  fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"
   echo "initramfs pin check: skipped (R2 Nazky rescue != Android runtime-inputs)"

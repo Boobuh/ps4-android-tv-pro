@@ -59,6 +59,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
+**Milestone (b262, 2026-12-12 ~10:23):** **Orbis GPU halt-only No** — same pre-/init hang. **Any Orbis Gladius engine MMIO banned** (halt or softreset).
+
 **Milestone (b261, 2026-12-12 ~10:08):** **Orbis GPU clear+softreset No** — same pre-/init hang as G1/K1-f even with Orbis IRQs live. Softreset banned everywhere.
 
 **Milestone (b258, 2026-12-12 ~09:18):** **SDMA halt/reset No** — pre-/init hang. Ban kexec SDMA/GRBM softreset on this Pro (with G1).
@@ -156,7 +158,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K1-f** | GPU | G2 + **SDMA halt/reset only** | **1** | **No (b258)** | **2026-12-12 ~09:18** pre-/init hang (G1-class). |
 | **K1-g** | GPU | pure G2 + `amdgpu.dpm=0` | **1** | **No (b259)** | **/init Yes**; HDMI No — **sdma0 -110** (same as b255). |
 | **K1-h** | GPU | **Orbis-side** GPU clear+softreset | **1** | **No (b261)** | **2026-12-12 ~10:08** pre-/init; 15s hard — softreset banned in Orbis too. |
-| **K1-i** | GPU | Orbis **halt-only** (no softreset) | **1** | **Shipped (b262)** | Lighter dirty-GPU nudge; quiesce=G2; clean R2. |
+| **K1-i** | GPU | Orbis **halt-only** (no softreset) | **1** | **No (b262)** | **2026-12-12 ~10:23** pre-/init; 15s hard — **any Orbis engine MMIO banned**. |
+| **K1-j** | GPU | pure G2 + `amdgpu.aspm=0` | **1** | **Shipped (b263)** | Restore b239/b255 `/init` path; new HDMI axis (not IRQ/dpm). |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -178,7 +181,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** Package Install **b262** (`1.1-b262-k1i-orbis-gpu-halt`, SFO **01.72**) → open once → soft reboot → deep-pull. Success = `/init` + `Initialized amdgpu` / HDMI. K1-h softreset-in-Orbis **CLEARLY BREAKS**; try halt-only. Anchor remains **b239**. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
+**Suggested order:** Package Install **b263** (`1.1-b263-k1j-amdgpu-aspm0`, SFO **01.73**) → open once → soft reboot → deep-pull. Prefer **cold power** once if soft-reboot still wedges SDMA. Success = `/init` + `Initialized amdgpu`. Orbis halt/softreset **CLEARLY BREAK**. Anchor **b239**. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
 
 ---
 
@@ -358,7 +361,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b259 k1g-amdgpu-dpm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-g:** +`amdgpu.dpm=0`; SFO **01.69** | **No** | **2026-12-12 ~09:51** `/init` Yes; **sdma0 -110**; blue+white 3–5s — dpm0 ≠ HDMI |
 | b260 k1h-orbis-gpu-clear | — | **K1-h:** Orbis GPU clear; SFO **01.70** | **superseded** | FTP’d; console took b259 instead |
 | b261 k1h-orbis-gpu-clear | `0xffffffff` / initrd `0x4d943cbe` | **K1-h:** Orbis GPU clear+softreset + G2; SFO **01.71** | **No** | **2026-12-12 ~10:08** stamp OK; stage9; **orbis-pre-jump-cleared**; user long white → blue/white **1–2s** + **15s hard** — **CLEARLY BREAKS** (softreset class) |
-| b262 k1i-orbis-gpu-halt | `0xffffffff` / initrd `0x4d943cbe` | **K1-i:** Orbis halt-only (no softreset) + G2; SFO **01.72** | **?** | **2026-12-12** shipping — **Package Install** → open once → soft reboot → deep-pull |
+| b262 k1i-orbis-gpu-halt | `0xffffffff` / initrd `0x4d943cbe` | **K1-i:** Orbis halt-only + G2; SFO **01.72** | **No** | **2026-12-12 ~10:23** stamp OK; stage9; **orbis-pre-jump-cleared**; blue/white **1–2s** + **15s hard** — **CLEARLY BREAKS** (any Orbis engine MMIO) |
+| b263 k1j-amdgpu-aspm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-j:** pure G2 + `amdgpu.aspm=0`; SFO **01.73** | **?** | **2026-12-12** shipping — **Package Install** → open once → soft reboot (cold power OK) → deep-pull |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -527,7 +531,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b262** `1.1-b262-k1i-orbis-gpu-halt` — Orbis halt-only after K1-h softreset No.
+**Latest ship:** **b263** `1.1-b263-k1j-amdgpu-aspm0` — pure G2 + aspm0 after Orbis halt No.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 
