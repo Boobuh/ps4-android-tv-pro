@@ -12,12 +12,20 @@ Anchor that worked: **b239** G2 `configure_vram` only → HDMI + Arch.
 | Android probe initrd on neocine | K1-a/b b253/b254 | no `/init` | Nazky rescue is the `/init` path |
 | 6.15 tick/cmdline micro-toggles | K2–K11 | white 15s pre-/init | Exhausted; not the Gladius layer |
 | Treat “can't find IRQ for PCI INT A” as sole HDMI cause | — | b239 HDMI **Yes** with same warn | Red herring |
+| `amdgpu.dpm=0` alone on pure G2 | K1-g b259 | `/init` Yes; same **sdma0 -110** as b255 | DPM off ≠ SDMA unwedge |
 
-## Dirty GPU — what we know
+## Dirty GPU vs dirty memory
 
-- Soft reboot leaves Gladius SDMA wedged → later boots hit `sdma0` **-110** (b255) despite identical assets to b239.
+| Kind | Needed? | Notes |
+| --- | --- | --- |
+| **Dirty Gladius engines (GPU)** | **Yes** | Soft reboot leaves SDMA wedged → `sdma0` -110 (b255/b259) with same assets as b239 HDMI Yes. |
+| **Dirty system RAM** | **No** for this hang | kexec already loads a fresh kernel/initrd; e820 + page tables rebuilt. VRAM/GART look identical on Yes vs No boots. Clearing DRAM each time is **not** the lever. |
+
+### Dirty GPU — how to clear from code
+
+- Soft reboot leaves Gladius SDMA wedged → later boots hit `sdma0` **-110** (b255/b259) despite identical assets to b239.
 - **Post-quiesce** MMIO clear (G1/K1-f) **hangs** — cannot use.
-- **Code answer (b260):** clear with fail0verflow sequence **in Orbis `sys_kexec` prepare** (IRQs still live), then G2 VRAM-only in quiesce.
+- **Code answer (b260/b261):** clear with fail0verflow sequence **in Orbis `sys_kexec` prepare** (IRQs still live), then G2 VRAM-only in quiesce.
 - Hard-unplug still works as manual fallback if Orbis-side clear fails.
 
 ## Closest working (do not abandon)

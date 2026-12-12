@@ -1,11 +1,11 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b260-k1h-orbis-gpu-clear"
+#define ATV_BUILD_ID "1.1-b261-k1h-orbis-gpu-clear"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.70"
-/* b260 K1-h: pull still showed b258 (b259 never Package-Installed). K1-f SDMA in
- * cpu_quiesce_gate clearly hangs. Answer to dirty GPU from code: clear while Orbis
- * is alive in sys_kexec prepare (fail0verflow + udelay), NOT in quiesce.
- * Quiesce stays pure G2 configure_vram only (b239 anchor). Clean R2 bootargs. */
+#define ATV_APP_VER "01.71"
+/* b261 K1-h: b259 amdgpu.dpm=0 No for HDMI (/init Yes, sdma0 -110 same as b255).
+ * Dirty RAM clear not needed for this class. Dirty GPU engines are — clear in Orbis
+ * sys_kexec prepare (fail0verflow+udelay), NOT quiesce (G1/K1-f hang). Quiesce=G2.
+ * Same axis as b260; SFO bump so Package Install cannot be skipped. Clean R2 args. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

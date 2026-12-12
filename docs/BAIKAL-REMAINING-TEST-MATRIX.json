@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b260-k1h-orbis-gpu-clear",
-  "policy": "Anchor b239. Ban quiesce SDMA/softreset (G1/K1-f). Ban IRQ cmdline. Dirty GPU: clear in Orbis prepare (K1-h), not quiesce. See docs/BAIKAL-CLEARLY-BREAKS.md",
+  "active_build": "1.1-b261-k1h-orbis-gpu-clear",
+  "policy": "Anchor b239. Ban quiesce SDMA/softreset, IRQ cmdline, amdgpu.dpm=0. Dirty GPU (not RAM) \u2014 Orbis prepare clear (K1-h). See BAIKAL-CLEARLY-BREAKS.md",
   "axes": {
     "observability": [
       "uart",
@@ -354,18 +354,18 @@
     "K1g": {
       "axis": "gpu",
       "name": "amdgpu_dpm0_pure_g2",
-      "status": "not_installed",
+      "status": "no",
       "build": "b259",
-      "priority": 2,
-      "note": "FTP shipped but 2026-12-12 ~09:42 pull still stamp b258 / APP_VER 01.68 \u2014 user did not Package Install."
+      "priority": 1,
+      "note": "2026-12-12 ~09:51: stamp b259; /init Yes r2-pre-switch-root; sdma0 -110 Fatal \u2014 same as b255. dpm0 No for HDMI."
     },
     "K1h": {
       "axis": "gpu",
       "name": "orbis_prequiesce_gpu_clear",
       "status": "shipped",
-      "build": "b260",
+      "build": "b261",
       "priority": 1,
-      "note": "Sole axis: fail0verflow softreset+udelay in sys_kexec while Orbis alive. Quiesce=G2 only. Success=Initialized amdgpu/HDMI."
+      "note": "Orbis-side fail0verflow clear each boot; quiesce G2. b260 FTP\u2019d earlier; b261 SFO bump after K1-g No. MUST Package Install."
     }
   },
   "do_not_repeat": [
@@ -426,13 +426,14 @@
     "further PCI IRQ cmdline as sole HDMI fix after biosirq+msi0 No",
     "SDMA halt/softreset MMIO after configure_vram (b258 K1-f No \u2014 pre-/init hang)",
     "any kexec SDMA/GRBM softreset poke on Baikal Pro without new evidence (G1+K1-f)",
-    "re-test b259 without Package Install (HDD stamp stayed b258)"
+    "re-test b259 without Package Install (HDD stamp stayed b258)",
+    "amdgpu.dpm=0 alone on R2/G2 as sdma/-110 fix (b259 No \u2014 same Fatal as b255)",
+    "DRAM/page wipe as sole fix for Gladius sdma0 -110 (not implicated; e820/VRAM identical Yes vs No)"
   ],
   "notes_latest": {
-    "b258_repull": "2026-12-12 ~09:42 still b258; K1-f confirmed No.",
-    "b259": "never installed (stamp stayed 01.68 / b258).",
-    "b260_shipped": "K1-h Orbis-side GPU clear each boot. MUST Package Install.",
-    "dirty_gpu_from_code": "Yes via Orbis prepare; No via quiesce MMIO."
+    "b259_pull": "2026-12-12 ~09:51 K1-g No: /init Yes; sdma0 -110; blue+white 3-5s.",
+    "dirty_memory": "Not necessary for sdma -110. Dirty GPU engines are.",
+    "b261_shipped": "K1-h Orbis GPU clear (SFO 01.71). Package Install required."
   },
   "closest_working": {
     "build": "b239",
