@@ -354,7 +354,7 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b258 k1f-sdma-halt | *(repull)* | **K1-f confirmed** | **No** | **2026-12-12 ~09:42** still on console; `orbis-pre-jump-cleared` — **CLEARLY BREAKS** |
 | b259 k1g-amdgpu-dpm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-g:** +`amdgpu.dpm=0`; SFO **01.69** | **No** | **2026-12-12 ~09:51** `/init` Yes; **sdma0 -110**; blue+white 3–5s — dpm0 ≠ HDMI |
 | b260 k1h-orbis-gpu-clear | — | **K1-h:** Orbis GPU clear; SFO **01.70** | **superseded** | FTP’d; console took b259 instead |
-| b261 k1h-orbis-gpu-clear | `0xffffffff` / initrd `0x4d943cbe` | **K1-h:** Orbis GPU clear + G2; SFO **01.71** | **?** | **2026-12-12** shipping — **Package Install** → open once → soft reboot → deep-pull |
+| b261 k1h-orbis-gpu-clear | `0xffffffff` / initrd `0x4d943cbe` | **K1-h:** Orbis GPU clear + G2; SFO **01.71** | **?** | **2026-12-12 ~10:02** FTP OK (`Android-TV-baikal-kernel.pkg`) — **Package Install 01.71** → open once → soft reboot → deep-pull. Prior pull ~09:51 was still **b259** (`sdma0 -110`) |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

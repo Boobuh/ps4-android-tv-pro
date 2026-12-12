@@ -365,7 +365,7 @@
       "status": "shipped",
       "build": "b261",
       "priority": 1,
-      "note": "Orbis-side fail0verflow clear each boot; quiesce G2. b260 FTP\u2019d earlier; b261 SFO bump after K1-g No. MUST Package Install."
+      "note": "2026-12-12 ~10:02 FTP OK. Orbis fail0verflow clear each boot; quiesce G2. MUST Package Install 01.71 (prior console still b259 sdma0 -110)."
     }
   },
   "do_not_repeat": [
