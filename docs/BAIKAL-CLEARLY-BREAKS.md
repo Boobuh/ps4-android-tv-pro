@@ -38,7 +38,9 @@ Anchor that worked: **b239** G2 `configure_vram` only → HDMI + Arch.
 
 | Build | Result | Stack |
 | --- | --- | --- |
-| **b239** | HDMI + Arch **Yes** | neocine 5.4 + Nazky rescue + G2 VRAM-only + clean R2 bootargs + vram1024 |
-| b255 / b263 | `/init` Yes; HDMI No | same stack (±aspm0); `sdma0` -110 |
-| b259 | `/init` Yes; HDMI No | +`amdgpu.dpm=0`; same `sdma0` -110 |
-| b237 | `/init` Yes; VRAM:0M | proved HDD log rewrite |
+| **b265** | HDMI + Arch **Yes** | neocine 5.4 + Nazky + G2 + `amdgpu.runpm=0` → `Initialized amdgpu` (no sdma -110) |
+| **b239** | HDMI + Arch **Yes** | same G2 stack without runpm0 (earlier) |
+| b255 / b263 | `/init` Yes; HDMI No | G2; `sdma0` -110 |
+| b241 | Android 6.15 clean **No** | pre-/init — Android return still risky |
+
+**Note:** R2 PKG boots **psxitarch Arch by design** (Nazky `switch_root` → `Arch.img`). Android TV needs Lineage initramfs + 6.15 (O2), not Nazky.

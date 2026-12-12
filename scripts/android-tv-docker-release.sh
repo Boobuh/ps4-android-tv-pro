@@ -90,6 +90,30 @@ elif [[ "${ATV_K1A_NEOCINE_PROBE:-}" == 1 ]]; then
   fi
 else
   atv_boot_profile_sync_assets "$ROOT"
+  # O2 Android return: carry b265 HDMI fix onto clean android-pro cmdline.
+  if [[ "${ATV_ANDROID_AMDGPU_RUNPM0:-}" == 1 ]]; then
+    args="$ROOT/build/android-tv-assets/bootargs.txt"
+    # Strip comments/non-ASCII (stray junk must never reach the kernel cmdline).
+    python3 - "$args" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+lines = []
+for line in p.read_text(encoding='utf-8', errors='replace').splitlines():
+    s = line.strip()
+    if not s or s.startswith('#'):
+        continue
+    lines.append(''.join(ch for ch in s if 32 <= ord(ch) < 127))
+text = ' '.join(lines).strip()
+if 'amdgpu.runpm=0' not in text:
+    text = (text + ' amdgpu.runpm=0').strip()
+p.write_text(text + '\n', encoding='ascii')
+print(f'O2: android-pro bootargs {p.stat().st_size}B (runpm0)')
+PY
+    if [[ -d "$ROOT/build/android-tv-package/assets" ]]; then
+      cp -f "$args" "$ROOT/build/android-tv-package/assets/bootargs.txt"
+    fi
+  fi
   atv_boot_profile_assert_clean "$ROOT"
   atv_baikal_no_earlycon_preflight "$ROOT"
 fi

@@ -1,10 +1,11 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b265-k1l-amdgpu-runpm0"
+#define ATV_BUILD_ID "1.1-b266-o2-android-g2-runpm0"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.75"
-/* b265 K1-l: b264 cg/pg No — pre-/init regression vs b263. Ban cg_mask/pg_mask.
- * Restore pure G2 (b239/b255/b263 /init path). Sole new HDMI axis: amdgpu.runpm=0
- * (untried; not IRQ/dpm/aspm/cgpg). No Orbis engine MMIO. Clean R2 args. */
+#define ATV_APP_VER "01.76"
+/* b266 O2: b265 R2 HDMI Yes — Initialized amdgpu (no sdma -110) then Nazky→Arch
+ * (expected). Android return: clean android-pro (6.15 + Lineage initramfs + vram4096),
+ * same G2 loader, +amdgpu.runpm=0 (HDMI fix from b265). No R2 leftovers (b240 lesson).
+ * b241 was clean Android+G2 without runpm0 and died pre-/init — retest with runpm0. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

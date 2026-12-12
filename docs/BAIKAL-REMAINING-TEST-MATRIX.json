@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b265-k1l-amdgpu-runpm0",
-  "policy": "Anchor b239. Ban Orbis engine MMIO + cg/pg. IRQ+dpm0+aspm0 No for HDMI. Pure G2 + runpm0 (K1-l). See BAIKAL-CLEARLY-BREAKS.md",
+  "active_build": "1.1-b266-o2-android-g2-runpm0",
+  "policy": "b265 R2 HDMI Yes. Android return O2-b: clean android-pro + G2 + runpm0. Ban Orbis MMIO/cgpg. See BAIKAL-CLEARLY-BREAKS.md",
   "axes": {
     "observability": [
       "uart",
@@ -394,10 +394,18 @@
     "K1l": {
       "axis": "gpu",
       "name": "pure_g2_amdgpu_runpm0",
-      "status": "shipped",
+      "status": "yes",
       "build": "b265",
       "priority": 1,
-      "note": "Restore pure G2; +amdgpu.runpm=0. MUST Package Install 01.75."
+      "note": "2026-12-12 ~11:26: Initialized amdgpu; no sdma -110; HDMI + psxitarch Arch (R2 Nazky expected)."
+    },
+    "O2b": {
+      "axis": "stack",
+      "name": "android_6_15_lineage_g2_runpm0",
+      "status": "shipped",
+      "build": "b266",
+      "priority": 1,
+      "note": "Clean android-pro (no R2 leftovers) + G2 + runpm0. MUST Package Install 01.76. b241 was pre-/init without runpm0."
     }
   },
   "do_not_repeat": [
@@ -467,14 +475,14 @@
     "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No \u2014 pre-/init regression)"
   ],
   "notes_latest": {
-    "b264_pull": "2026-12-12 ~10:59 K1-k No: orbis-pre-jump-cleared.",
-    "b265_shipped": "K1-l pure G2 + runpm0 (SFO 01.75). Package Install required."
+    "b265_pull": "2026-12-12 ~11:26 HDMI Yes: Initialized amdgpu; Arch via Nazky.",
+    "b266_shipped": "O2-b Android return G2+runpm0 (SFO 01.76). Package Install required."
   },
   "closest_working": {
-    "build": "b239",
+    "build": "b265",
     "result": "HDMI + Arch Yes",
     "stack": "neocine 5.4 + Nazky rescue + G2 configure_vram only + vram1024 + clean R2 bootargs",
-    "note": "Only HDMI Yes. b255 same stack /init+sdma-110. Any SDMA/softreset MMIO \u2192 pre-/init hang."
+    "note": "HDMI Yes with G2+runpm0; R2/Nazky\u2192Arch. Android return is b266."
   },
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }

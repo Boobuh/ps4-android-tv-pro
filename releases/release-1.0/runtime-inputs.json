@@ -1,8 +1,8 @@
 {
   "base_release": "retained-start",
   "base_initramfs_sha256": "b191d815dbbb322b4cedba7ffee89f10a25a8d3e66d2601fb4151bd9d3d52ecb",
-  "initramfs_sha256": "7821967e7932398fa66abe5d19a4069a96652644de9c75c6b4923c06b1e1cce0",
-  "initramfs_bytes": 10202796,
+  "initramfs_sha256": "8c0436f3501030386fd2229ded0839ff03924d5e0bb1bf76a2a64a0e697c846d",
+  "initramfs_bytes": 10201796,
   "kernel_composer_gralloc_bluetooth_unchanged": true,
   "mesa_sha256": "ca0b4228ede6a6763568e6cafd4efc472f7d31eaae7622b03ad8d3dd3c7e545f",
   "bundled_apps_sha256": "847a31ac6bed3066d661a7f59cc907ccc51ce87435d36e207d2f2889a8972094",
@@ -15,10 +15,5 @@
   "power_supervisor_sha256": "e9c8f43cd56082a4b6aea7a4c59635897a1113a981bdedf390289d21c15595f2",
   "power_supervisor_source_sha256": "7335c9c52192543c5c16a1189e026c46c0e67b060d8e60bad3ced402e4127c5a",
   "mt7668_wifi_sha256": "9f58b453c57979f951c9e1528c0f632f86dccad6ad57b55efefde3fe995a29c1",
-  "mt7668_wifi_bytes": 1375399,
-  "expanded_sha256": "9e2402de8168de5e7be68a268f67784e87187d49618d24ebc1b3cb8abe15203b",
-  "expanded_bytes": 28197928,
-  "changed_entries": [
-    "init"
-  ]
+  "mt7668_wifi_bytes": 1375399
 }
