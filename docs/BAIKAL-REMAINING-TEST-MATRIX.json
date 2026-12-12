@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b258-k1f-sdma-halt",
-  "policy": "Focus closest Yes: b239 G2 VRAM-only HDMI. Stop IRQ cmdline (biosirq/msi0). K1-f = SDMA halt+softreset after VRAM (not full G1).",
+  "active_build": "1.1-b259-k1g-amdgpu-dpm0",
+  "policy": "Anchor b239 G2 VRAM-only HDMI Yes. No kexec SDMA/softreset MMIO (G1+K1-f hang). No IRQ cmdline. K1-g = amdgpu.dpm=0 on pure G2. Hard-unplug if GPU dirty.",
   "axes": {
     "observability": [
       "uart",
@@ -346,10 +346,18 @@
     "K1f": {
       "axis": "gpu",
       "name": "sdma_halt_reset_after_vram",
-      "status": "shipped",
+      "status": "no",
       "build": "b258",
       "priority": 1,
-      "note": "G2 + SDMA-only halt/reset (fail0verflow subset). Clean R2 bootargs. Success=Initialized amdgpu / HDMI like b239."
+      "note": "2026-12-12 ~09:18: stage9 OK; orbis-pre-jump-cleared; SDMA MMIO hang class like G1. Do not re-enable."
+    },
+    "K1g": {
+      "axis": "gpu",
+      "name": "amdgpu_dpm0_pure_g2",
+      "status": "shipped",
+      "build": "b259",
+      "priority": 1,
+      "note": "Pure G2 + amdgpu.dpm=0 only. Success=Initialized amdgpu / HDMI. Prefer hard-unplug before install."
     }
   },
   "do_not_repeat": [
@@ -407,17 +415,19 @@
     "pci=biosirq alone on R2 keep as sdma/-110 fix (b256 No \u2014 pre-/init regression)",
     "treat missing PCI INT A warning as sole cause of sdma -110 (b239 HDMI Yes with same warn)",
     "amdgpu.msi=0 alone on R2 keep (b257 No \u2014 cik_ih sw_init -22)",
-    "further PCI IRQ cmdline as sole HDMI fix after biosirq+msi0 No"
+    "further PCI IRQ cmdline as sole HDMI fix after biosirq+msi0 No",
+    "SDMA halt/softreset MMIO after configure_vram (b258 K1-f No \u2014 pre-/init hang)",
+    "any kexec SDMA/GRBM softreset poke on Baikal Pro without new evidence (G1+K1-f)"
   ],
   "notes_latest": {
-    "b257_pull": "2026-12-12 ~09:03 K1-e No/Partial: /init Yes; cik_ih -22; blue+white 3-5s.",
-    "b258_shipped": "K1-f SDMA halt+reset after G2 VRAM. Success=Initialized amdgpu like b239.",
-    "anchor": "b239 HDMI Yes remains the north star; match that stack + unwedge SDMA."
+    "b258_pull": "2026-12-12 ~09:18 K1-f No: orbis-pre-jump-cleared after SDMA halt/reset.",
+    "b259_shipped": "K1-g pure G2 + amdgpu.dpm=0. Anchor b239. Hard-unplug recommended.",
+    "anchor": "b239 HDMI Yes \u2014 match G2+clean args; never SDMA MMIO from kexec."
   },
   "closest_working": {
     "build": "b239",
     "result": "HDMI + Arch Yes",
-    "stack": "neocine 5.4 + Nazky rescue + G2 configure_vram only + vram1024",
-    "note": "Identical assets later hit sdma0 -110 (b255) \u2014 GPU dirty across soft reboots."
+    "stack": "neocine 5.4 + Nazky rescue + G2 configure_vram only + vram1024 + clean R2 bootargs",
+    "note": "Only HDMI Yes. b255 same stack /init+sdma-110. Any SDMA/softreset MMIO \u2192 pre-/init hang."
   }
 }

@@ -50,10 +50,13 @@ if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
   if [[ "${ATV_R2_BIOSIRQ:-}" == 1 ]]; then
     append_bootarg 'pci=biosirq' 'K1-d'
   fi
-  # K1-e: amdgpu.msi=0 — b239 HDMI Yes w/ same INT-A warning; b255 sdma0 -110.
-  # Prefer amdgpu-scoped MSI off over pci=biosirq (early PCI regression).
+  # K1-e: amdgpu.msi=0 — No (b257): cik_ih sw_init -22.
   if [[ "${ATV_R2_AMDGPU_MSI0:-}" == 1 ]]; then
     append_bootarg 'amdgpu.msi=0' 'K1-e'
+  fi
+  # K1-g: amdgpu.dpm=0 on pure G2 (after K1-f SDMA MMIO hang). Classic PS4 Linux.
+  if [[ "${ATV_R2_AMDGPU_DPM0:-}" == 1 ]]; then
+    append_bootarg 'amdgpu.dpm=0' 'K1-g'
   fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"
