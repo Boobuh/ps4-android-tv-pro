@@ -271,6 +271,22 @@ static void baikal_gpu_configure_vram_only(void)
     configure_vram();
 }
 
+/*
+ * SDMA-only halt + softreset (fail0verflow subset). No GFX/CP 0x30005 pulse,
+ * no eeply HDMI pin MMIO — those are the G1 hang class (b238).
+ * Target: unwedge SDMA after prior Fatal probes so ring test can pass (b239).
+ */
+static void baikal_gpu_sdma_halt_reset(void)
+{
+    uart_write_str("kexec: SDMA halt+softreset (b258)...\n");
+    *(volatile u64 *)PA_TO_DM(0xe480d048) = 1; /* Halt SDMA0 */
+    *(volatile u64 *)PA_TO_DM(0xe480d848) = 1; /* Halt SDMA1 */
+    *(volatile u64 *)PA_TO_DM(0xe4800e60) |= 0x00100140; /* Softreset SDMA/GRBM */
+    udelay(50);
+    *(volatile u64 *)PA_TO_DM(0xe4800e60) &= ~0x00100140;
+    udelay(50);
+}
+
 /* tihmstar/eeply Baikal softreset + HDMI pin defaults (ref loader). */
 static void baikal_gpu_softreset(void)
 {
@@ -602,6 +618,10 @@ static void cpu_quiesce_gate(void *arg)
 #else
         uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM only (b239)\n");
         baikal_gpu_configure_vram_only();
+#if defined(ATV_MINIMAL_GPU_SDMA_RESET) && ATV_MINIMAL_GPU_SDMA_RESET
+        /* G2 + SDMA-only (not full G1 softreset). */
+        baikal_gpu_sdma_halt_reset();
+#endif
 #endif
 #else
         uart_write_str("kexec: ATV_MINIMAL_BOOT — Baikal IOMMU/MSI/GPU MMIO omitted\n");

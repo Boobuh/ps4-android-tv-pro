@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b257-k1e-amdgpu-msi0",
-  "policy": "One axis per PKG. K1-d pci=biosirq No (pre-/init). K1-e amdgpu.msi=0 (b239 HDMI w/ same INT-A warn; target sdma -110).",
+  "active_build": "1.1-b258-k1f-sdma-halt",
+  "policy": "Focus closest Yes: b239 G2 VRAM-only HDMI. Stop IRQ cmdline (biosirq/msi0). K1-f = SDMA halt+softreset after VRAM (not full G1).",
   "axes": {
     "observability": [
       "uart",
@@ -205,7 +205,7 @@
       "name": "neocine_5.4_android_full_rebuild",
       "status": "deferred",
       "priority": 5,
-      "note": "K1-c /init Yes. K1-d biosirq No. K1-e amdgpu.msi=0 next for Gladius sdma. Full Lineage deferred."
+      "note": "Anchor on b239 Yes. IRQ levers No. Next is SDMA engine quiesce before jump."
     },
     "K2": {
       "axis": "kernel_stack",
@@ -338,10 +338,18 @@
     "K1e": {
       "axis": "gpu",
       "name": "amdgpu_msi0_r2_keep",
-      "status": "shipped",
+      "status": "no",
       "build": "b257",
       "priority": 1,
-      "note": "Sole axis: amdgpu.msi=0 (no biosirq). b239 proved INT-A warn \u2260 fatal; b255 sdma0 -110. Success=Initialized amdgpu + HDMI/Arch."
+      "note": "2026-12-12 ~09:03: /init Yes; Fatal via cik_ih sw_init -22 (worse than b255 sdma -110). Drop MSI cmdline."
+    },
+    "K1f": {
+      "axis": "gpu",
+      "name": "sdma_halt_reset_after_vram",
+      "status": "shipped",
+      "build": "b258",
+      "priority": 1,
+      "note": "G2 + SDMA-only halt/reset (fail0verflow subset). Clean R2 bootargs. Success=Initialized amdgpu / HDMI like b239."
     }
   },
   "do_not_repeat": [
@@ -397,11 +405,19 @@
     "treat K1-c as pre-/init failure (it reached r2-pre-switch-root)",
     "Android probe as path to /init on neocine (K1-a/b No; K1-c Nazky Yes)",
     "pci=biosirq alone on R2 keep as sdma/-110 fix (b256 No \u2014 pre-/init regression)",
-    "treat missing PCI INT A warning as sole cause of sdma -110 (b239 HDMI Yes with same warn)"
+    "treat missing PCI INT A warning as sole cause of sdma -110 (b239 HDMI Yes with same warn)",
+    "amdgpu.msi=0 alone on R2 keep (b257 No \u2014 cik_ih sw_init -22)",
+    "further PCI IRQ cmdline as sole HDMI fix after biosirq+msi0 No"
   ],
   "notes_latest": {
-    "b256_pull": "2026-12-12 ~08:52 K1-d No: orbis-pre-jump-cleared; pci=biosirq on console; blue+white 3-5s.",
-    "b257_shipped": "K1-e amdgpu.msi=0. Success=Initialized amdgpu / no sdma0 -110 + HDMI.",
-    "b239_vs_b255": "Identical neocine+initrd+vram+packed_vram; b239 Initialized amdgpu, b255 sdma0 -110. Loader GPU path unchanged since b239."
+    "b257_pull": "2026-12-12 ~09:03 K1-e No/Partial: /init Yes; cik_ih -22; blue+white 3-5s.",
+    "b258_shipped": "K1-f SDMA halt+reset after G2 VRAM. Success=Initialized amdgpu like b239.",
+    "anchor": "b239 HDMI Yes remains the north star; match that stack + unwedge SDMA."
+  },
+  "closest_working": {
+    "build": "b239",
+    "result": "HDMI + Arch Yes",
+    "stack": "neocine 5.4 + Nazky rescue + G2 configure_vram only + vram1024",
+    "note": "Identical assets later hit sdma0 -110 (b255) \u2014 GPU dirty across soft reboots."
   }
 }
