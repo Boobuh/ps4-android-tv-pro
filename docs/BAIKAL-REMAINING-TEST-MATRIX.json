@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b268-k1m-nosdma-mask",
-  "policy": "b267 Partial dirty sdma -110 on CRC=b265. b268 K1-m: ip_block_mask skip cik_sdma (keep G2+runpm0). Softreset banned. Ban 6.15 O2.",
+  "active_build": "1.1-b269-r2-restore-b265",
+  "policy": "b268 K1-m nosdma CLEARLY BREAKS (pre-/init). Restore b265 G2+runpm0. Same neocine as ps4-linux-pro; next real delta is ATV kexec vs linux-1024mb softreset \u2014 not cmdline spam, not 6.15.",
   "axes": {
     "observability": [
       "uart",
@@ -418,10 +418,18 @@
     "K1m": {
       "axis": "gpu",
       "name": "ip_block_mask_skip_cik_sdma",
-      "status": "shipped",
+      "status": "no",
       "build": "b268",
       "priority": 1,
-      "note": "amdgpu.ip_block_mask=0xffffffdf + G2+runpm0. Skip SDMA so dirty -110 cannot Fatal whole probe."
+      "note": "2026-12-14 ~22:15: orbis-pre-jump-cleared; blue+white 15s hard. CLEARLY BREAKS \u2014 ban nosdma mask."
+    },
+    "R2s": {
+      "axis": "stack",
+      "name": "restore_b265_after_nosdma",
+      "status": "shipped",
+      "build": "b269",
+      "priority": 1,
+      "note": "Drop ip_block_mask; G2+runpm0 only after b268 No."
     }
   },
   "do_not_repeat": [
@@ -491,15 +499,17 @@
     "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No \u2014 pre-/init regression)",
     "Android 6.15+Lineage clean return with G2\u00b1runpm0 (b241/b266 No \u2014 pre-/init)",
     "treat 15s power-hold as dirty-GPU recovery after pre-/init hang (b267 after b266 still sdma -110)",
-    "ship new cmdline when boot assets CRC-match a Yes build (b267\u2261b265; proves dirty GPU)"
+    "ship new cmdline when boot assets CRC-match a Yes build (b267\u2261b265; proves dirty GPU)",
+    "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No \u2014 pre-/init regression vs b267)"
   ],
   "notes_latest": {
-    "b267_pull": "/init Yes; sdma0 -110; CRC=b265",
-    "b268_shipped": "K1-m nosdma mask 0xffffffdf; SFO 01.78"
+    "b268_pull": "2026-12-14 ~22:15 orbis-pre-jump-cleared; nosdma banned",
+    "b269_shipped": "Restore b265 stack SFO 01.79",
+    "linux_pro": "identical neocine CRC; working loader softresets (ATV softreset still banned on ATV path)"
   },
   "closest_working": {
     "build": "b265",
-    "note": "HDMI Yes. b268 tries HDMI despite dirty SDMA by skipping that IP block."
+    "note": "HDMI Yes. Also ps4-linux-pro Arch via linux-1024mb softreset + same neocine."
   },
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }

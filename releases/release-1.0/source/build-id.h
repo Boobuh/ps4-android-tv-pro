@@ -1,11 +1,12 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b268-k1m-nosdma-mask"
+#define ATV_BUILD_ID "1.1-b269-r2-restore-b265"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.78"
-/* b268 K1-m: b267 CRC=b265 but sdma0 -110 Fatal (dirty Gladius after b266).
- * Softreset/halt banned. Sole axis: amdgpu.ip_block_mask=0xffffffdf skips
- * cik_sdma (block 5) so DCE/GFX can still bring up fb0/HDMI.
- * Keep G2 + runpm0 (b265 closest). */
+#define ATV_APP_VER "01.79"
+/* b269: b268 K1-m ip_block_mask=0xffffffdf CLEARLY BREAKS — orbis-pre-jump-cleared
+ * / 15s hard (regressed past b267 /init Yes). Ban nosdma mask.
+ * Restore closest working: neocine (=linux-pro bzImage CRC) + Nazky + G2 + runpm0
+ * (b265 HDMI Yes). Same 5.4.247-neocine-1.1 as ps4-linux-pro; ATV delta is
+ * kexec (G2 only) vs linux-1024mb softreset — softreset still banned on ATV path. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0
