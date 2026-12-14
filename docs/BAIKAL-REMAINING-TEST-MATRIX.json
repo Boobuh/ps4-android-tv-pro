@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b267-r2-restore-runpm0",
-  "policy": "b267 Partial: CRC-identical to b265 but sdma0 -110 after b266. Next=AC unplug ~30s then retry same 01.77. No new cmdline until cold clear still fails. Ban 6.15 O2.",
+  "active_build": "1.1-b268-k1m-nosdma-mask",
+  "policy": "b267 Partial dirty sdma -110 on CRC=b265. b268 K1-m: ip_block_mask skip cik_sdma (keep G2+runpm0). Softreset banned. Ban 6.15 O2.",
   "axes": {
     "observability": [
       "uart",
@@ -414,6 +414,14 @@
       "build": "b267",
       "priority": 1,
       "note": "2026-12-14 ~21:57: /init Yes; HDMI No sdma0 -110; CRC-identical to b265. Dirty GPU after b266. Cold AC unplug next \u2014 do not change stack yet."
+    },
+    "K1m": {
+      "axis": "gpu",
+      "name": "ip_block_mask_skip_cik_sdma",
+      "status": "shipped",
+      "build": "b268",
+      "priority": 1,
+      "note": "amdgpu.ip_block_mask=0xffffffdf + G2+runpm0. Skip SDMA so dirty -110 cannot Fatal whole probe."
     }
   },
   "do_not_repeat": [
@@ -486,12 +494,12 @@
     "ship new cmdline when boot assets CRC-match a Yes build (b267\u2261b265; proves dirty GPU)"
   ],
   "notes_latest": {
-    "b267_pull": "2026-12-14 ~21:57 /init Yes r2-pre-switch-root; sdma0 -110; blue+white 15s hard; assets CRC=b265",
-    "next": "Unplug AC ~30s \u2192 GoldHEN \u2192 open 01.77 again. Soft 15s hold does not clear dirty Gladius."
+    "b267_pull": "/init Yes; sdma0 -110; CRC=b265",
+    "b268_shipped": "K1-m nosdma mask 0xffffffdf; SFO 01.78"
   },
   "closest_working": {
     "build": "b265",
-    "note": "HDMI Yes G2+runpm0. b267 is same bytes; HDMI No = dirty GPU class (like b255)."
+    "note": "HDMI Yes. b268 tries HDMI despite dirty SDMA by skipping that IP block."
   },
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }

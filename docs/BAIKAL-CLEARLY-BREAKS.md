@@ -31,6 +31,6 @@ Anchor that worked: **b265** / **b239** — G2 + neocine + Nazky → HDMI (+ Arc
 
 **Android TV path:** not another 6.15 O2. Next real work is **K1** (Android userspace on the **neocine 5.4** family that already shows HDMI).
 
-**Dirty-GPU recovery (ops, not a new axis):** After any pre-/init white/15s hang (e.g. b266), **unplug AC ~30s** → cold boot GoldHEN → open the known-good R2 PKG (**01.77** / b267 = byte-identical to b265). Do **not** change bootargs until a cold clear still shows sdma -110.
+**Dirty-GPU code path (b268):** softreset banned → skip SDMA instead. `amdgpu.ip_block_mask=0xffffffdf` (no cik_sdma) so probe can still reach fb0/HDMI. Keep G2+runpm0. AC unplug remains ops fallback, not the ship.
 
 **Note:** R2 PKG boots **psxitarch Arch by design** (Nazky → `Arch.img`). That is the working proof stack, not the final Android product.

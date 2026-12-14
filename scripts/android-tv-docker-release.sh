@@ -71,6 +71,11 @@ if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
   if [[ "${ATV_R2_AMDGPU_RUNPM0:-}" == 1 ]]; then
     append_bootarg 'amdgpu.runpm=0' 'K1-l'
   fi
+  # K1-m: skip cik_sdma (ip block 5) so dirty sdma0 -110 cannot abort whole probe.
+  # DCE/GFX stay; goal = fb0/HDMI without SDMA ring test. Softreset still banned.
+  if [[ "${ATV_R2_AMDGPU_NOSDMA:-}" == 1 ]]; then
+    append_bootarg 'amdgpu.ip_block_mask=0xffffffdf' 'K1-m'
+  fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"
   echo "initramfs pin check: skipped (R2 Nazky rescue != Android runtime-inputs)"
