@@ -50,6 +50,12 @@
 #ifndef ATV_MINIMAL_GPU_SDMA_RESET
 #define ATV_MINIMAL_GPU_SDMA_RESET 0
 #endif
+/* b270: match working linux-1024mb Baikal path (IOMMU off + VRAM + softreset).
+ * New evidence: same neocine CRC as ps4-linux-pro; stock loader softresets+IOMMU
+ * and boots Arch. Prior G1/b238 ban was softreset-only under MINIMAL without IOMMU. */
+#ifndef ATV_MINIMAL_STOCK_BAIKAL
+#define ATV_MINIMAL_STOCK_BAIKAL 0
+#endif
 
 #ifndef ATV_BAIKAL_QUIESCE_MASK
 #define ATV_BAIKAL_QUIESCE_MASK 0u

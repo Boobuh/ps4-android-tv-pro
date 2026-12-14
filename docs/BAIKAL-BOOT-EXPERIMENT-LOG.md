@@ -59,6 +59,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
+**Milestone (b269, 2026-12-14 ~22:44):** **R2 restore still No** — G2+runpm0; stamp OK; **orbis-pre-jump-cleared**; blue+white 15s hard (after b268 dirty). Next = stock linux-1024mb parity.
+
 **Milestone (b268, 2026-12-14 ~22:15):** **K1-m nosdma CLEARLY BREAKS** — `ip_block_mask=0xffffffdf`; **orbis-pre-jump-cleared**; blue+white + 15s hard. Ban.
 
 **Milestone (b267, 2026-12-14 ~21:57):** **R2 restore `/init` Yes; HDMI No** — stamp OK; neocine+Nazky+G2+runpm0; **byte-identical** to b265 (initrd `0x4d943cbe`, bootargs CRC match); `phase=r2-pre-switch-root`; **sdma0 -110** Fatal; user blue+white + **15s hard**. Class = **dirty GPU after b266**, not stack regression. Next = **AC unplug ~30s** then retry **same 01.77** (do not ship new cmdline yet).
@@ -177,7 +179,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **O2-b** | Stack | Android 6.15 + Lineage + G2 + runpm0 | **1** | **No (b266)** | **2026-12-14 ~20:53** white / pre-/init / 15s hard — same as b241. |
 | **R2-r** | Stack | Restore b265 R2 (neocine+Nazky+G2+runpm0) | **1** | **Partial (b267)** | `/init` Yes; HDMI No — **sdma0 -110**; assets **CRC=b265**. Dirty GPU after b266; **cold AC unplug** next. |
 | **K1-m** | GPU | G2+runpm0 + `ip_block_mask` skip cik_sdma | **1** | **No (b268)** | **2026-12-14 ~22:15** pre-/init; 15s hard — **CLEARLY BREAKS**. |
-| **R2-s** | Stack | Restore b265 after K1-m | **1** | **Shipped (b269)** | Drop nosdma; G2+runpm0 only (linux-pro same neocine CRC). |
+| **R2-s** | Stack | Restore b265 after K1-m | **1** | **No (b269)** | **2026-12-14 ~22:44** still pre-/init after b268 dirty. |
+| **K1-n** | Loader | stock-parity IOMMU+VRAM+softreset | **1** | **Shipped (b270)** | Match linux-1024mb Baikal path. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -199,7 +202,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** Package Install **b269** (`1.1-b269-r2-restore-b265`, SFO **01.79**) — undo b268; return to b265 G2+runpm0. Kernel = linux-pro neocine. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
+**Suggested order:** Package Install **b270** (`1.1-b270-stock-baikal-parity`, SFO **01.80**) — IOMMU+VRAM+softreset like linux-1024mb. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
 
 ---
 
@@ -386,7 +389,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b266 o2-android-g2-runpm0 | `0x0b421d6a` / initrd `0x6bd71068` | **O2-b:** clean android-pro + G2 + runpm0; SFO **01.76** | **No** | **2026-12-14 ~20:53/~20:55** host `10.0.1.7`; stamp OK; 6.15+Lineage; stage9; **orbis-pre-jump-cleared**; user **white + 15s hard** — **CLEARLY BREAKS** |
 | b267 r2-restore-runpm0 | `0xffffffff` / initrd `0x4d943cbe` | **R2-r:** restore b265 stack; SFO **01.77** | **Partial** | **2026-12-14 ~21:57** `/init` Yes `r2-pre-switch-root`; **sdma0 -110**; blue+white + 15s hard — **CRC-identical to b265** → dirty GPU after b266; cold AC next |
 | b268 k1m-nosdma-mask | `0xffffffff` / initrd `0x4d943cbe` | **K1-m:** +`amdgpu.ip_block_mask=0xffffffdf`; SFO **01.78** | **No** | **2026-12-14 ~22:15** stage9 OK; **orbis-pre-jump-cleared**; blue+white + 15s hard — **CLEARLY BREAKS** |
-| b269 r2-restore-b265 | `0xffffffff` / initrd `0x4d943cbe` | **R2-s:** drop nosdma; G2+runpm0; SFO **01.79** | **?** | **2026-12-14** shipping — restore closest working after b268 |
+| b269 r2-restore-b265 | `0xffffffff` / initrd `0x4d943cbe` | **R2-s:** drop nosdma; G2+runpm0; SFO **01.79** | **No** | **2026-12-14 ~22:44** orbis-pre-jump-cleared; blue+white 15s — still dirty after b268 |
+| b270 stock-baikal-parity | `0xffffffff` / initrd `0x4d943cbe` | **K1-n:** IOMMU+VRAM+softreset (linux-1024mb); SFO **01.80** | **?** | **2026-12-14** shipping |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -555,7 +559,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b269** `1.1-b269-r2-restore-b265` — undo b268 nosdma; restore b265.
+**Latest ship:** **b270** `1.1-b270-stock-baikal-parity` — match linux-1024mb IOMMU+VRAM+softreset.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 

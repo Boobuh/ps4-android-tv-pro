@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b269-r2-restore-b265",
-  "policy": "b268 K1-m nosdma CLEARLY BREAKS (pre-/init). Restore b265 G2+runpm0. Same neocine as ps4-linux-pro; next real delta is ATV kexec vs linux-1024mb softreset \u2014 not cmdline spam, not 6.15.",
+  "active_build": "1.1-b270-stock-baikal-parity",
+  "policy": "b269 restore still pre-/init. b270 match linux-1024mb Baikal (IOMMU+VRAM+softreset). Same neocine. Ban nosdma/6.15.",
   "axes": {
     "observability": [
       "uart",
@@ -426,10 +426,18 @@
     "R2s": {
       "axis": "stack",
       "name": "restore_b265_after_nosdma",
-      "status": "shipped",
+      "status": "no",
       "build": "b269",
       "priority": 1,
-      "note": "Drop ip_block_mask; G2+runpm0 only after b268 No."
+      "note": "2026-12-14 ~22:44 pre-/init after b268 dirty"
+    },
+    "K1n": {
+      "axis": "loader",
+      "name": "stock_baikal_iommu_vram_softreset",
+      "status": "shipped",
+      "build": "b270",
+      "priority": 1,
+      "note": "linux-1024mb parity: IOMMU off + VRAM + softreset"
     }
   },
   "do_not_repeat": [
@@ -503,13 +511,12 @@
     "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No \u2014 pre-/init regression vs b267)"
   ],
   "notes_latest": {
-    "b268_pull": "2026-12-14 ~22:15 orbis-pre-jump-cleared; nosdma banned",
-    "b269_shipped": "Restore b265 stack SFO 01.79",
-    "linux_pro": "identical neocine CRC; working loader softresets (ATV softreset still banned on ATV path)"
+    "b269_pull": "orbis-pre-jump-cleared",
+    "b270": "stock-parity linux-1024mb"
   },
   "closest_working": {
-    "build": "b265",
-    "note": "HDMI Yes. Also ps4-linux-pro Arch via linux-1024mb softreset + same neocine."
+    "build": "b265 + ps4-linux-pro",
+    "note": "b265 G2+runpm0 when clean; linux-1024mb softreset+IOMMU always Arch"
   },
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }

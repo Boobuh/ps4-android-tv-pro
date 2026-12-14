@@ -4,36 +4,29 @@ Living ban-list. Do **not** re-ship these as sole axes without new evidence.
 
 ## Working reference (ps4-linux-pro)
 
-Same console boots **Arch** via [ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro):
-- Kernel: **`5.4.247-neocine-1.1`** (CRC `0xffffffff` — **identical** to ATV R2 keep)
-- Loader: **`linux-1024mb.bin`** — **VRAM reconfig + GPU softreset**
-- ATV already proved that kernel over ATV kexec: **b239 / b265** → HDMI + Arch
-
-We are investigating the **ATV kexec delivery delta** vs that loader — not “whether Baikal Linux exists.”
+Same console + **same** `5.4.247-neocine-1.1` (CRC `0xffffffff`) boots Arch via [ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro) **`linux-1024mb`**:
+- Strings: `disabling IOMMU` → `Reconfiguring VRAM` → `Resetting GPU`
+- ATV MINIMAL path had stripped that; **b270** restores stock-parity under MINIMAL
 
 | Break | Build | Symptom | Why banned |
 | --- | --- | --- | --- |
-| Full eeply GPU softreset in ATV `cpu_quiesce_gate` | G1 b238 | pre-/init; 15s hard | Hangs on **ATV** path (stock `linux-1024mb` still softresets successfully) |
-| SDMA halt + softreset in quiesce | K1-f b258 | `orbis-pre-jump-cleared` | Same hang class as G1 |
-| Orbis GPU clear **with softreset** | K1-h b261 | **15s hard** | Softreset hangs even with Orbis IRQs live |
-| Orbis GPU **halt-only** | K1-i b262 | **15s hard** | Any Orbis engine MMIO → pre-/init |
-| `pci=biosirq` | K1-d b256 | pre-/init vs K1-c | Kills `/init` |
-| `amdgpu.msi=0` | K1-e b257 | `cik_ih` **-22** | Worse than sdma0 -110 |
-| `amdgpu.aspm=0` alone | K1-j b263 | same **sdma0 -110** | No HDMI fix |
-| `amdgpu.cg_mask=0` + `pg_mask=0` | K1-k b264 | pre-/init | Regressed `/init` |
-| Android probe initrd on neocine | K1-a/b | no `/init` | Use Nazky |
-| **Android 6.15 + Lineage return** | b241 / **b266** | white; pre-/init | Wrong kernel family |
-| **`amdgpu.ip_block_mask` skip cik_sdma** | **K1-m b268** | `orbis-pre-jump-cleared`; blue+white; **15s hard** | Regressed past b267 `/init` — **CLEARLY BREAKS** |
-| `amdgpu.dpm=0` alone | K1-g b259 | same **sdma0 -110** | No HDMI fix |
+| Softreset **without** IOMMU under MINIMAL | G1 b238 | pre-/init; 15s hard | Incomplete vs stock; retest only as stock-parity (IOMMU+VRAM+reset) |
+| SDMA halt + softreset | K1-f b258 | pre-/init | Hang class |
+| Orbis GPU clear/halt MMIO | K1-h/i b261/b262 | **15s hard** | Orbis-side engine MMIO |
+| `pci=biosirq` / `amdgpu.msi=0` | b256/b257 | pre-/init or cik_ih -22 | IRQ cmdline |
+| `amdgpu.aspm=0` / `dpm=0` | b263/b259 | sdma0 -110 | No HDMI fix |
+| `cg_mask=0`+`pg_mask=0` | b264 | pre-/init | Regressed `/init` |
+| Android probe / **6.15 Lineage return** | b253/b266 | pre-/init | Wrong stack |
+| **`ip_block_mask` skip cik_sdma** | **b268** | pre-/init | Regressed past b267 `/init` |
+| MSI disable under Baikal | quiesce | — | Not in stock linux-1024mb Baikal path |
 
-## Closest working (do not abandon)
+## Closest working
 
 | Build | Result | Stack |
 | --- | --- | --- |
-| **b265** | HDMI + Arch **Yes** | neocine + Nazky + G2 + `amdgpu.runpm=0` |
-| **b239** | HDMI + Arch **Yes** | G2 without runpm0 |
-| **ps4-linux-pro** | Arch **Yes** | same neocine + **linux-1024mb softreset** |
-| b255 / b267 | `/init` Yes; HDMI No | **sdma0 -110** (dirty GPU) |
-| **b268** | `/init` **No** | nosdma — **banned** |
+| **b265** | HDMI+Arch Yes | G2 + runpm0 (no softreset) when GPU clean |
+| **ps4-linux-pro** | Arch Yes | same neocine + **IOMMU+VRAM+softreset** |
+| b267 | `/init` Yes; HDMI No | sdma0 -110 dirty |
+| **b268 / b269** | `/init` No | nosdma then restore still pre-/init after dirty |
 
-**Now shipping:** **b269** = restore **b265** (drop nosdma). Next real axis after that: make ATV kexec match **linux-1024mb** GPU bring-up without re-hitting G1 hang — not more cmdline guesses, not 6.15.
+**Shipping:** **b270** stock-parity Baikal cleanup (linux-1024mb). Keep Nazky + runpm0.

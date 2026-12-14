@@ -608,11 +608,17 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * Keep IOMMU/MSI off (b231). b237: /init Yes, amdgpu VRAM:0M.
-         * b238: VRAM+softreset → 15s hard + stale logs (no /init rewrite).
+         * Keep MSI off (not in stock linux-1024mb Baikal path).
+         * b270: ATV_MINIMAL_STOCK_BAIKAL mirrors working linux-1024mb:
+         *   IOMMU off + Reconfiguring VRAM + Resetting GPU.
+         * b238 softreset-only (no IOMMU) hung; stock does both and works.
          * b239: configure_vram only (softreset off) + Orbis log clear.
          */
-#if defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM
+#if defined(ATV_MINIMAL_STOCK_BAIKAL) && ATV_MINIMAL_STOCK_BAIKAL
+        uart_write_str("kexec: ATV stock-parity Baikal (IOMMU+VRAM+GPU reset, linux-1024mb)\n");
+        *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
+        baikal_gpu_vram_reset();
+#elif defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM
 #if defined(ATV_MINIMAL_GPU_SOFTRESET) && ATV_MINIMAL_GPU_SOFTRESET
         uart_write_str("kexec: ATV_MINIMAL_BOOT — IOMMU/MSI omitted; VRAM+GPU reset\n");
         baikal_gpu_vram_reset();
