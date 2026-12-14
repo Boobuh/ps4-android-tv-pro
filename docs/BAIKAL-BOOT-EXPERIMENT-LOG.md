@@ -59,7 +59,7 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
-**Milestone (b268, 2026-12-14):** **K1-m shipped** — `amdgpu.ip_block_mask=0xffffffdf` skips cik_sdma on G2+runpm0 (b267 Partial dirty -110).
+**Milestone (b268, 2026-12-14 ~22:15):** **K1-m nosdma CLEARLY BREAKS** — `ip_block_mask=0xffffffdf`; **orbis-pre-jump-cleared**; blue+white + 15s hard. Ban.
 
 **Milestone (b267, 2026-12-14 ~21:57):** **R2 restore `/init` Yes; HDMI No** — stamp OK; neocine+Nazky+G2+runpm0; **byte-identical** to b265 (initrd `0x4d943cbe`, bootargs CRC match); `phase=r2-pre-switch-root`; **sdma0 -110** Fatal; user blue+white + **15s hard**. Class = **dirty GPU after b266**, not stack regression. Next = **AC unplug ~30s** then retry **same 01.77** (do not ship new cmdline yet).
 
