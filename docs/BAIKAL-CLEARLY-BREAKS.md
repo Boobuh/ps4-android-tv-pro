@@ -18,6 +18,8 @@ Anchor that worked: **b265** / **b239** — G2 + neocine + Nazky → HDMI (+ Arc
 | 6.15 tick/cmdline micro-toggles | K2–K11 | white 15s pre-/init | Exhausted |
 | Treat “can't find IRQ for PCI INT A” as sole HDMI cause | — | b239/b265 HDMI **Yes** with same warn | Red herring |
 | `amdgpu.dpm=0` alone on pure G2 | K1-g b259 | `/init` Yes; same **sdma0 -110** as b255 | DPM off ≠ SDMA unwedge |
+| Treat **15s power-hold** as GPU recovery after pre-/init hang | b267 after b266 | identical b265 assets → **sdma0 -110** | Dirty Gladius; need **AC unplug ~30s**, not soft hard-reset |
+| Ship a new cmdline/PKG when assets CRC-match a Yes build | b267 | `/init` Yes; HDMI No | Proves dirty GPU, not stack drift — cold-clear first |
 
 ## Closest working (do not abandon)
 
@@ -25,8 +27,10 @@ Anchor that worked: **b265** / **b239** — G2 + neocine + Nazky → HDMI (+ Arc
 | --- | --- | --- |
 | **b265** | HDMI + Arch **Yes** | neocine 5.4 + Nazky + G2 + `amdgpu.runpm=0` → `Initialized amdgpu` |
 | **b239** | HDMI + Arch **Yes** | G2 without runpm0 |
-| b255 / b263 | `/init` Yes; HDMI No | G2; `sdma0` -110 |
+| b255 / b263 / **b267** | `/init` Yes; HDMI No | Same R2 assets; **sdma0 -110** (dirty GPU class) |
 
-**Android TV path:** not another 6.15 O2. Next real work is **K1** (Android userspace on the **neocine 5.4** family that already shows HDMI). Until then, ship **R2 restore** (b267) so the console stays usable.
+**Android TV path:** not another 6.15 O2. Next real work is **K1** (Android userspace on the **neocine 5.4** family that already shows HDMI).
+
+**Dirty-GPU recovery (ops, not a new axis):** After any pre-/init white/15s hang (e.g. b266), **unplug AC ~30s** → cold boot GoldHEN → open the known-good R2 PKG (**01.77** / b267 = byte-identical to b265). Do **not** change bootargs until a cold clear still shows sdma -110.
 
 **Note:** R2 PKG boots **psxitarch Arch by design** (Nazky → `Arch.img`). That is the working proof stack, not the final Android product.
