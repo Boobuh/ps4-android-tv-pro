@@ -1,11 +1,11 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b266-o2-android-g2-runpm0"
+#define ATV_BUILD_ID "1.1-b267-r2-restore-runpm0"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.76"
-/* b266 O2: b265 R2 HDMI Yes — Initialized amdgpu (no sdma -110) then Nazky→Arch
- * (expected). Android return: clean android-pro (6.15 + Lineage initramfs + vram4096),
- * same G2 loader, +amdgpu.runpm=0 (HDMI fix from b265). No R2 leftovers (b240 lesson).
- * b241 was clean Android+G2 without runpm0 and died pre-/init — retest with runpm0. */
+#define ATV_APP_VER "01.77"
+/* b267: b266 Android 6.15+Lineage+G2+runpm0 No — white LED / orbis-pre-jump-cleared /
+ * 15s hard (same as b241). Ban further 6.15 Android returns without new evidence.
+ * Restore closest working: neocine 5.4 + Nazky + G2 + amdgpu.runpm=0 (b265 HDMI Yes).
+ * Android TV next = K1 on neocine family, not another 6.15 O2. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

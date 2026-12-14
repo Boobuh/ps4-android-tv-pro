@@ -59,6 +59,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
+**Milestone (b266, 2026-12-14 ~20:53):** **Android 6.15 return No** — clean O2 + G2 + runpm0; white / pre-/init / 15s hard. Ban further 6.15 O2 without new evidence.
+
 **Milestone (b265, 2026-12-12 ~11:26):** **HDMI Yes again** — `Initialized amdgpu 3.35.0`, fb0, no sdma -110; Nazky→**psxitarch Arch** (R2 by design). `amdgpu.runpm=0` + G2.
 
 **Milestone (b264, 2026-12-12 ~10:59):** **`cg_mask=0`/`pg_mask=0` No** — pre-/init regression vs b263. Ban.
@@ -168,7 +170,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K1-j** | GPU | pure G2 + `amdgpu.aspm=0` | **1** | **No (b263)** | **/init Yes**; HDMI No — **sdma0 -110** (same as b255). |
 | **K1-k** | GPU | pure G2 + `cg_mask=0`/`pg_mask=0` | **1** | **No (b264)** | **2026-12-12 ~10:59** pre-/init regression vs b263. |
 | **K1-l** | GPU | pure G2 + `amdgpu.runpm=0` | **1** | **Yes (b265)** | **2026-12-12** HDMI + `Initialized amdgpu`; Nazky→Arch (R2 expected). |
-| **O2-b** | Stack | Android 6.15 + Lineage + G2 + runpm0 | **1** | **Shipped (b266)** | Clean android-pro (no R2 leftovers); carry HDMI fix. |
+| **O2-b** | Stack | Android 6.15 + Lineage + G2 + runpm0 | **1** | **No (b266)** | **2026-12-14 ~20:53** white / pre-/init / 15s hard — same as b241. |
+| **R2-r** | Stack | Restore b265 R2 (neocine+Nazky+G2+runpm0) | **1** | **Shipped (b267)** | Leave 6.15; return to HDMI-known stack. |
 | **O3** | Observe | R2 `/init` writes ATV HDD `bootstrap`/`kernel` logs | **1** | **Yes (b237)** | **2026-12-08 ~03:52** phase=`r2-pre-switch-root`; kernel **5.4.247-neocine-1.1**. |
 | **O4** | Observe | `Arch.img` ext4 superblock (mnt_count / times) | **1** | **Yes** | Confirmed by O3 mount (+ prior mnt_count=13). |
 | **G1** | GPU | Ref `configure_vram`+softreset under MINIMAL | **1** | **No (b238)** | **15s hard**; kernel logs **stale b237** (identical MD5) — softreset blocks `/init` rewrite. |
@@ -190,7 +193,7 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **H2** | head64 | b185 CR4/TLB restore | — | **N/A on minimal** | CR4 never skipped on b201+ path. |
 | **K1** | Stack | Full **5.4 neocine** Android rebuild | **5** | Deferred | R2 HDMI done; see **§ K1 investigation** — not a bzImage swap. |
 
-**Suggested order:** Package Install **b266** (`1.1-b266-o2-android-g2-runpm0`, SFO **01.76**) → open once → deep-pull. Expect Lineage/`phase=android-init` (not Arch). b265 R2 HDMI **Yes**. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
+**Suggested order:** Package Install **b267** (`1.1-b267-r2-restore-runpm0`, SFO **01.77**) → open once → expect HDMI + Arch again (R2). b266 Android 6.15 **CLEARLY BREAKS**. Next Android work = **K1 on neocine**, not O2. See [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
 
 ---
 
@@ -374,7 +377,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b263 k1j-amdgpu-aspm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-j:** pure G2 + `amdgpu.aspm=0`; SFO **01.73** | **No** | **2026-12-12 ~10:42** `/init` Yes `r2-pre-switch-root`; **sdma0 -110**; blue/white 1–2s — aspm0 ≠ HDMI |
 | b264 k1k-amdgpu-cgpg0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-k:** pure G2 + `cg_mask=0`/`pg_mask=0`; SFO **01.74** | **No** | **2026-12-12 ~10:59** stamp OK; stage9; bootargs had cg/pg; **orbis-pre-jump-cleared** — **CLEARLY BREAKS** (regressed `/init`) |
 | b265 k1l-amdgpu-runpm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-l:** pure G2 + `amdgpu.runpm=0`; SFO **01.75** | **Yes** | **2026-12-12 ~11:26** `Initialized amdgpu` / fb0; **no sdma -110**; user HDMI + **psxitarch Arch** (R2 Nazky expected) |
-| b266 o2-android-g2-runpm0 | `0x0b421d6a` / initrd `0x6bd71068` | **O2-b:** clean android-pro + G2 + runpm0; SFO **01.76** | **No** | **2026-12-14 ~20:53** host `10.0.1.7`; stamp OK; 6.15+Lineage on disk; stage9; **orbis-pre-jump-cleared** — same pre-/init class as b241 |
+| b266 o2-android-g2-runpm0 | `0x0b421d6a` / initrd `0x6bd71068` | **O2-b:** clean android-pro + G2 + runpm0; SFO **01.76** | **No** | **2026-12-14 ~20:53/~20:55** host `10.0.1.7`; stamp OK; 6.15+Lineage; stage9; **orbis-pre-jump-cleared**; user **white + 15s hard** — **CLEARLY BREAKS** |
+| b267 r2-restore-runpm0 | (neocine R2) / Nazky | **R2-r:** restore b265 stack; SFO **01.77** | **?** | **2026-12-14 ~21:01** FTP OK `10.0.1.7` (3114467328) — **Package Install 01.77** → expect HDMI+Arch |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -543,7 +547,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b266** `1.1-b266-o2-android-g2-runpm0` — Android return after b265 R2 HDMI Yes.
+**Latest ship:** **b267** `1.1-b267-r2-restore-runpm0` — restore b265 after b266 6.15 No.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 

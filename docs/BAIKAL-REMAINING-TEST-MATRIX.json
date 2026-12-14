@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b266-o2-android-g2-runpm0",
-  "policy": "b265 R2 HDMI Yes. Android return O2-b: clean android-pro + G2 + runpm0. Ban Orbis MMIO/cgpg. See BAIKAL-CLEARLY-BREAKS.md",
+  "active_build": "1.1-b267-r2-restore-runpm0",
+  "policy": "Anchor b265 HDMI. Ban Android 6.15 O2 returns (b266). Restore R2 neocine+Nazky+G2+runpm0. Android next=K1 on neocine.",
   "axes": {
     "observability": [
       "uart",
@@ -405,7 +405,15 @@
       "status": "no",
       "build": "b266",
       "priority": 1,
-      "note": "2026-12-14 ~20:53: stamp b266; stage9; orbis-pre-jump-cleared. Same pre-/init as b241."
+      "note": "2026-12-14: orbis-pre-jump-cleared; white 15s hard. CLEARLY BREAKS."
+    },
+    "R2r": {
+      "axis": "stack",
+      "name": "restore_b265_r2_runpm0",
+      "status": "shipped",
+      "build": "b267",
+      "priority": 1,
+      "note": "Restore neocine+Nazky+G2+runpm0 after b266 No. MUST Package Install 01.77."
     }
   },
   "do_not_repeat": [
@@ -472,17 +480,16 @@
     "Orbis GPU clear+softreset (b261 K1-h No \u2014 pre-/init hang like G1/K1-f)",
     "Orbis GPU halt-only (b262 K1-i No \u2014 pre-/init; any Orbis engine MMIO)",
     "amdgpu.aspm=0 alone on pure G2 (b263 K1-j No \u2014 same sdma0 -110)",
-    "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No \u2014 pre-/init regression)"
+    "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No \u2014 pre-/init regression)",
+    "Android 6.15+Lineage clean return with G2\u00b1runpm0 (b241/b266 No \u2014 pre-/init)"
   ],
   "notes_latest": {
-    "b266_pull": "2026-12-14 ~20:53 host 10.0.1.7: O2-b No \u2014 orbis-pre-jump-cleared on clean 6.15+Lineage+G2+runpm0.",
-    "next": "Return to neocine/R2 HDMI-known stack or start K1 Android-on-neocine; do not re-burn 6.15 cmdline roulette."
+    "b266_pull": "2026-12-14 white 15s pre-/init on 6.15+Lineage.",
+    "b267_shipped": "R2 restore b265 stack (SFO 01.77). Package Install required."
   },
   "closest_working": {
     "build": "b265",
-    "result": "HDMI + Arch Yes",
-    "stack": "neocine 5.4 + Nazky rescue + G2 configure_vram only + vram1024 + clean R2 bootargs",
-    "note": "HDMI Yes with G2+runpm0; R2/Nazky\u2192Arch. Android return is b266."
+    "note": "HDMI Yes G2+runpm0; R2/Nazky\u2192Arch. b267 restores this."
   },
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }
