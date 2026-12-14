@@ -402,10 +402,10 @@
     "O2b": {
       "axis": "stack",
       "name": "android_6_15_lineage_g2_runpm0",
-      "status": "shipped",
+      "status": "no",
       "build": "b266",
       "priority": 1,
-      "note": "Clean android-pro (no R2 leftovers) + G2 + runpm0. MUST Package Install 01.76. b241 was pre-/init without runpm0."
+      "note": "2026-12-14 ~20:53: stamp b266; stage9; orbis-pre-jump-cleared. Same pre-/init as b241."
     }
   },
   "do_not_repeat": [
@@ -475,8 +475,8 @@
     "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No \u2014 pre-/init regression)"
   ],
   "notes_latest": {
-    "b265_pull": "2026-12-12 ~11:26 HDMI Yes: Initialized amdgpu; Arch via Nazky.",
-    "b266_shipped": "O2-b Android return G2+runpm0 (SFO 01.76). Package Install required."
+    "b266_pull": "2026-12-14 ~20:53 host 10.0.1.7: O2-b No \u2014 orbis-pre-jump-cleared on clean 6.15+Lineage+G2+runpm0.",
+    "next": "Return to neocine/R2 HDMI-known stack or start K1 Android-on-neocine; do not re-burn 6.15 cmdline roulette."
   },
   "closest_working": {
     "build": "b265",

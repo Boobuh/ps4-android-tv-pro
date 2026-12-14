@@ -374,7 +374,7 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b263 k1j-amdgpu-aspm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-j:** pure G2 + `amdgpu.aspm=0`; SFO **01.73** | **No** | **2026-12-12 ~10:42** `/init` Yes `r2-pre-switch-root`; **sdma0 -110**; blue/white 1–2s — aspm0 ≠ HDMI |
 | b264 k1k-amdgpu-cgpg0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-k:** pure G2 + `cg_mask=0`/`pg_mask=0`; SFO **01.74** | **No** | **2026-12-12 ~10:59** stamp OK; stage9; bootargs had cg/pg; **orbis-pre-jump-cleared** — **CLEARLY BREAKS** (regressed `/init`) |
 | b265 k1l-amdgpu-runpm0 | `0xffffffff` / initrd `0x4d943cbe` | **K1-l:** pure G2 + `amdgpu.runpm=0`; SFO **01.75** | **Yes** | **2026-12-12 ~11:26** `Initialized amdgpu` / fb0; **no sdma -110**; user HDMI + **psxitarch Arch** (R2 Nazky expected) |
-| b266 o2-android-g2-runpm0 | *(6.15)* / Lineage | **O2-b:** clean android-pro + G2 + runpm0; SFO **01.76** | **?** | **2026-12-12** shipping — Android return (not Arch) |
+| b266 o2-android-g2-runpm0 | `0x0b421d6a` / initrd `0x6bd71068` | **O2-b:** clean android-pro + G2 + runpm0; SFO **01.76** | **No** | **2026-12-14 ~20:53** host `10.0.1.7`; stamp OK; 6.15+Lineage on disk; stage9; **orbis-pre-jump-cleared** — same pre-/init class as b241 |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 

@@ -41,6 +41,6 @@ Anchor that worked: **b239** G2 `configure_vram` only → HDMI + Arch.
 | **b265** | HDMI + Arch **Yes** | neocine 5.4 + Nazky + G2 + `amdgpu.runpm=0` → `Initialized amdgpu` (no sdma -110) |
 | **b239** | HDMI + Arch **Yes** | same G2 stack without runpm0 (earlier) |
 | b255 / b263 | `/init` Yes; HDMI No | G2; `sdma0` -110 |
-| b241 | Android 6.15 clean **No** | pre-/init — Android return still risky |
+| b241 / **b266** | Android 6.15 + Lineage + G2 (±runpm0) **No** | pre-/init — runpm0 does not fix 6.15 hang; stay on neocine/R2 for HDMI until K1 |
 
 **Note:** R2 PKG boots **psxitarch Arch by design** (Nazky `switch_root` → `Arch.img`). Android TV needs Lineage initramfs + 6.15 (O2), not Nazky.
