@@ -4,7 +4,8 @@
 
 Baikal **PS4 Pro** Android TV fork: upstream [odiecay/android-tv-ps4](https://github.com/odiecay/android-tv-ps4) plus crashniels **6.15** kernel (v60 display / `ps4_bridge`), HDD logging, EDID, and PKG build tooling.
 
-**Linux on PS4** lives in a separate repo: [Boobuh/ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro).
+**Linux on PS4** lives in a separate repo: [Boobuh/ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro).  
+What that repo proved for Baikal Pro (cmdline, HDMI, USB, LAN, kexec quiesce) and how to reuse it here: [`docs/LINUX-PRO-TRANSFER.md`](docs/LINUX-PRO-TRANSFER.md).
 
 ## Quick start
 

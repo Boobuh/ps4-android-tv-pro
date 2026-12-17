@@ -2,6 +2,8 @@
 
 Living ban-list. Do **not** re-ship these as sole axes without new evidence.
 
+Full transfer map from the working Linux stack: [`LINUX-PRO-TRANSFER.md`](LINUX-PRO-TRANSFER.md).
+
 ## Working reference (ps4-linux-pro)
 
 Same console + **same** `5.4.247-neocine-1.1` (CRC `0xffffffff`) boots Arch via [ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro) **`linux-1024mb`**:
