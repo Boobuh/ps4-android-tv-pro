@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-14",
+  "updated": "2026-12-17",
   "closed_matrices": [
     "baikal_quiesce_iommu_msi_gpu_8cells",
     "orbis_handoff_through_stage9",
@@ -9,8 +9,8 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b270-stock-baikal-parity",
-  "policy": "b269 restore still pre-/init. b270 match linux-1024mb Baikal (IOMMU+VRAM+softreset). Same neocine. Ban nosdma/6.15.",
+  "active_build": "1.1-b271-linux-pro-parity-mts",
+  "policy": "Port exact ps4-linux-pro Baikal bootargs + neocine-mts. No edid_firmware. Keep Nazky + STOCK_BAIKAL. Ban 6.15/nosdma/acpi=off.",
   "axes": {
     "observability": [
       "uart",
@@ -438,6 +438,14 @@
       "build": "b270",
       "priority": 1,
       "note": "linux-1024mb parity: IOMMU off + VRAM + softreset"
+    },
+    "K1o": {
+      "axis": "stack",
+      "name": "linux_pro_bootargs_neocine_mts",
+      "status": "shipped",
+      "build": "b271",
+      "priority": 1,
+      "note": "Exact bootargs from downloads/ps4-linux-baikal/bootargs.txt + bzImage-neocine-1.1-mts"
     }
   },
   "do_not_repeat": [
@@ -511,12 +519,11 @@
     "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No \u2014 pre-/init regression vs b267)"
   ],
   "notes_latest": {
-    "b269_pull": "orbis-pre-jump-cleared",
-    "b270": "stock-parity linux-1024mb"
+    "b271": "linux-pro parity bootargs + mts; SFO 01.81"
   },
   "closest_working": {
-    "build": "b265 + ps4-linux-pro",
-    "note": "b265 G2+runpm0 when clean; linux-1024mb softreset+IOMMU always Arch"
+    "build": "ps4-linux-pro 2026-12-17",
+    "note": "Arch desktop; ATV b271 ports that cmdline+kernel"
   },
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
 }

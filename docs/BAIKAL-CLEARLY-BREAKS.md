@@ -2,33 +2,36 @@
 
 Living ban-list. Do **not** re-ship these as sole axes without new evidence.
 
-Full transfer map from the working Linux stack: [`LINUX-PRO-TRANSFER.md`](LINUX-PRO-TRANSFER.md).
+## Working reference (ps4-linux-pro) — 2026-12-17
 
-## Working reference (ps4-linux-pro)
+Same console boots Arch desktop. Ported to ATV as **b271**:
 
-Same console + **same** `5.4.247-neocine-1.1` (CRC `0xffffffff`) boots Arch via [ps4-linux-pro](https://github.com/Boobuh/ps4-linux-pro) **`linux-1024mb`**:
-- Strings: `disabling IOMMU` → `Reconfiguring VRAM` → `Resetting GPU`
-- ATV MINIMAL path had stripped that; **b270** restores stock-parity under MINIMAL
+| Piece | Proven value |
+| --- | --- |
+| Kernel | `5.4.247-neocine-1.1-mts` (`ps4_gbe` LAN) |
+| Bootargs | `acpi=noirq clocksource=tsc amdgpu.dpm=0 video=HDMI-A-1:1920x1080@60` + anim quiet bits — **no** `drm.edid_firmware` |
+| Loader | `linux-1024mb`: IOMMU off + VRAM + softreset (ATV `ATV_MINIMAL_STOCK_BAIKAL`) |
+
+**Never:** `acpi=off` / `pci=noacpi` / forced `drm.edid_firmware=…` (blanks HDMI).
 
 | Break | Build | Symptom | Why banned |
 | --- | --- | --- | --- |
-| Softreset **without** IOMMU under MINIMAL | G1 b238 | pre-/init; 15s hard | Incomplete vs stock; retest only as stock-parity (IOMMU+VRAM+reset) |
-| SDMA halt + softreset | K1-f b258 | pre-/init | Hang class |
-| Orbis GPU clear/halt MMIO | K1-h/i b261/b262 | **15s hard** | Orbis-side engine MMIO |
+| Softreset **without** IOMMU under MINIMAL | G1 b238 | pre-/init | Incomplete vs stock |
+| SDMA halt / Orbis GPU MMIO | b258/b261/b262 | pre-/init | Hang class |
 | `pci=biosirq` / `amdgpu.msi=0` | b256/b257 | pre-/init or cik_ih -22 | IRQ cmdline |
-| `amdgpu.aspm=0` / `dpm=0` | b263/b259 | sdma0 -110 | No HDMI fix |
-| `cg_mask=0`+`pg_mask=0` | b264 | pre-/init | Regressed `/init` |
-| Android probe / **6.15 Lineage return** | b253/b266 | pre-/init | Wrong stack |
-| **`ip_block_mask` skip cik_sdma** | **b268** | pre-/init | Regressed past b267 `/init` |
-| MSI disable under Baikal | quiesce | — | Not in stock linux-1024mb Baikal path |
+| `amdgpu.aspm=0` alone / cg+pg | b263/b264 | -110 or pre-/init | No sole fix |
+| Android 6.15 Lineage return | b266 | pre-/init | Wrong family |
+| `ip_block_mask` skip cik_sdma | b268 | pre-/init | Regressed `/init` |
+| ATV `my_edid` / forced EDID firmware | ATV R2 / linux-pro NEVER-BREAK | blank HDMI | Drop; linux-pro bans it |
+| `amdgpu.dpm=0` **alone** on dirty G2 | b259 | sdma -110 | OK **inside** full linux-pro cmdline (b271) |
 
 ## Closest working
 
-| Build | Result | Stack |
-| --- | --- | --- |
-| **b265** | HDMI+Arch Yes | G2 + runpm0 (no softreset) when GPU clean |
-| **ps4-linux-pro** | Arch Yes | same neocine + **IOMMU+VRAM+softreset** |
-| b267 | `/init` Yes; HDMI No | sdma0 -110 dirty |
-| **b268 / b269** | `/init` No | nosdma then restore still pre-/init after dirty |
+| Build | Result |
+| --- | --- |
+| **ps4-linux-pro** | Arch desktop Yes (2026-12-17) |
+| **b265** | HDMI+Arch Yes (clean GPU; G2+runpm0) |
+| b267 | `/init` Yes; HDMI No (sdma -110) |
+| b268–b269 | pre-/init after dirty streak |
 
-**Shipping:** **b270** stock-parity Baikal cleanup (linux-1024mb). Keep Nazky + runpm0.
+**Shipping:** **b271** = linux-pro bootargs + neocine-mts + Nazky + stock-parity loader.

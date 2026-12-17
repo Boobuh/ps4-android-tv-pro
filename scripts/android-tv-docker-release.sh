@@ -76,6 +76,36 @@ if [[ "${ATV_R2_FULL_KEEP_RELEASE:-}" == 1 ]]; then
   if [[ "${ATV_R2_AMDGPU_NOSDMA:-}" == 1 ]]; then
     append_bootarg 'amdgpu.ip_block_mask=0xffffffdf' 'K1-m'
   fi
+  # K1-o: exact ps4-linux-pro Baikal bootargs (+ optional neocine-mts bzImage).
+  # Never-break: no drm.edid_firmware; acpi=noirq + clocksource=tsc + amdgpu.dpm=0.
+  if [[ "${ATV_R2_LINUX_PRO_PARITY:-}" == 1 ]]; then
+    lp_boot="${ATV_LINUX_PRO_BOOTARGS:-/Users/Shared/dev/ps4-linux-pro/downloads/ps4-linux-baikal/bootargs.txt}"
+    lp_mts="${ATV_LINUX_PRO_MTS_BZIMAGE:-/Users/Shared/dev/ps4-linux-pro/downloads/ps4-linux-baikal/bzImage-neocine-1.1-mts}"
+    [[ -f "$lp_boot" ]] || { echo "ERROR: missing linux-pro bootargs: $lp_boot" >&2; exit 1; }
+    python3 - "$lp_boot" "$args" <<'PY'
+from pathlib import Path
+import sys
+src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+text = src.read_text().replace("\r\n", "\n").replace("\r", "\n").strip() + "\n"
+# Refuse edid_firmware — blanks HDMI on proven Baikal Pro stack.
+assert "drm.edid_firmware" not in text, text
+assert "acpi=noirq" in text and "amdgpu.dpm=0" in text and "clocksource=tsc" in text
+dst.write_text(text)
+print(f"K1-o: linux-pro bootargs → {dst.stat().st_size}B")
+print(text.strip())
+PY
+    if [[ -d "$ROOT/build/android-tv-package/assets" ]]; then
+      cp -f "$args" "$ROOT/build/android-tv-package/assets/bootargs.txt"
+    fi
+    if [[ "${ATV_R2_LINUX_PRO_MTS:-}" == 1 ]]; then
+      [[ -f "$lp_mts" ]] || { echo "ERROR: missing neocine-mts: $lp_mts" >&2; exit 1; }
+      cp -f "$lp_mts" "$ROOT/build/android-tv-assets/bzImage-baikal"
+      if [[ -d "$ROOT/build/android-tv-package/assets" ]]; then
+        cp -f "$lp_mts" "$ROOT/build/android-tv-package/assets/bzImage-baikal"
+      fi
+      echo "K1-o: neocine-mts → bzImage-baikal ($(wc -c <"$ROOT/build/android-tv-assets/bzImage-baikal")B)"
+    fi
+  fi
   atv_boot_profile_assert_clean "$ROOT"
   echo "baikal earlycon preflight: skipped (R2 full keep)"
   echo "initramfs pin check: skipped (R2 Nazky rescue != Android runtime-inputs)"
