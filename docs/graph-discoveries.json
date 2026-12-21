@@ -7,7 +7,10 @@
       "date": "2026-12-21",
       "status": "ruled-out",
       "summary": "Skipping the Baikal EMC/WDT TSC calibration MMIO (5.4 parity) did not get 6.15 to /init: white LED, no bootstrap.log, kexec OK.",
-      "files": ["releases/release-1.0/kernel/baikal/0002r-ps4-baikal-calibrate-54-parity.patch", "scripts/android-tv-kernel-baikal-build.sh"]
+      "files": [
+        "releases/release-1.0/kernel/baikal/0002r-ps4-baikal-calibrate-54-parity.patch",
+        "scripts/android-tv-kernel-baikal-build.sh"
+      ]
     },
     {
       "id": "k1-0-kernel-built",
@@ -15,7 +18,10 @@
       "date": "2026-12-21",
       "status": "built",
       "summary": "linux-pro neocine-mts + binderfs/quota/cpusets/veth/iptables/SELinux/ION, amdgpu builtin. 31 min under Rosetta. 5.4 bzImage self-CRC is always 0xffffffff.",
-      "files": ["scripts/android-tv-kernel-neocine-android-build.sh", "releases/release-1.0/kernel/baikal/boot-profile.android-pro-54.json"]
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh",
+        "releases/release-1.0/kernel/baikal/boot-profile.android-pro-54.json"
+      ]
     },
     {
       "id": "docker-run-needs-i",
@@ -23,7 +29,9 @@
       "date": "2026-12-21",
       "status": "fixed",
       "summary": "First K1-0 run exited 0 in 2 s with no build: bash -s got empty stdin. Fixed with -i and an output check.",
-      "files": ["scripts/android-tv-kernel-neocine-android-build.sh"]
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh"
+      ]
     },
     {
       "id": "xt-quota2-aborts-android-on-54",
@@ -31,7 +39,10 @@
       "date": "2026-12-21",
       "status": "fixed",
       "summary": "androidtv-ps4-start/autoboot run set -eu; the 6.15-only module fails on 5.4 right before Android init. Made non-fatal.",
-      "files": ["releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start", "releases/release-1.0/runtime/opt/androidtv-ps4/autoboot.sh"]
+      "files": [
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start",
+        "releases/release-1.0/runtime/opt/androidtv-ps4/autoboot.sh"
+      ]
     },
     {
       "id": "amdgpu-builtin-guard",
@@ -39,23 +50,32 @@
       "date": "2026-12-21",
       "status": "fixed",
       "summary": "neocine 5.4 has amdgpu builtin; init no longer tries the 6.15 extra module.",
-      "files": ["releases/release-1.0/runtime/init"]
+      "files": [
+        "releases/release-1.0/runtime/init"
+      ]
     },
     {
       "id": "b273-self-poweroff",
       "label": "b273: self power-off ~2 min, no logs",
       "date": "2026-12-21",
       "status": "no",
-      "summary": "K1-0 + android-pro-54 (linux-pro args): powered itself off with no light/HDMI, unlike b272's white hang. Matches the init HDMI failsafe (90 s, reboot -f = power-off on PS4), so /init likely ran but GPU/HDMI and HDD logging failed.",
-      "files": ["releases/release-1.0/runtime/init", "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt"]
+      "summary": "K1-0 + android-pro-54 (linux-pro args): powered itself off with no light/HDMI, unlike b272's white hang. Matches the init HDMI failsafe (90 s, reboot -f = power-off on PS4), so /init likely ran but GPU/HDMI and HDD logging failed. Root cause confirmed by b274: missing drm.edid_firmware.",
+      "files": [
+        "releases/release-1.0/runtime/init",
+        "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt"
+      ]
     },
     {
       "id": "edid-needed-on-atv-loader",
       "label": "ATV loader needs drm.edid_firmware=edid/my_edid.bin",
       "date": "2026-12-21",
-      "status": "testing (b274)",
-      "summary": "The loader writes the TV's real EDID from Orbis to lib/firmware/edid/my_edid.bin; b265 HDMI success used it. The linux-pro 'forced EDID blanks HDMI' note applies to linux-pro's own loader, not this one.",
-      "files": ["releases/release-1.0/loader-source/linux/ps4-kexec-common/firmware.c", "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt", "docs/LINUX-PRO-TRANSFER.md"]
+      "status": "confirmed (b274)",
+      "summary": "The loader writes the TV's real EDID from Orbis to lib/firmware/edid/my_edid.bin; b265 HDMI success used it. The linux-pro 'forced EDID blanks HDMI' note applies to linux-pro's own loader, not this one. Confirmed by b274: restoring it brought HDMI up on the Android stack.",
+      "files": [
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/firmware.c",
+        "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt",
+        "docs/LINUX-PRO-TRANSFER.md"
+      ]
     },
     {
       "id": "android-init-never-logged",
@@ -63,16 +83,39 @@
       "date": "2026-12-21",
       "status": "open",
       "summary": "0 logs in 3 neocine runs (b253, b254, b273) while R2 init logs on the same kernel with the same key/cipher. Kernel crypto/DM/UFS options, xz format (CRC32, x86 BCJ), busybox and cryptsetup presence all checked OK. Next if b274 fails: R2 logging code inside the Android initramfs.",
-      "files": ["releases/release-1.0/runtime/init", "releases/release-1.0/runtime-r2/init"]
+      "files": [
+        "releases/release-1.0/runtime/init",
+        "releases/release-1.0/runtime-r2/init"
+      ]
     },
     {
       "id": "b274-b265-cmdline",
-      "label": "b274: K1-0 with exact b265 ATV cmdline",
+      "label": "b274: FIRST SUCCESS \u2014 HDMI Linux text on Android stack",
       "date": "2026-12-21",
-      "status": "awaiting console test",
-      "summary": "b273 kernel/initramfs + R2 b239 args + amdgpu.runpm=0 (EDID back; no acpi=noirq/clocksource/dpm0/noncq) + Android tokens. HDMI text => cmdline was the blocker.",
-      "files": ["releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt", "releases/release-1.0/kernel/baikal/boot-profile.android-pro-54.json"],
-      "follows": ["b273-self-poweroff", "edid-needed-on-atv-loader"]
+      "status": "yes (first success)",
+      "summary": "K1-0 kernel + Android initramfs + exact b265 ATV cmdline (EDID back) + G2: user saw HDMI Linux log text, console answered ping at 10.0.1.7 (ps4_gbe up). Ping lost ~05:33; HDD logs pending.",
+      "files": [
+        "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt",
+        "releases/release-1.0/kernel/baikal/boot-profile.android-pro-54.json"
+      ],
+      "follows": [
+        "b273-self-poweroff",
+        "edid-needed-on-atv-loader"
+      ]
+    },
+    {
+      "id": "next-pull-b274-logs",
+      "label": "Next: pull b274 HDD logs, see Android userspace progress",
+      "date": "2026-12-21",
+      "status": "open",
+      "summary": "Auto-pull armed for GoldHEN FTP into tmp/ps4-b274-logs. Look at bootstrap.log (phase), kernel.log (amdgpu/EDID), setup.log (androidtv-ps4-start stages).",
+      "files": [
+        "releases/release-1.0/runtime/init",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start"
+      ],
+      "follows": [
+        "b274-b265-cmdline"
+      ]
     }
   ]
 }

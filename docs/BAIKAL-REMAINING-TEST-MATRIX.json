@@ -9,7 +9,7 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b272-s0-calibrate-parity",
+  "active_build": "1.1-b274-k1-0-b265-cmdline",
   "policy": "Port exact ps4-linux-pro Baikal bootargs + neocine-mts. No edid_firmware. Keep Nazky + STOCK_BAIKAL. Ban 6.15/nosdma/acpi=off.",
   "axes": {
     "observability": [
@@ -520,7 +520,9 @@
   ],
   "notes_latest": {
     "b272": "S0: 6.15 + 0002r calibrate parity + linux-pro-aligned android-pro cmdline + G2 loader; SFO 01.82 -> RESULT No (2026-12-21): white LED, no HDMI, no bootstrap.log; kexec OK, verify 5/5. Next K1-0.",
-    "b271": "never installed \u2014 FTP upload failed 2026-12-17"
+    "b271": "never installed \u2014 FTP upload failed 2026-12-17",
+    "b273": "No: self power-off ~2 min, no logs \u2014 cmdline lacked drm.edid_firmware",
+    "b274": "FIRST SUCCESS 2026-12-21: HDMI Linux text + LAN ping on K1-0 Android stack (exact b265 cmdline + EDID). HDD logs pending."
   },
   "closest_working": {
     "build": "ps4-linux-pro 2026-12-17",
@@ -537,5 +539,16 @@
     "FN-F": "single launch per hypothesis",
     "FN-G": "wait time before power-hold not recorded; 7.x Baikal can be black 1-2 min",
     "FN-H": "ps4_calibrate_tsc skip tested in b272 -> No (not sufficient alone)"
+  },
+  "first_success": {
+    "build": "1.1-b274-k1-0-b265-cmdline",
+    "date": "2026-12-21",
+    "kernel": "5.4.247-neocine-1.1-mts-android",
+    "evidence": [
+      "user saw HDMI log text",
+      "10.0.1.7 answered ping under Linux"
+    ],
+    "key_fix": "drm.edid_firmware=edid/my_edid.bin restored (loader supplies real EDID)",
+    "pending": "HDD logs; Android userspace progress"
   }
 }
