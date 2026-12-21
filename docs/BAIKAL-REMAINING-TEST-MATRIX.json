@@ -519,7 +519,7 @@
     "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No \u2014 pre-/init regression vs b267)"
   ],
   "notes_latest": {
-    "b272": "S0: 6.15 + 0002r calibrate parity + linux-pro-aligned android-pro cmdline + G2 loader; SFO 01.82",
+    "b272": "S0: 6.15 + 0002r calibrate parity + linux-pro-aligned android-pro cmdline + G2 loader; SFO 01.82 -> RESULT No (2026-12-21): white LED, no HDMI, no bootstrap.log; kexec OK, verify 5/5. Next K1-0.",
     "b271": "never installed \u2014 FTP upload failed 2026-12-17"
   },
   "closest_working": {
@@ -536,6 +536,6 @@
     "FN-E": "6.15 pre-/init observable only via SATA/HDMI/ICC unproven on 6.15 Pro",
     "FN-F": "single launch per hypothesis",
     "FN-G": "wait time before power-hold not recorded; 7.x Baikal can be black 1-2 min",
-    "FN-H": "ps4_calibrate_tsc never tested \u2014 shipped as S0/b272"
+    "FN-H": "ps4_calibrate_tsc skip tested in b272 -> No (not sufficient alone)"
   }
 }

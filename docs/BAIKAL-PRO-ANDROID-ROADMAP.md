@@ -1,6 +1,6 @@
 # Baikal Pro → Android TV: audit and roadmap
 
-**Date:** 2026-12-20, updated 2026-12-21 · **Console:** Baikal Pro CUH-7216B class, FW 11.00, Gladius GPU · **Latest shipped:** b272 (`1.1-b272-s0-calibrate-parity`, SFO 01.82), see § 9–11
+**Date:** 2026-12-20, updated 2026-12-21 · **Console:** Baikal Pro CUH-7216B class, FW 11.00, Gladius GPU · **Latest shipped:** b272 (`1.1-b272-s0-calibrate-parity`, SFO 01.82), see § 9–11 · **b272 result: No** (2026-12-21, pre-/init, white LED) → next **K1-0**
 
 **Goal:** Android TV (Android 13 runtime from this repo) running on this Baikal Pro, started from the PKG, with HDMI, input, network and a clean return to Orbis.
 
@@ -141,7 +141,7 @@ Ordering rule: one axis per run, the same as today. If K1-b′ fails, compare wi
 
 | Step | What | Console | Why |
 |---|---|---|---|
-| **S0** | **b272:** 6.15 + **0002r** (skip Baikal EMC/WDT calibration MMIO, 5.4 parity) + linux-pro-aligned cmdline + G2 loader | 1 | § 10: the one early-boot path where 5.4 and 6.15 provably differ on this console |
+| **S0** | **b272:** 6.15 + **0002r** (skip Baikal EMC/WDT calibration MMIO, 5.4 parity) + linux-pro-aligned cmdline + G2 loader | 1 | § 10: the one early-boot path where 5.4 and 6.15 provably differ on this console. **Result 2026-12-21: No** — calibrate skip not sufficient; 6.15 still dies pre-/init → go to K1-0 |
 | S1 | 6.15 + **`hpet=disable`** + linux-pro cmdline (`acpi=noirq`, no `drm.edid_firmware`) on the b271 loader | 1 | F5: cheapest untested lever that fits the "dies before ICC" signature |
 | S2 | **Strawberry 7.3.4** (`gitlab.com/rmuxnet/linux`, `ps4/7.3.4`, `bzImage-7.3.4-General`), else rmux Baikal 7.0.8, as an R2-style reference through ATV kexec with the #108 cmdline (`amdgpu.dc=0 pci=nocrs intremap=off video=HDMI-A-1:1920x1080@60D`) | 1–2 | Splits "our 6.15 patch set" from "any modern kernel on this Pro via our loader". Upstream odiecay already moved to Linux 7.2.11 (Android TV 16 v0.1). If it reaches `/init`, rebase the Android kernel on Strawberry instead of crashniels 6.15 |
 | S3 | **Physical UART** on Baikal UART pads, 3.3 V adapter, 9600 8N1 (O1) | n/a | The only way to see the last rung. Required before **any** further 6.15 inject/Kconfig experiment |
@@ -221,7 +221,7 @@ Best practices adopted from these sources: `linux-1024mb` loader with VRAM 1024 
 | **FN-E** | 6.15 "dies pre-`/init`" (b240–b252, b266, probes b178/b198–b201) | Observation needed SATA + dm-crypt + UFS (logs), Gladius HDMI (screen) or ICC (LED), none of which is proven on 6.15 Pro | **Most likely true, not proven.** Add an independent channel: netconsole needs a builtin NIC (5.4: `ps4_gbe` builtin; 6.15: `psx_mts_net` is a module) |
 | **FN-F** | Every "No" | One launch per hypothesis; kexec handoff can fail intermittently | Repeat a "No" once when it would close a bucket |
 | **FN-G** | LED/power-hold verdicts | No record of how long each run was given; 7.x Baikal docs say 1–2 min of black is normal | Wait ≥3 min before power-hold; record the wait in the log row |
-| **FN-H** | All 6.15 buckets "closed" | No experiment ever touched `ps4_calibrate_tsc`, the one early path that provably differs (below) | **Shipped as S0 / b272** |
+| **FN-H** | All 6.15 buckets "closed" | No experiment ever touched `ps4_calibrate_tsc`, the one early path that provably differs (below) | **Tested b272 → No** (not sufficient alone) |
 
 **FN-H detail.** Every working neocine 5.4 kernel log on this console (`tmp/ps4-android-tv-check-*/…kernel.log`, 9 boots; and linux-pro logs) shows `ps4: Unable to measure TSC frequency, assuming default.` with **no** "EMC timer" line before it. In 5.4 `calibrate.c` that combination only happens when `ioremap(EMC_TIMER_BASE)` returns NULL that early, so 5.4 **never touches** the EMC block. The 6.15 tree switched to `early_ioremap()`, which succeeds. It then writes `EMC_TIMER_ON_OFF`/`RESET_VALUE` at `0xc9009000+` (our header comments this block as the "Baikal WDT"), and spins in two loops with no timeout, inside `setup_arch()` → `tsc_early_init()`, before console, southbridge or ICC. That matches the white-LED signature, and it is exactly what rmux had to fix for Baikal 7.0. **0002r** (`releases/release-1.0/kernel/baikal/0002r-ps4-baikal-calibrate-54-parity.patch`) restores 5.4 behaviour (default TSC; `lapic_timer_period` still set) and adds `ps4_emc_calibrate=1` for a later A/B.
 
