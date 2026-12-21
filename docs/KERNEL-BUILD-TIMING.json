@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-09",
+  "updated": "2026-12-21",
   "host": "macOS Docker Desktop linux/amd64 (Apple Silicon host)",
   "command": "ATV_KERNEL_FAST=0 bash scripts/android-tv-build-live.sh kernel",
   "samples": [
@@ -54,6 +54,19 @@
       "result": "ok",
       "bzImage_crc32": "0x47ff08c0",
       "bzImage_bytes": 9819136
+    },
+    {
+      "id": "b272-s0",
+      "date": "2026-12-21",
+      "atv_kernel_fast": 1,
+      "note": "ATV_KERNEL_FAST=1",
+      "ended_at_utc": "2026-12-21T02:09:42.032Z",
+      "elapsed_ms": 194000,
+      "elapsed_s": 194.0,
+      "elapsed_human": "3m 14.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xf4fe2715",
+      "bzImage_bytes": 9819136
     }
   ],
   "predict": {
@@ -67,10 +80,11 @@
     },
     "incremental_fast1": {
       "description": "ATV_KERNEL_FAST=1 incremental (default; patch stamp hit)",
-      "baseline_ms": null,
-      "await_block_until_ms": 600000,
-      "await_human": "~10 min until measured; use cold if unsure",
-      "poll_pattern": "CRC32 0x|\u2713 Kernel:|Done\\. Tail logs|ERROR:|Error 1|exit_code:"
+      "baseline_ms": 194000,
+      "await_block_until_ms": 291000,
+      "await_human": "~4.8 min (baseline \u00d7 1.5)",
+      "poll_pattern": "CRC32 0x|\u2713 Kernel:|Done\\. Tail logs|ERROR:|Error 1|exit_code:",
+      "from_sample": "b272-s0"
     }
   },
   "agent_rule": "Before awaiting a kernel Docker build, run: bash scripts/android-tv-kernel-build-wait-hint.sh [--fast0|--fast1]. Use printed block_until_ms (not a guess). After each successful kernel stage, timing is appended to this file via scripts/lib/atv-kernel-timing.sh."

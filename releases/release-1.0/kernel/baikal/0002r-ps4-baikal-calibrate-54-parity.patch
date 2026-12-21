@@ -1,0 +1,47 @@
+--- a/arch/x86/platform/ps4/calibrate.c
++++ b/arch/x86/platform/ps4/calibrate.c
+@@ -16,6 +16,7 @@
+ #include <asm/delay.h>
+ #include <asm/apic.h>
+ #include <linux/io.h>
++#include <linux/init.h>
+ 
+ /* The PS4 southbridge (Aeolia) has an EMC timer that ticks at 32.768kHz,
+  * which seems to be an appropriate clock reference for calibration. Both TSC
+@@ -23,6 +24,24 @@
+  * calibrated together. */
+ static void __iomem *emc_timer = NULL;
+ 
++/*
++ * ATV 0002r (Baikal 5.4 parity): every working neocine 5.4 boot on Baikal Pro
++ * logs "Unable to measure TSC frequency, assuming default." with no "EMC timer"
++ * line first - its early ioremap() fails, so the EMC/WDT block at
++ * BAR4+0x9000 is never touched. 6.15 uses early_ioremap(), which succeeds:
++ * it writes the Baikal WDT control registers and spins in unbounded loops in
++ * setup_arch(), before console or ICC exist. Skip by default; opt in with
++ * ps4_emc_calibrate=1 for A/B tests.
++ */
++static bool ps4_emc_calibrate __initdata;
++
++static int __init ps4_emc_calibrate_setup(char *arg)
++{
++	ps4_emc_calibrate = true;
++	return 0;
++}
++early_param("ps4_emc_calibrate", ps4_emc_calibrate_setup);
++
+ static __init inline u32 emctimer_read32(unsigned int reg)
+ {
+ 	return ioread32(emc_timer + reg);
+@@ -51,6 +70,11 @@
+ 	u32 t1, t2;
+ 	u64 tsc1, tsc2;
+ 
++	if (!ps4_emc_calibrate) {
++		pr_info("ATV 0002r: Baikal EMC calibration skipped (5.4 parity)\n");
++		return 0;
++	}
++
+ 	// This is part of the Aeolia pcie device, but it's too early to
+ 	// do this in a driver.
+ 	emc_timer = early_ioremap(EMC_TIMER_BASE, 0x100);

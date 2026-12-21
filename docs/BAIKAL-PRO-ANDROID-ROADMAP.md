@@ -1,0 +1,240 @@
+# Baikal Pro → Android TV: audit and roadmap
+
+**Date:** 2026-12-20, updated 2026-12-21 · **Console:** Baikal Pro CUH-7216B class, FW 11.00, Gladius GPU · **Latest shipped:** b272 (`1.1-b272-s0-calibrate-parity`, SFO 01.82), see § 9–11
+
+**Goal:** Android TV (Android 13 runtime from this repo) running on this Baikal Pro, started from the PKG, with HDMI, input, network and a clean return to Orbis.
+
+**Sources read for this audit:** every `docs/BAIKAL-*` file and the two JSON matrices, `KERNEL-BOOT-FAILURE-MODES.md`, `LINUX-PRO-TRANSFER.md`, `PS4-ANDROID-TV-BAIKAL-PRO-FIX.md`, the three `/init` scripts (`runtime/`, `runtime-probe/`, `runtime-r2/`), the kernel config and Baikal fragments, sibling repo `ps4-linux-pro` (`docs/PS4-BOOT-STATE.md`, its configs and builds), upstream GitHub pages (rtyker, feeRnt, crashniels, odiecay), and a graphify code graph of this repo (see § 8).
+
+---
+
+## 1. Verdict in one paragraph
+
+The Orbis side is solved: payload, kexec staging, CRCs and the stage-9 handoff work every time. The **6.15 Android kernel** has never reached `/init` on this console in about 120 builds (b151–b266), across loader quiesce, decompress stub, head64, cmdline and Kconfig experiments. Upstream has no report of any 6.x kernel working on a Baikal Pro either. feeRnt's compatibility table lists CUH-7216B on **5.4.247 only**, and the only modern-kernel claim for a Pro is rtyker's **7.0** tree. Meanwhile **5.4.247-neocine** boots this exact console through *our* kexec to `/init` and HDMI (b239, b265), and in `ps4-linux-pro` it runs a full Mesa desktop with LAN, Wi-Fi, BT, USB and CEC. **Recommendation:** make "Android on 5.4 neocine-mts" (K1, currently parked at priority 5) the main track. Keep 6.15/7.0 as a side track, and run it only with new observability (UART or a reference kernel), never with more blind single-axis sweeps.
+
+---
+
+## 2. Where we are (layer scoreboard)
+
+| Layer | Status | Evidence |
+|---|---|---|
+| GoldHEN payload, BinLoader, PKG install | ✅ Solved | `launcher.log`, boot verify 5/5 since b159 |
+| `kexec_load`, layout, CRC, e820 (19 entries) | ✅ Solved | stage 9 rc=0, state=2, `layout_ok=1`; e820 identical to PS4-Linux-Loader v25.2 (R1) |
+| Loader Baikal quiesce | ✅ Known-good recipe | G2 (`configure_vram` only) gave HDMI at b239/b265; b270 = stock `linux-1024mb` parity (untested) |
+| 5.4 neocine kernel via ATV kexec | ✅ `/init` + HDMI | b237 (O3), b239 (G2), b265 (`amdgpu.runpm=0`) |
+| 5.4 neocine full hardware (other repo) | ✅ Desktop | Arch + Mesa, `ps4_gbe` LAN, Marvell Wi-Fi/BT, xHCI, `/dev/cec0` |
+| 6.15 Android kernel on this Pro | ❌ Never reached `/init` | White LED + 15 s hard hold on every run; b266 last confirmation |
+| Android userspace on Baikal Pro | ⬜ Never reached | Blocked by the kernel |
+| Dirty-GPU hazard | ⚠ Known | After a failed 6.15 run, the next neocine run gets `sdma0 -110` until cold AC power (b267/b269) |
+
+**What the LED tells us (reliable discriminator):** neocine runs show **blue blinking or soft one-push power-off**, so the kernel's ICC driver is alive. 6.15 runs show **white LED + 15 s hard hold**, so the kernel never got as far as the southbridge/ICC driver. That points at early 6.15 boot (decompress → `start_kernel` → early platform/timer/ACPI), not at Android userspace.
+
+---
+
+## 3. What has been tried (condensed map)
+
+Full detail: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md). Bans: [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md).
+
+| Bucket | Builds | Result |
+|---|---|---|
+| Initrd placement / `initrd_addr_max` / memblock / pfn map | b152–b165, b168 | Closed, not the cause alone |
+| Boot-profile and cmdline roulette | b141–b151, b165 | Closed (policy: no more ladders) |
+| Decompress stub skips (TDX/SEV, KASLR, VGA, sanitize, RSDP, relocs, console, validate) | b166–b186, b205–b220 | Closed; true stock decompress (D2/b220) also fails |
+| head64 skips (verify_cpu, ucode, SME/KASAN, trampoline, CR4, quirks) | b177–b191, b221 | Closed |
+| Builtin earlycon / UART MMIO | b187–b189 | Closed, **never re-enable** |
+| Loader quiesce matrix (IOMMU × MSI × GPU, 8 cells) + HPET MMIO poke | b190–b200 | Closed, all 8 cells No |
+| Jump-gate prep (MTRR, Orbis-ident PDP, page0) | b222–b225 | Closed (L2) |
+| Soft-power DRAM scratch as UART proxy | b192, b202–b204 | Closed (power wipes it) |
+| 6.15 Kconfig/cmdline axes (amdgpu=m, nomodeset, no fbcon, preempt, PSI, NO_HZ, tick acct, maxcpus=1, tsc=reliable, HZ_PERIODIC) | b243–b252 | Closed, all No |
+| R2 neocine reference (VRAM honour, FW prepend, GPU freq, wlanbt, bootargs) | b226–b239 | `/init` proven at b237, HDMI at b239 |
+| GPU knobs on R2 (biosirq, msi=0, SDMA halt, Orbis softreset/halt, dpm0, aspm0, cg/pg, runpm0, ip_block_mask) | b255–b265, b268 | Only `runpm=0` helped (b265); softreset and any Orbis GPU engine MMIO are banned |
+| 6.15 + Lineage with the good G2 loader | b240–b242, b266 | No |
+| **neocine + Android probe init** | **b253 (K1-a), b254 (K1-b)** | Logged as "No", but see finding F1: **probably a false negative** |
+| linux-pro parity (loader, then bootargs + mts kernel) | b270, b271 | **Shipped, untested** |
+
+**Not tried yet:** physical UART (O1), `hpet=disable` on 6.15, any 7.0/6.18 Baikal tree, a 5.4 kernel built with Android options, the full Android `/init` on 5.4.
+
+---
+
+## 4. New findings from this audit
+
+**F1 — K1-a/K1-b were probably false negatives.** `runtime-probe/init` scans `/sys/block/sd*` for partition 27 **once, immediately**, and then sysrq-reboots after 2 s. On Baikal the SATA disk shows up seconds after `/init`. The working R2 init does `sleep 10` before `cryptsetup`, and the Android init retries for 30 s plus a background loop every 8 s. So "neocine + probe = no `bootstrap.log`" does **not** show that 5.4 dies with an Android initramfs. K1-b's blue blinking also fits "kernel alive, logging skipped". The same flaw affects the 6.15 probe runs (b178, b198–b201), but those also had the white-LED hard hang, so their verdict stands.
+
+**F2 — The 5.4 → Android kernel gap is small and specific.** A diff of `releases/release-1.0/kernel/config` (6.15 Android) against `config-neocine-1.1-mts`:
+
+| Needed by Android runtime | 6.15 Android | neocine-mts |
+|---|---|---|
+| `ANDROID_BINDER_IPC`, `ANDROID_BINDERFS`, `BINDER_DEVICES` | y | **n / absent** |
+| `QUOTA`, `QFMT_V2`, `QUOTACTL` (vold project quotas) | y | **n** |
+| `CPUSETS` | y | **n** |
+| `VETH`, `IP_NF_IPTABLES`, `IP6_NF_IPTABLES`, `XT_MATCH_OWNER`, `XT_TARGET_IDLETIMER` (netd) | y | **n** |
+| `SECURITY_SELINUX` (permissive, but selinuxfs expected) | y | **absent** |
+| `DMABUF_HEAPS` (upstream only since 5.6) | y | absent → use `ION` (staging, 5.4) or backport |
+| `xt_quota2.ko` (out-of-tree) | built for 6.15 | port to 5.4 |
+| `DRM_AMDGPU` | m | y (keep builtin: that is the proven path) |
+| `PS4_GBE`, `MWIFIEX_SDIO`, `BT_MRVL_SDIO` | absent | y (keep) |
+| `PSI` | off | off → lmkd needs `ro.lmk.use_psi=false` (vmpressure) |
+
+Everything else the runtime uses (namespaces, BPF syscall, cgroup BPF, squashfs-xz, FUSE, overlay, uhid/uinput, sync_file, DM_CRYPT, UFS write) already matches.
+
+**F3 — A 5.4 build pipeline already exists.** `ps4-linux-pro/build/neocine-mts/kernel/` is a configured feeRnt 5.4 tree that already produced `-mts` and `-mts-cec`. The K1 note "no in-tree feeRnt build pipeline yet" is out of date: K1 is a config + one module port on a tree that builds.
+
+**F4 — The canonical Android cmdline contradicts the proven hardware contract.** `kernel/baikal/bootargs.baikal.txt` and `boot-profile.android-pro.json` **require** `drm.edid_firmware=edid/1920x1080.bin` (linux-pro: blanks HDMI) and **lack** `acpi=noirq`. The profile also *requires* `maxcpus=1 tsc=reliable preempt=voluntary`, which are leftovers of the ruled-out K5/K9/K10 experiments, now locked in as mandatory tokens. `LINUX-PRO-TRANSFER.md` already flagged the first two and they are still unfixed.
+
+**F5 — HPET was only tested on the loader side.** rtyker's 7.0 Pro tree states that the HPET clocksource must be disabled ("black screen when enabled"). Our 6.15 kernel has `CONFIG_HPET_TIMER=y`, and `hpet=disable` has **never** been on a 6.15 cmdline. b189/b190 only changed a loader-side HPET MMIO poke. `clocksource=tsc` does not stop early HPET setup in `time_init`. This is cheap, untested, and matches the "dies before ICC" signature.
+
+**F6 — Android `/init` loads amdgpu before it writes HDD logs.** `runtime/init` calls `insmod amdgpu.ko` (synchronously) before the `early_hdd_logs` loop. Until now the `.ko` was not in the initramfs (b243 note), so this did nothing. The untracked `releases/release-1.0/runtime/lib/modules/*/extra/amdgpu.ko` suggests it is about to be packed. A Gladius probe hang would then also swallow `bootstrap.log`. Write the logs first.
+
+**F7 — Housekeeping debt that costs console runs.** `scripts/lib/atv-kernel-patch-flow.sh` is 3 048 lines with 103 `atv_kernel_inject_*` functions, and b181 already shipped a partially applied inject. The 6.15 kernel should be returned to a minimal, reviewed patch set before any new 6.15 test. `pytest` is not installed on the Mac Python, so the test suite is not running.
+
+---
+
+## 5. Roadmap
+
+Console runs are the scarce resource. Each phase lists its expected console launches and a hard exit gate. Before **every** run: cold AC unplug ~30 s if the previous run touched 6.15 or hung with 15 s hard hold (dirty Gladius).
+
+### Phase 0: Close out what is shipped (1–2 console runs)
+
+1. Cold AC power cycle, install **b271**, one launch, `bash scripts/android-tv-console-check-all-logs.sh`.
+2. Expected: HDMI + Arch via Nazky (R2 by design). That re-proves a clean GPU and linux-pro parity of loader and cmdline through ATV kexec.
+3. Only if b271 fails: run b270 (loader parity alone) to split loader from cmdline.
+
+**Exit gate:** HDMI **Yes** on b271 → the *linux-pro contract* (loader + cmdline + mts kernel) becomes the frozen base for everything below. Record it in the experiment log and the remaining test matrix.
+
+### Phase 1: Hygiene before the next kernel (0 console runs)
+
+| # | Task | Where |
+|---|---|---|
+| 1.1 | Probe init: wait for p27 like R2 (poll up to 30 s), retry `open_user`, log "SKIPPED reason" to kmsg and tty0, **no** sysrq reboot until after logging | `runtime-probe/init` |
+| 1.2 | Android init: move `amdgpu` insmod **after** the first successful `early_hdd_logs` (or into the background loop) | `runtime/init` |
+| 1.3 | New boot profile **`android-pro-54`**: allows `neocine`, requires `acpi=noirq clocksource=tsc amdgpu.dpm=0 amdgpu.runpm=0 video=HDMI-A-1:1920x1080@60`, forbids `drm.edid_firmware`, `acpi=off`, `pci=noacpi`, `earlycon`, `C890E000` | `kernel/baikal/boot-profile.*.json`, `scripts/lib/atv-boot-profile.sh` |
+| 1.4 | Fix `android-pro` (6.15) profile the same way: drop the K5/K9/K10 "required" tokens, forbid `drm.edid_firmware`, require `acpi=noirq` | same |
+| 1.5 | Mirror linux-pro `assertBaikalHdmiBootargs` into release preflight | `atv_kernel_assert_baikal_policy` (`scripts/lib/atv-kernel-patch-flow.sh:2928`) |
+| 1.6 | Install pytest (venv), run the unit tests in CI and before each PKG | `scripts/run-unit-tests.sh` |
+| 1.7 | Decide whether `runtime/lib/modules/` (untracked) is meant to be committed; if yes, add it after 1.2 | git |
+
+### Phase 2: Android on 5.4 neocine-mts (main track)
+
+| Step | What | Console | Exit gate |
+|---|---|---|---|
+| **K1-0** | Build `5.4.247-neocine-1.1-mts-android` from the existing feeRnt tree: add the F2 options (binder/binderfs, quota, cpusets, veth, iptables+owner+idletimer, SELinux, ION), keep `DRM_AMDGPU=y`, `PS4_GBE`, Marvell. Port `xt_quota2` and `psx_mts_net` handling (use builtin `ps4_gbe` instead). Add `scripts/android-tv-kernel-neocine-build.sh` (Docker, same as linux-pro) | 0 | bzImage + `/proc/config.gz` show all F2 options |
+| **K1-a′** | Re-run the fixed probe (1.1) on **plain neocine-mts** with the b271 contract | 1 | `bootstrap.log phase=k1a-neocine-probe` → proves an ATV-built initramfs reaches `/init` and HDD on 5.4 |
+| **K1-b′** | `-mts-android` kernel + **full Android initramfs** (`runtime/init`), Android userspace start disabled (`androidtv.failsafe` hold) | 1 | `phase=android-init`, `/dev/binderfs` mountable, `/proc/config.gz` correct, HDMI fbcon text |
+| **K1-c** | Enable Android start: `system.sfs`, binderfs devices, Mesa 24.0.8 radeonsi on Gladius (DRM 3.35 on 5.4), gralloc on ION, lmkd without PSI | 1–3 | boot animation on HDMI, then the Android TV launcher |
+| **K1-d** | Peripherals: DS4 over BT (Marvell), USB HID via `xhci_aeolia`, `eth0` (`ps4_gbe`), Wi-Fi `mlan0`, HDMI audio | 2–4 | Each item checked on the TV, with a screenshot pull |
+| **K1-e** | VRAM sizing: linux-pro proven 1024 MB vs Android's 4096 MB; pick by `meminfo` + GPU stability | 1–2 | No OOM in first setup; stable 30 min playback |
+| **K1-f** | Return to Orbis: ICC reboot/power path, HDMI recovery via 720p↔1080p mode bounce (never HPD loops) | 1 | Clean power-off and reboot from the Android menu |
+
+Ordering rule: one axis per run, the same as today. If K1-b′ fails, compare with K1-a′. The only differences are the kernel options and the initramfs, so bisect the options (binder first, SELinux second).
+
+### Phase 3: Product (after K1-c)
+
+1. Release pipeline builds both kernels; payload CRC pins the 5.4 kernel on Baikal Pro, 6.15 stays on Aeolia/Belize.
+2. In-app preflight + failsafe: HDMI failsafe timer, auto-return to Orbis on no picture.
+3. Hardware video decode (UVD via VA-API, upstream roadmap item). It is a different driver path on 5.4, so test separately.
+4. Update `docs/HARDWARE.md` / `COMPATIBILITY.md`, file a console report upstream (odiecay issue #2 is the CUH-7216B black-screen thread).
+5. Optional: CEC from `-mts-cec` (TX unproven; keep `tx_mode=1`).
+
+### Phase 4: 6.15 / 7.x side track
+
+**Superseded in part by § 10:** the 0002r calibrate finding is a concrete, code-level root-cause candidate, so it ships first as **S0 = b272** without waiting for UART.
+
+| Step | What | Console | Why |
+|---|---|---|---|
+| **S0** | **b272:** 6.15 + **0002r** (skip Baikal EMC/WDT calibration MMIO, 5.4 parity) + linux-pro-aligned cmdline + G2 loader | 1 | § 10: the one early-boot path where 5.4 and 6.15 provably differ on this console |
+| S1 | 6.15 + **`hpet=disable`** + linux-pro cmdline (`acpi=noirq`, no `drm.edid_firmware`) on the b271 loader | 1 | F5: cheapest untested lever that fits the "dies before ICC" signature |
+| S2 | **Strawberry 7.3.4** (`gitlab.com/rmuxnet/linux`, `ps4/7.3.4`, `bzImage-7.3.4-General`), else rmux Baikal 7.0.8, as an R2-style reference through ATV kexec with the #108 cmdline (`amdgpu.dc=0 pci=nocrs intremap=off video=HDMI-A-1:1920x1080@60D`) | 1–2 | Splits "our 6.15 patch set" from "any modern kernel on this Pro via our loader". Upstream odiecay already moved to Linux 7.2.11 (Android TV 16 v0.1). If it reaches `/init`, rebase the Android kernel on Strawberry instead of crashniels 6.15 |
+| S3 | **Physical UART** on Baikal UART pads, 3.3 V adapter, 9600 8N1 (O1) | n/a | The only way to see the last rung. Required before **any** further 6.15 inject/Kconfig experiment |
+| S4 | Shrink the 103-inject tower to a reviewed minimal set before any further 6.15 test | 0 | F7 |
+
+**Ban until S3 exists:** more single-axis 6.15 Kconfig or cmdline sweeps (K2–K11 style), decompress/head64 skips, quiesce cells.
+
+---
+
+## 6. Decision gates
+
+```mermaid
+flowchart TD
+  P0[Phase 0: b271 on cold GPU] -->|HDMI yes| BASE[Freeze linux-pro contract]
+  P0 -->|no| B270[b270 loader-only split] --> BASE
+  BASE --> H[Phase 1 hygiene]
+  H --> K10[K1-0 build neocine-mts-android]
+  K10 --> K1a[K1-a' fixed probe on neocine]
+  K1a -->|bootstrap yes| K1b[K1-b' Android initramfs on mts-android]
+  K1a -->|no| DBG[Fix initramfs/logging; compare with Nazky R2]
+  K1b -->|android-init yes| K1c[K1-c Android userspace]
+  K1b -->|no| BIS[Bisect Android kconfig options]
+  K1c --> K1d[K1-d peripherals] --> P3[Phase 3 product]
+  H -.parallel, optional.-> S1[S1 hpet=disable on 6.15]
+  S1 -->|no| S2[S2 rtyker 7.0 reference]
+  S2 -->|no| S3[S3 UART]
+```
+
+---
+
+## 7. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Android 13 framework on kernel 5.4 (BPF netd, dmabuf heaps) | 5.4 is an Android 11/12 GKI generation, so BPF is fine; use ION for buffers; verify codec2/gralloc on ION early in K1-c |
+| Mesa radeonsi on Gladius under 5.4 | Already proven by linux-pro (mesa-git GL on Gladius); the runtime's raster patch (`patch-mesa-raster.py`) targets Liverpool/Gladius |
+| 5.4 amdgpu GPU hangs under load (`ring gfx timeout` seen with DXVK in linux-pro) | Android TV GL ES load is lighter; keep `runpm=0`, `dpm=0`; watch `amdgpu_job_timedout` in logs |
+| Dirty Gladius after failed runs pollutes results | Cold AC unplug ~30 s before any run after a 6.15 attempt or a 15 s hard hold; log it in the experiment row |
+| Profile/asset contamination between R2, 6.15 and 5.4 | Separate profiles (`android-pro`, `android-pro-54`, `r2`) with preflight gates; payload CRC + `package-build-id` |
+| Kexec handoff flakiness (rtyker reports 1 in 5 on 7.0) | Re-run once on an unclear result before marking No |
+
+---
+
+## 8. Knowledge tooling
+
+- **graphify (code graph):** built with `graphify extract . --code-only` (gitignore-aware; 205 code files → 1 242 nodes, 2 666 edges, 92 communities). Useful lookups:
+  - `graphify def cpu_quiesce_gate` → `releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.c:393`
+  - `graphify def prepare_boot_params` → `linux_boot.c:107`
+  - `graphify callers early_hdd_logs`, `graphify god-nodes`, `graphify query "baikal quiesce"`
+  - Limits: the 105 `.patch` / `.fragment` / `.md` files have no extractor, so kernel patches and docs are **not** in the code graph. A full (LLM) `graphify extract` or `graphify add` is needed to bring docs in.
+- **Suggested setup:** run it into `graphify-out/` in the repo (add to `.gitignore`), `graphify hook install` for post-commit refresh, and use `graphify save-result` after each console verdict (as `ps4-linux-pro` already does), so `graphify reflect` builds a lessons file.
+- **Living docs remain the source of truth:** experiment log, CLEARLY-BREAKS, the two JSON matrices. Add this roadmap's steps (K1-a′, K1-b′, S1–S4) to `BAIKAL-REMAINING-TEST-MATRIX.json` when they start.
+
+---
+
+## 9. Research: what other projects know (2026-12-21)
+
+| Source | Finding | Use here |
+|---|---|---|
+| [feeRnt/ps4-linux-12xx](https://github.com/feeRnt/ps4-linux-12xx) compatibility table | CUH-7216B (Pro, Baikal) supported on **5.4.247** only; archived 5.15 Baikal branch "doesn't work"; newest tag `v6.15.4__crashnt-4.8.3` is Aeolia/Belize | Confirms K1 (5.4) as the main track |
+| [X-F1REBALL-X/PS4-Linux](https://github.com/X-F1REBALL-X/PS4-Linux) | `bzImage-baikal-7.0.8` (rmux) works on Slim CUH-2116A; Baikal Pros "depend on the motherboard", untested. Use `linux-1024mb.elf`. "A black screen for a minute or two is normal." LED white→blue within ~15 s = kernel started; white past 20 s = wrong kernel | Loader/VRAM 1024 as default; **wait ≥3 min** before power-hold (FN-G) |
+| rmux Baikal 7.0 port (BiteYourConsole, LS forums, May 2026) | Changes: ICC IRQ hardening, Liverpool/Gladius MSI, **deadline on the x86 calibration loop "to prevent hangs"**, **limited EMC timer stabilization reads**, xHCI Aeolia fixes. Open bug: false USB over-current drops rootfs. Wants UART testers | Led directly to **0002r** (§ 10) |
+| [odiecay #108](https://github.com/odiecay/android-tv-ps4/issues/108) | Baikal Slim: ATV b132 dies after handover; **Strawberry 7.3.4** (`gitlab.com/rmuxnet/linux`) + feeRnt initramfs + ArabPixel `linux-1024mb.elf` boots to the rescue shell with `amdgpu.dc=0 console=uart8250,mmio32,0xC890E000 console=tty0 pci=nocrs intremap=off video=HDMI-A-1:1920x1080@60D` | S2 reference kernel; note that this uses UART console on a Slim (our b188 ban on builtin earlycon stays for the Pro) |
+| [odiecay #2](https://github.com/odiecay/android-tv-ps4/issues/2), [#89](https://github.com/odiecay/android-tv-ps4/issues/89), releases | Maintainer: Baikal consoles "still going black after the handover", no Baikal console has reached Android. Upstream **v0.1 (Android TV 16) ships Linux 7.2.11** | 6.15 is no longer upstream's kernel line |
+| Strawberry `arch/x86/platform/ps4/calibrate.c` | Baikal branch: reads real BAR4 from PCI `00:14.4`, register `0x18` at `BAR4+0x9000`, **no start/reset writes on Baikal**, every loop bounded (10 000-read stabilise, TSC deadlines) | Basis for 0002r; a later 0002s can port this measuring code if the default TSC is ever a problem |
+
+Best practices adopted from these sources: `linux-1024mb` loader with VRAM 1024 for the reference path; cold AC power before trusting any GPU result; wait several minutes before a power-hold; repeat a "No" once (rtyker reports ~1 in 5 kexec handoffs fail on 7.0); prefer a kernel the community has seen boot this board.
+
+## 10. False-negative audit (2026-12-21)
+
+| ID | Verdict in the log | Problem | Status |
+|---|---|---|---|
+| **FN-A** | K1-a (b253), K1-b (b254): "5.4 also dies here" | `runtime-probe/init` scanned for `sd*27` once, with no wait, and sysrq-rebooted after 2 s. Baikal SATA appears seconds after `/init` (R2 init sleeps 10 s) | **Confirmed by code; fixed** (probe now polls up to 45 s, logs the skip reason to kmsg/tty0, holds 20 s before reboot) |
+| **FN-B** | Every Android `/init` run: kmsg "early_hdd_logs: failed after 15 attempts" | `/run/androidtv-ps4/bootstrap-synced` was checked but never written anywhere | **Confirmed; fixed** (marker written on success) |
+| **FN-C** | R2 b226–b236 "No bootstrap" (incl. b229 *configure_vram only* = No) | R2 rescue init could not log to ATV paths until O3 (b237). b229 = No and b239 = Yes ran the **same** G2 quiesce | **Confirmed:** pre-b237 R2 verdicts are LED-only; L3, L4, C1, C2 and b229 are unproven, not ruled out |
+| **FN-D** | GPU knobs: dpm0 (b259), aspm0 (b263) "No"; runpm0 (b265) "Yes" | Each `sdma0 -110` came right after a run that hung or touched the GPU, with no cold AC power recorded; b267 showed byte-identical b265 assets flip Yes→No on a dirty GPU, and b239 got HDMI **without** runpm0 | **Confounded:** treat dpm0/aspm0 as untested and runpm0 as unproven. Protocol fix: cold AC unplug ~30 s before every GPU-sensitive run |
+| **FN-E** | 6.15 "dies pre-`/init`" (b240–b252, b266, probes b178/b198–b201) | Observation needed SATA + dm-crypt + UFS (logs), Gladius HDMI (screen) or ICC (LED), none of which is proven on 6.15 Pro | **Most likely true, not proven.** Add an independent channel: netconsole needs a builtin NIC (5.4: `ps4_gbe` builtin; 6.15: `psx_mts_net` is a module) |
+| **FN-F** | Every "No" | One launch per hypothesis; kexec handoff can fail intermittently | Repeat a "No" once when it would close a bucket |
+| **FN-G** | LED/power-hold verdicts | No record of how long each run was given; 7.x Baikal docs say 1–2 min of black is normal | Wait ≥3 min before power-hold; record the wait in the log row |
+| **FN-H** | All 6.15 buckets "closed" | No experiment ever touched `ps4_calibrate_tsc`, the one early path that provably differs (below) | **Shipped as S0 / b272** |
+
+**FN-H detail.** Every working neocine 5.4 kernel log on this console (`tmp/ps4-android-tv-check-*/…kernel.log`, 9 boots; and linux-pro logs) shows `ps4: Unable to measure TSC frequency, assuming default.` with **no** "EMC timer" line before it. In 5.4 `calibrate.c` that combination only happens when `ioremap(EMC_TIMER_BASE)` returns NULL that early, so 5.4 **never touches** the EMC block. The 6.15 tree switched to `early_ioremap()`, which succeeds. It then writes `EMC_TIMER_ON_OFF`/`RESET_VALUE` at `0xc9009000+` (our header comments this block as the "Baikal WDT"), and spins in two loops with no timeout, inside `setup_arch()` → `tsc_early_init()`, before console, southbridge or ICC. That matches the white-LED signature, and it is exactly what rmux had to fix for Baikal 7.0. **0002r** (`releases/release-1.0/kernel/baikal/0002r-ps4-baikal-calibrate-54-parity.patch`) restores 5.4 behaviour (default TSC; `lapic_timer_period` still set) and adds `ps4_emc_calibrate=1` for a later A/B.
+
+## 11. Work done 2026-12-21
+
+| Item | Files |
+|---|---|
+| 0002r kernel patch + build wiring (also on the fast path) | `kernel/baikal/0002r-…patch`, `scripts/android-tv-kernel-baikal-build.sh` |
+| Probe init: disk wait, skip reasons, 20 s hold (FN-A) | `runtime-probe/init` |
+| Android init: amdgpu after first HDD log (F6); `bootstrap-synced` marker (FN-B) | `runtime/init` |
+| android-pro cmdline/contract aligned to linux-pro (F4) | `kernel/baikal/bootargs.baikal.txt`, `boot-profile.android-pro.json`, `baikal-cmdline.fragment` |
+| New `android-pro-54` profile; profile lib reads sources from each contract | `boot-profile.android-pro-54.json`, `bootargs.baikal-54.txt`, `vram.baikal-pro-54.txt`, `scripts/lib/atv-boot-profile.sh`, `scripts/android-tv-build-live.sh` |
+| K1-0 kernel build script (5.4 + Android kconfig) | `scripts/android-tv-kernel-neocine-android-build.sh` |
+| Test venv (`.venv/`, pytest) — unit suite passes; legacy C tests need Linux (`sys/statfs.h`) | `.gitignore` |
+| Restore script robust to shared-folder ownership | `scripts/android-tv-restore-full-initramfs.sh` |
+| b272 stamp: G2 loader (`ATV_MINIMAL_STOCK_BAIKAL 0`), SFO 01.82 | `source/build-id.h` |

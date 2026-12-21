@@ -232,6 +232,23 @@ else
   }
 fi
 
+# 0002r: Baikal EMC/WDT TSC calibration off by default (neocine 5.4 parity).
+# Runs on the fast path too (atv_kernel_apply_patch is a no-op when PATCH_SKIP=true).
+apply_baikal_calibrate_parity() {
+  local p="$REL/kernel/baikal/0002r-ps4-baikal-calibrate-54-parity.patch"
+  local f="$DEPS/arch/x86/platform/ps4/calibrate.c"
+  if grep -q 'ATV 0002r' "$f" 2>/dev/null; then
+    echo "0002r: Baikal calibrate parity already in tree"
+    return 0
+  fi
+  git -C "$DEPS" apply --whitespace=nowarn "$p" || {
+    echo "ERROR: 0002r does not apply to $f"
+    exit 1
+  }
+  echo "0002r: applied Baikal calibrate parity (skip EMC/WDT MMIO; ps4_emc_calibrate=1 re-enables)"
+}
+apply_baikal_calibrate_parity
+
 if [[ -f "$DEPS/drivers/ps4/ps4-bpcie.c" ]]; then
   dup=$(grep -c '^static void bpcie_msi_unmask' "$DEPS/drivers/ps4/ps4-bpcie.c" || true)
   if [[ "${dup:-0}" -gt 1 ]]; then

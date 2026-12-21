@@ -20,7 +20,7 @@ STAMP="$META/.initramfs-probe-b178"
 }
 
 mkdir -p "$ASSETS" "$META"
-cp -p "$BACKUP" "$FULL"
+cp -p "$BACKUP" "$FULL" 2>/dev/null || cp "$BACKUP" "$FULL"  # shared /Users/Shared owner differs
 rm -f "$STAMP"
 
 python3 - "$FULL" "$REL/runtime-inputs.json" "$REL/runtime/manifest.json" <<'PY'

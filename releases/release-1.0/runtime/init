@@ -31,24 +31,6 @@ quota_module=/lib/modules/$(uname -r)/extra/xt_quota2.ko
 if [ -f "$quota_module" ]; then
     insmod "$quota_module" || echo 'Android quota2 module failed to load'
 fi
-# b243: amdgpu must be a module on Baikal Pro — builtin probe hangs before /init.
-# Load after basic mounts so HDD bootstrap can land even if GPU bind is slow.
-_amdgpu_loaded=0
-for _ver in "$(uname -r)" "$(uname -r | tr -d '+')" "6.15.4-androidtv-ps4-aeolia"; do
-  for _ko in \
-    "/lib/modules/$_ver/extra/amdgpu.ko" \
-    "/lib/modules/$_ver/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko"; do
-    [ -f "$_ko" ] || continue
-    if insmod "$_ko" 2>/dev/kmsg; then
-      echo "PS4 Android TV: loaded amdgpu from $_ko" >/dev/kmsg
-      _amdgpu_loaded=1
-      break 2
-    fi
-  done
-done
-if [ "$_amdgpu_loaded" = 0 ]; then
-  modprobe amdgpu 2>/dev/kmsg || echo "PS4 Android TV: amdgpu not loaded yet" >/dev/kmsg
-fi
 ip link set lo up
 mkdir -p /run/androidtv-ps4
 uname -a > /run/androidtv-ps4/uname.txt
@@ -158,6 +140,8 @@ early_hdd_logs() {
   [ -f /run/androidtv-ps4/pstore-last-boot.txt ] && cp /run/androidtv-ps4/pstore-last-boot.txt "$dest/pstore-last-boot.txt" 2>/dev/null
  } | tail -400 >"$dest/kernel-tail.log"
  sync
+ # b272: marker was checked below but never written (false "failed" in kmsg).
+ touch /run/androidtv-ps4/bootstrap-synced 2>/dev/null || true
  umount /mnt/ps4-early-log 2>/dev/null
  cryptsetup close ps4-early-log 2>/dev/null
  set -u
@@ -181,6 +165,29 @@ done
 if [ ! -f /run/androidtv-ps4/bootstrap-synced ]; then
  echo "early_hdd_logs: failed after 15 attempts (init ran; see kernel logs on HDD if partial)" >/dev/kmsg
 fi
+# b243: amdgpu must be a module on Baikal Pro — builtin probe hangs before /init.
+# b272: load only AFTER the first HDD bootstrap attempt (a Gladius probe hang
+# must not swallow bootstrap.log). See docs/BAIKAL-PRO-ANDROID-ROADMAP.md F6.
+load_amdgpu() {
+  _amdgpu_loaded=0
+  for _ver in "$(uname -r)" "$(uname -r | tr -d '+')" "6.15.4-androidtv-ps4-aeolia"; do
+    for _ko in \
+      "/lib/modules/$_ver/extra/amdgpu.ko" \
+      "/lib/modules/$_ver/kernel/drivers/gpu/drm/amd/amdgpu/amdgpu.ko"; do
+      [ -f "$_ko" ] || continue
+      if insmod "$_ko" 2>/dev/kmsg; then
+        echo "PS4 Android TV: loaded amdgpu from $_ko" >/dev/kmsg
+        _amdgpu_loaded=1
+        break 2
+      fi
+    done
+  done
+  if [ "$_amdgpu_loaded" = 0 ]; then
+    modprobe amdgpu 2>/dev/kmsg || echo "PS4 Android TV: amdgpu not loaded yet" >/dev/kmsg
+  fi
+}
+load_amdgpu
+echo "PS4 Android TV: amdgpu stage done $(cut -d' ' -f1 /proc/uptime)s" >/dev/kmsg
 touch /run/androidtv-ps4/init-witness.txt 2>/dev/null || true
 hdmi_failsafe_loop </dev/null >/dev/null 2>&1 &
 if [ -x /usr/sbin/androidtv-ps4-start ]; then

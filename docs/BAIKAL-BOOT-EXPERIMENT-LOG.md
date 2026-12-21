@@ -59,6 +59,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
+**Milestone (b272, 2026-12-21):** **S0 = 0002r calibrate parity on 6.15 Android.** Audit (roadmap § 10) found the one early path where 5.4 and 6.15 provably differ on this console: 5.4 never touches the Baikal EMC/WDT block (`ioremap` fails early → "Unable to measure TSC frequency, assuming default" in every working dmesg); 6.15 `early_ioremap` succeeds → WDT writes + unbounded spin in `setup_arch`. Also: K1-a/K1-b were false negatives (probe had no disk wait); b271 never reached the console (FTP failed).
+
 **Milestone (b271, 2026-12-17):** **K1-o shipped** — port ps4-linux-pro proven bootargs + `neocine-1.1-mts` into ATV R2 (Nazky + stock-parity loader).
 
 **Milestone (b269, 2026-12-14 ~22:44):** **R2 restore still No** — G2+runpm0; stamp OK; **orbis-pre-jump-cleared**; blue+white 15s hard (after b268 dirty). Next = stock linux-1024mb parity.
@@ -166,8 +168,8 @@ Machine state: [`BAIKAL-REMAINING-TEST-MATRIX.json`](BAIKAL-REMAINING-TEST-MATRI
 | **K9** | Cmdline | `maxcpus=1` on android-pro bootargs | **1** | **No (b250)** | **2026-12-09 ~05:49** stamp b250; launcher verify bootargs 421/`0x222f4996`; stage9; still pre-/init. maxcpus=1 **ruled out**. |
 | **K10** | Cmdline | `tsc=reliable` | **1** | **No (b251)** | **2026-12-09 ~06:04** stamp b251; launcher 5/5; stage9; still pre-/init. tsc=reliable **ruled out**. |
 | **K11** | Kernel | `CONFIG_HZ_PERIODIC=y` (drop `NO_HZ_IDLE`) | **1** | **No (b252)** | **2026-12-09 ~07:09** stamp b252; launcher 5/5; stage9; still pre-/init. HZ_PERIODIC **ruled out**. |
-| **K1-a** | Stack | neocine 5.4 + Android **probe** + android-pro args | **1** | **No (b253)** | **2026-12-09 ~08:29** launcher 5/5; stage9; still pre-/init — 5.4 also dies here. |
-| **K1-b** | Stack | same + **R2 bootargs/vram=1024** | **1** | **No (b254)** | **2026-12-12** still pre-/init; user **blue blink 3–5s** (Partial vs white 15s). |
+| **K1-a** | Stack | neocine 5.4 + Android **probe** + android-pro args | **1** | **False negative (b253)** — probe had no disk wait (roadmap FN-A) | **2026-12-09 ~08:29** launcher 5/5; stage9; still pre-/init — 5.4 also dies here. |
+| **K1-b** | Stack | same + **R2 bootargs/vram=1024** | **1** | **False negative (b254)** — same probe flaw; blue blink = kernel alive | **2026-12-12** still pre-/init; user **blue blink 3–5s** (Partial vs white 15s). |
 | **K1-c** | Stack | **Full R2 keep** (Nazky rescue initrd) | **1** | **Partial (b255)** | **/init Yes** (`r2-pre-switch-root`); HDMI No — **sdma0 -110**. |
 | **K1-d** | GPU | `pci=biosirq` on R2 keep | **1** | **No (b256)** | **2026-12-12 ~08:52** pre-/init regression (`orbis-pre-jump-cleared`). |
 | **K1-e** | GPU | `amdgpu.msi=0` on R2 keep | **1** | **No (b257)** | **/init Yes** but **cik_ih -22** (worse than sdma -110). |
@@ -394,7 +396,8 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b268 k1m-nosdma-mask | `0xffffffff` / initrd `0x4d943cbe` | **K1-m:** +`amdgpu.ip_block_mask=0xffffffdf`; SFO **01.78** | **No** | **2026-12-14 ~22:15** stage9 OK; **orbis-pre-jump-cleared**; blue+white + 15s hard — **CLEARLY BREAKS** |
 | b269 r2-restore-b265 | `0xffffffff` / initrd `0x4d943cbe` | **R2-s:** drop nosdma; G2+runpm0; SFO **01.79** | **No** | **2026-12-14 ~22:44** orbis-pre-jump-cleared; blue+white 15s — still dirty after b268 |
 | b270 stock-baikal-parity | `0xffffffff` / initrd `0x4d943cbe` | **K1-n:** IOMMU+VRAM+softreset (linux-1024mb); SFO **01.80** | **?** | **2026-12-14** shipped (untested / user paused) |
-| b271 linux-pro-parity-mts | (neocine-mts) / Nazky | **K1-o:** exact linux-pro bootargs + mts bzImage; SFO **01.81** | **?** | **2026-12-17** shipping |
+| b271 linux-pro-parity-mts | (neocine-mts) / Nazky | **K1-o:** exact linux-pro bootargs + mts bzImage; SFO **01.81** | **Not on console** | **2026-12-21 audit:** FTP upload failed (`tmp/android-tv-ftp-b271.log`: curl (7) connect refused) — never installed |
+| b272 s0-calibrate-parity | `0xf4fe2715` / initrd repack `60fa24d7` | **S0:** 6.15 + **0002r** (skip Baikal EMC/WDT TSC calibration MMIO — neocine 5.4 never touches it) + android-pro cmdline aligned to linux-pro (acpi=noirq, dpm=0, runpm=0, noncq, no edid_firmware; dropped maxcpus/tsc=reliable/preempt) + **G2** loader + init logs-before-amdgpu; SFO **01.82** | **?** | **2026-12-21** built (PKG sha256 `54bb6422…260e`, 3,121,479,680 B, validation passed); delivered over SSH from Arch to `/ps4hdd/data/pkg/Android-TV-baikal-kernel.pkg` (= Orbis `/data/pkg`); compare vs b266. See `docs/BAIKAL-PRO-ANDROID-ROADMAP.md` § 10 |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -563,7 +566,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b271** `1.1-b271-linux-pro-parity-mts` — exact linux-pro bootargs + neocine-mts.
+**Latest ship:** **b272** `1.1-b272-s0-calibrate-parity` — 6.15 + 0002r + linux-pro-aligned cmdline + G2. Ritual: cold AC ~30 s → Package Install → open app once → wait **≥3 min** before any power-hold → pull logs. (b271 never reached the console.)
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 

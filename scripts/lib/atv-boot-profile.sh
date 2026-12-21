@@ -5,19 +5,39 @@ atv_boot_profile_id() {
 	echo "${ATV_BOOT_PROFILE:-android-pro}"
 }
 
+# Release profiles (never R2): android-pro = 6.15 Android kernel; android-pro-54 =
+# K1 track (5.4 neocine-mts + Android options). Each contract names its sources.
+ATV_BOOT_RELEASE_PROFILES="android-pro android-pro-54"
+
+atv_boot_profile_is_release() {
+	local id="${1:?profile id}" p
+	for p in $ATV_BOOT_RELEASE_PROFILES; do
+		[[ "$p" == "$id" ]] && return 0
+	done
+	return 1
+}
+
 atv_boot_profile_contract() {
 	local root="${1:?repo root}"
-	echo "${root}/releases/release-1.0/kernel/baikal/boot-profile.android-pro.json"
+	echo "${root}/releases/release-1.0/kernel/baikal/boot-profile.$(atv_boot_profile_id).json"
+}
+
+atv_boot_profile_source() {
+	local root="${1:?repo root}" key="${2:?bootargs|vram}"
+	python3 - "$(atv_boot_profile_contract "$root")" "$key" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["sources"][sys.argv[2]])
+PY
 }
 
 atv_boot_profile_bootargs_src() {
 	local root="${1:?repo root}"
-	echo "${root}/releases/release-1.0/kernel/baikal/bootargs.baikal.txt"
+	echo "${root}/$(atv_boot_profile_source "$root" bootargs)"
 }
 
 atv_boot_profile_vram_src() {
 	local root="${1:?repo root}"
-	echo "${root}/releases/release-1.0/kernel/baikal/vram.baikal-pro.txt"
+	echo "${root}/$(atv_boot_profile_source "$root" vram)"
 }
 
 # Strip comment lines; emit one cmdline + trailing newline into assets/bootargs.txt.
@@ -33,8 +53,8 @@ atv_boot_profile_sync_assets() {
 	local root="${1:?repo root}"
 	local profile
 	profile="$(atv_boot_profile_id)"
-	if [[ "$profile" != "android-pro" ]]; then
-		echo "ERROR: ATV_BOOT_PROFILE=$profile — release sync only allows android-pro" >&2
+	if ! atv_boot_profile_is_release "$profile"; then
+		echo "ERROR: ATV_BOOT_PROFILE=$profile — release sync only allows: $ATV_BOOT_RELEASE_PROFILES" >&2
 		echo "  R2 kits are quarantined under experiments/r2-neocine/" >&2
 		return 1
 	fi
@@ -59,15 +79,15 @@ atv_boot_profile_sync_assets() {
 	tr -d '\n' <"$vram_src" >"$assets/vram.txt"
 
 	# Drop R2/fragment leftovers that break expected_assets equality.
-	rm -f "$assets/bootargs.baikal.txt" "$assets/vram.baikal-pro.txt"
+	rm -f "$assets"/bootargs.baikal*.txt "$assets"/vram.baikal-pro*.txt
 
 	if [[ -d "$package_assets" ]]; then
 		atv_boot_profile_write_bootargs "$bootargs_src" "$package_assets/bootargs.txt"
 		tr -d '\n' <"$vram_src" >"$package_assets/vram.txt"
-		rm -f "$package_assets/bootargs.baikal.txt" "$package_assets/vram.baikal-pro.txt"
+		rm -f "$package_assets"/bootargs.baikal*.txt "$package_assets"/vram.baikal-pro*.txt
 	fi
 
-	echo "boot-profile sync: android-pro → assets (bootargs=$(wc -c <"$assets/bootargs.txt")B vram=$(cat "$assets/vram.txt")MB)"
+	echo "boot-profile sync: $profile → assets (bootargs=$(wc -c <"$assets/bootargs.txt")B vram=$(cat "$assets/vram.txt")MB)"
 }
 
 # Fail closed on R2/neocine contamination in release assets.
@@ -75,7 +95,7 @@ atv_boot_profile_assert_clean() {
 	local root="${1:?repo root}"
 	local profile
 	profile="$(atv_boot_profile_id)"
-	if [[ "$profile" != "android-pro" ]]; then
+	if ! atv_boot_profile_is_release "$profile"; then
 		if [[ "${ATV_ALLOW_R2_REFERENCE:-}" == 1 ]]; then
 			echo "boot-profile assert: skipped (ATV_BOOT_PROFILE=$profile ATV_ALLOW_R2_REFERENCE=1)"
 			return 0
@@ -111,7 +131,7 @@ except Exception:
     vram = -1
     errs.append(f"vram.txt not an int: {vram_raw!r}")
 if vram != int(contract["vram_mb"]):
-    errs.append(f"vram.txt={vram} want {contract['vram_mb']} (R2 leftover was 1024)")
+    errs.append(f"vram.txt={vram} want {contract['vram_mb']} for profile {contract['id']}")
 
 # --- bootargs ---
 args = bootargs.decode(errors="replace").strip()
@@ -127,10 +147,10 @@ for tok in contract["bootargs_must_not_contain"]:
 # --- kernel identity (bzImage embeds version string) ---
 for tok in contract["kernel_must_contain"]:
     if tok.encode() not in kernel:
-        errs.append(f"bzImage-baikal missing marker {tok!r} (not Android 6.15?)")
+        errs.append(f"bzImage-baikal missing marker {tok!r} (wrong kernel for profile {contract['id']})")
 for tok in contract["kernel_must_not_contain"]:
     if tok.encode() in kernel:
-        errs.append(f"bzImage-baikal contains {tok!r} — neocine/R2 kernel in Android assets")
+        errs.append(f"bzImage-baikal contains {tok!r} — kernel family not allowed in profile {contract['id']}")
 
 # --- initramfs size (full Android; probe opts out via env) ---
 import os
@@ -165,6 +185,6 @@ if errs:
     print("  Fix: source scripts/lib/atv-boot-profile.sh && atv_boot_profile_sync_assets <repo>", file=sys.stderr)
     print("  R2 kits: experiments/r2-neocine/README.md", file=sys.stderr)
     raise SystemExit(1)
-print("boot-profile assert: android-pro clean")
+print(f"boot-profile assert: {contract['id']} clean")
 PY
 }

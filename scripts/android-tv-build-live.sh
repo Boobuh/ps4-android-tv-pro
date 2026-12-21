@@ -21,7 +21,12 @@ source "$ROOT/scripts/lib/atv-build-live.sh"
 _atv_live_ensure_path "$ROOT"
 
 ASSETS="$ROOT/build/android-tv-assets"
-KERNEL_ART="$ROOT/build/android-tv-kernel/bzImage-baikal"
+# android-pro (6.15) ships the crashniels build; android-pro-54 (K1) ships neocine-mts-android.
+if [[ "${ATV_BOOT_PROFILE:-android-pro}" == android-pro-54 ]]; then
+	KERNEL_ART="${ATV_KERNEL_ART:-$ROOT/build/neocine-android/out/bzImage}"
+else
+	KERNEL_ART="${ATV_KERNEL_ART:-$ROOT/build/android-tv-kernel/bzImage-baikal}"
+fi
 KERNEL_LOG="${ATV_KERNEL_LOG:-$ROOT/tmp/android-tv-kernel-build.log}"
 RELEASE_LOG="${ATV_RELEASE_LOG:-$ROOT/tmp/android-tv-release-build.log}"
 PKG="$ROOT/build/android-tv-dist/Android-TV-for-PS4.pkg"

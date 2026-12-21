@@ -1,0 +1,40 @@
+{
+  "id": "android-pro-54",
+  "description": "K1 track: Android TV on 5.4.247-neocine-1.1-mts-android (feeRnt 5.4 + Android kconfig). Hardware contract = ps4-linux-pro NEVER-BREAK.",
+  "vram_mb": 1024,
+  "bootargs_min_bytes": 250,
+  "initramfs_min_bytes": 8000000,
+  "kernel_must_contain": ["5.4.247", "neocine", "mts-android"],
+  "kernel_must_not_contain": ["6.15", "androidtv-ps4-aeolia"],
+  "bootargs_must_contain": [
+    "acpi=noirq",
+    "clocksource=tsc",
+    "amdgpu.dpm=0",
+    "video=HDMI-A-1:1920x1080@60",
+    "rdinit=/init",
+    "androidtv.failsafe=1",
+    "androidtv.kernel_logs=1"
+  ],
+  "bootargs_must_not_contain": [
+    "drm.edid_firmware",
+    "edid/my_edid.bin",
+    "acpi=off",
+    "pci=noacpi",
+    "pci=biosirq",
+    "earlycon=",
+    "earlyprintk",
+    "C890E000",
+    "nomodeset",
+    "systemd.unified_cgroup_hierarchy=0"
+  ],
+  "forbid_asset_basenames": [
+    "bootargs.baikal.txt",
+    "bootargs.baikal-54.txt",
+    "vram.baikal-pro.txt",
+    "vram.baikal-pro-54.txt"
+  ],
+  "sources": {
+    "bootargs": "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt",
+    "vram": "releases/release-1.0/kernel/baikal/vram.baikal-pro-54.txt"
+  }
+}

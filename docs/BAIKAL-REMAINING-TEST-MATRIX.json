@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-17",
+  "updated": "2026-12-21",
   "closed_matrices": [
     "baikal_quiesce_iommu_msi_gpu_8cells",
     "orbis_handoff_through_stage9",
@@ -9,7 +9,7 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b271-linux-pro-parity-mts",
+  "active_build": "1.1-b272-s0-calibrate-parity",
   "policy": "Port exact ps4-linux-pro Baikal bootargs + neocine-mts. No edid_firmware. Keep Nazky + STOCK_BAIKAL. Ban 6.15/nosdma/acpi=off.",
   "axes": {
     "observability": [
@@ -519,11 +519,23 @@
     "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No \u2014 pre-/init regression vs b267)"
   ],
   "notes_latest": {
-    "b271": "linux-pro parity bootargs + mts; SFO 01.81"
+    "b272": "S0: 6.15 + 0002r calibrate parity + linux-pro-aligned android-pro cmdline + G2 loader; SFO 01.82",
+    "b271": "never installed \u2014 FTP upload failed 2026-12-17"
   },
   "closest_working": {
     "build": "ps4-linux-pro 2026-12-17",
     "note": "Arch desktop; ATV b271 ports that cmdline+kernel"
   },
-  "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md"
+  "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md",
+  "false_negative_audit": {
+    "doc": "docs/BAIKAL-PRO-ANDROID-ROADMAP.md#10-false-negative-audit-2026-12-21",
+    "FN-A": "K1-a/K1-b probe had no disk wait \u2014 retest (K1-a prime)",
+    "FN-B": "bootstrap-synced marker never written \u2014 kmsg failure line was always printed",
+    "FN-C": "R2 b226-b236 verdicts LED-only (no R2 HDD logging before b237); b229 vs b239 same G2",
+    "FN-D": "dpm0/aspm0/runpm0 confounded by dirty GPU (no cold AC between runs)",
+    "FN-E": "6.15 pre-/init observable only via SATA/HDMI/ICC unproven on 6.15 Pro",
+    "FN-F": "single launch per hypothesis",
+    "FN-G": "wait time before power-hold not recorded; 7.x Baikal can be black 1-2 min",
+    "FN-H": "ps4_calibrate_tsc never tested \u2014 shipped as S0/b272"
+  }
 }

@@ -11,26 +11,51 @@ mount -t tmpfs tmpfs /run 2>/dev/null
 mount -t tmpfs tmpfs /tmp 2>/dev/null
 
 UP=$(cut -d' ' -f1 /proc/uptime 2>/dev/null)
-MSG="*** ATV K1-a PROBE: Linux reached /init @ ${UP}s — HDD-only early boot OK ***"
+MSG="*** ATV PROBE: Linux reached /init @ ${UP}s — waiting for internal HDD ***"
 echo "$MSG" >/dev/kmsg
 for _t in /dev/tty0 /dev/tty1 /dev/console; do
   [ -w "$_t" ] || continue
   printf '\n%s\n' "$MSG" >"$_t" 2>/dev/null || true
 done
 
+probe_note() {
+ echo "ATV probe: $*" >/dev/kmsg 2>/dev/null
+ for _t in /dev/tty0 /dev/console; do
+  [ -w "$_t" ] && printf '%s\n' "ATV probe: $*" >"$_t" 2>/dev/null
+ done
+}
+
 early_hdd_logs() {
  # HDD-only: never mount USB sticks. Only Sony user partition 27, non-removable.
  dest=/mnt/ps4-early-log/app/ps4-android/logs
  userpart=
- for disk in /sys/block/sd*; do
-  name=${disk##*/}
-  [ -b "/dev/${name}27" ] || continue
-  [ "$(cat "$disk/removable" 2>/dev/null)" = "1" ] && continue
-  userpart="/dev/${name}27"
-  break
+ # b272: Baikal SATA enumerates seconds after /init. The old single-shot scan
+ # (no wait, sysrq reboot after 2s) made K1-a/K1-b (b253/b254) false negatives.
+ # R2 rescue sleeps 10s; Android init retries ~30s. Poll up to PROBE_DISK_WAIT.
+ _waited=0
+ while [ -z "$userpart" ] && [ "$_waited" -le "${PROBE_DISK_WAIT:-45}" ]; do
+  mdev -s 2>/dev/null
+  for disk in /sys/block/sd*; do
+   [ -e "$disk" ] || continue
+   name=${disk##*/}
+   [ -b "/dev/${name}27" ] || continue
+   [ "$(cat "$disk/removable" 2>/dev/null)" = "1" ] && continue
+   userpart="/dev/${name}27"
+   break
+  done
+  [ -n "$userpart" ] && break
+  sleep 1
+  _waited=$((_waited + 1))
  done
- [ -n "$userpart" ] || return 1
- [ -r /key/eap_hdd_key.bin ] || return 1
+ if [ -z "$userpart" ]; then
+  probe_note "HDD skip: no non-removable sd*27 after ${_waited}s ($(ls /sys/block 2>/dev/null | tr '\n' ' '))"
+  return 1
+ fi
+ probe_note "HDD: $userpart after ${_waited}s"
+ if [ ! -r /key/eap_hdd_key.bin ]; then
+  probe_note "HDD skip: /key/eap_hdd_key.bin missing (loader cpio append?)"
+  return 1
+ fi
  southbridge=unknown
  for device in /sys/bus/pci/devices/*; do
   [ "$(cat "$device/vendor" 2>/dev/null)" = 0x104d ] || continue
@@ -49,18 +74,21 @@ early_hdd_logs() {
  }
  if [ "$southbridge" = aeolia ]; then order="0 $tweaked"; else order="$tweaked 0"; fi
  for skip in $order; do open_user "$skip" && break; cryptsetup close ps4-early-log 2>/dev/null; done
- grep -q ' /mnt/ps4-early-log ' /proc/mounts || return 1
+ if ! grep -q ' /mnt/ps4-early-log ' /proc/mounts; then
+  probe_note "HDD skip: cryptsetup/ufs rw mount failed on $userpart"
+  return 1
+ fi
  mkdir -p "$dest"
  {
-  echo "phase=k1a-neocine-probe"
-  echo "PROBE K1-a — neocine 5.4 + minimal Android probe init (p27 HDD-only)"
+  echo "phase=probe-init"
+  echo "PROBE — minimal Android probe init (p27 HDD-only; kernel family in Uname)"
   echo "Uptime: $(cut -d' ' -f1 /proc/uptime 2>/dev/null)s"
   echo "Uname: $(uname -a 2>/dev/null)"
   echo "Cmdline: $(cat /proc/cmdline 2>/dev/null)"
   echo "Southbridge: $southbridge"
   echo "Build: androidtv.boot_id from cmdline above"
  } >"$dest/bootstrap.log"
- echo "phase=k1a-neocine-probe" >"$dest/progress.log"
+ echo "phase=probe-init" >"$dest/progress.log"
  echo "probe progress @ $(cut -d' ' -f1 /proc/uptime)s" >>"$dest/progress.log"
  dmesg >"$dest/kernel.log" 2>/dev/null
  dmesg 2>/dev/null | grep -iE 'ATV early boot|baikal|amdgpu|panic|Oops|probe' | tail -200 >"$dest/kernel-tail.log"
@@ -80,7 +108,8 @@ else
 fi
 
 # Soft reboot so Orbis can show scratch / next install without power-cycle.
-sleep 2
+# Hold long enough to read tty0 / for a phone photo of HDMI.
+sleep "${PROBE_REBOOT_DELAY:-20}"
 echo 1 >/proc/sys/kernel/sysrq 2>/dev/null || true
 echo b >/proc/sysrq-trigger 2>/dev/null || reboot -f
 while :; do sleep 60; done

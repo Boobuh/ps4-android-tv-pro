@@ -3,6 +3,8 @@
 # b197: drop console=null + amdgpu blacklist + acpi=off — enable tty0/fbcon for on-screen
 #       early logs once past kexec hang; bootargs.baikal.txt is the live cmdline
 #       (CONFIG_CMDLINE_FROM_BOOTLOADER). Keep pci=nocrs intremap=off iommu=off.
+# b272: no drm.edid_firmware (linux-pro NEVER-BREAK); +acpi=noirq amdgpu.dpm=0. Only used
+#       when the bootloader passes no cmdline (CMDLINE_FROM_BOOTLOADER).
 CONFIG_CMDLINE_BOOL=y
-CONFIG_CMDLINE="pci=nocrs intremap=off iommu=off panic=0 reboot=b nmi_watchdog=0 softlockup_panic=0 hung_task_panic=0 clocksource=tsc consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D drm.edid_firmware=edid/1920x1080.bin fbcon=map:0 fbcon=nodefer console=tty0 loglevel=7 ignore_loglevel androidtv.failsafe=1 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000"
+CONFIG_CMDLINE="pci=nocrs intremap=off iommu=off panic=0 reboot=b nmi_watchdog=0 softlockup_panic=0 hung_task_panic=0 acpi=noirq clocksource=tsc amdgpu.dpm=0 consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60D fbcon=map:0 fbcon=nodefer console=tty0 loglevel=7 ignore_loglevel androidtv.failsafe=1 ramoops.mem_address=0x7efe8000 ramoops.mem_size=0x8000"
 CONFIG_CMDLINE_FROM_BOOTLOADER=y

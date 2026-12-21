@@ -4,35 +4,45 @@
   "vram_mb": 4096,
   "bootargs_min_bytes": 300,
   "initramfs_min_bytes": 8000000,
-  "kernel_must_contain": ["androidtv-ps4", "6.15"],
-  "kernel_must_not_contain": ["neocine"],
+  "kernel_must_contain": [
+    "androidtv-ps4",
+    "6.15"
+  ],
+  "kernel_must_not_contain": [
+    "neocine"
+  ],
   "bootargs_must_contain": [
-    "maxcpus=1",
-    "tsc=reliable",
-    "preempt=voluntary",
     "pci=nocrs",
     "intremap=off",
     "iommu=off",
+    "acpi=noirq",
+    "clocksource=tsc",
+    "amdgpu.dpm=0",
     "1920x1080@60D",
-    "edid/1920x1080.bin",
     "androidtv.failsafe=1",
     "androidtv.kernel_logs=1"
   ],
   "bootargs_must_not_contain": [
+    "drm.edid_firmware",
     "edid/my_edid.bin",
+    "acpi=off",
+    "pci=noacpi",
+    "pci=biosirq",
     "earlycon=",
     "earlyprintk",
     "C890E000",
-    "console=tty0",
-    "fbcon=",
-    "nomodeset"
+    "nomodeset",
+    "ps4_emc_calibrate"
   ],
   "forbid_asset_basenames": [
     "bootargs.baikal.txt",
-    "vram.baikal-pro.txt"
+    "bootargs.baikal-54.txt",
+    "vram.baikal-pro.txt",
+    "vram.baikal-pro-54.txt"
   ],
   "sources": {
     "bootargs": "releases/release-1.0/kernel/baikal/bootargs.baikal.txt",
     "vram": "releases/release-1.0/kernel/baikal/vram.baikal-pro.txt"
-  }
+  },
+  "notes_b272": "Aligned to ps4-linux-pro NEVER-BREAK (acpi=noirq, dpm=0, no drm.edid_firmware). console=tty0 allowed again (K4 ruled it out as the hang). ps4_emc_calibrate=1 re-enables 0002r-skipped EMC MMIO \u2014 A/B only, never in release."
 }
