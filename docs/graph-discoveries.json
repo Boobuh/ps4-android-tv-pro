@@ -93,7 +93,7 @@
       "label": "b274: FIRST SUCCESS \u2014 HDMI Linux text on Android stack",
       "date": "2026-12-21",
       "status": "yes (first success)",
-      "summary": "K1-0 kernel + Android initramfs + exact b265 ATV cmdline (EDID back) + G2: user saw HDMI Linux log text, console answered ping at 10.0.1.7 (ps4_gbe up). Ping lost ~05:33; HDD logs pending.",
+      "summary": "K1-0 kernel + Android initramfs + exact b265 ATV cmdline (EDID back) + G2: HDMI photo shows amdgpu Initialized with real EDID, /init at 14.87 s, then hang right after \"Early logs\" (HDD-log step). Earlier \"ping at 10.0.1.7\" claim retracted (stale ARP cache).",
       "files": [
         "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt",
         "releases/release-1.0/kernel/baikal/boot-profile.android-pro-54.json"
@@ -107,7 +107,7 @@
       "id": "next-pull-b274-logs",
       "label": "Next: pull b274 HDD logs, see Android userspace progress",
       "date": "2026-12-21",
-      "status": "open",
+      "status": "superseded by b275",
       "summary": "Auto-pull armed for GoldHEN FTP into tmp/ps4-b274-logs. Look at bootstrap.log (phase), kernel.log (amdgpu/EDID), setup.log (androidtv-ps4-start stages).",
       "files": [
         "releases/release-1.0/runtime/init",
@@ -115,6 +115,22 @@
       ],
       "follows": [
         "b274-b265-cmdline"
+      ]
+    },
+    {
+      "id": "b275-dm-disable-udev",
+      "label": "b275: HDD log hang fix (DM_DISABLE_UDEV + timeouts)",
+      "date": "2026-12-21",
+      "status": "awaiting console test",
+      "summary": "b274 hung after \"Early logs\": suspected libdevmapper waiting for a udev cookie (no udev in initramfs). b275 exports DM_DISABLE_UDEV=1 in init and androidtv-ps4-start, wraps cryptsetup/mount/umount in busybox timeout, and starts the periodic re-sync only after the first loop (two concurrent ps4-early-log opens raced).",
+      "files": [
+        "releases/release-1.0/runtime/init",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start",
+        "releases/release-1.0/runtime/opt/androidtv-ps4/autoboot.sh"
+      ],
+      "follows": [
+        "b274-b265-cmdline",
+        "android-init-never-logged"
       ]
     }
   ]

@@ -1,5 +1,8 @@
 #!/bin/sh
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+# b275: no udev here — libdevmapper would wait forever for a udev cookie
+# (b274 hung in cryptsetup right after "Early logs" on HDMI).
+export DM_DISABLE_UDEV=1
 /bin/busybox --install -s /bin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
@@ -13,6 +16,7 @@ mkdir -p /dev/pts /dev/shm /run /tmp
 mount -t devpts devpts /dev/pts
 mount -t tmpfs tmpfs /run
 mount -t tmpfs tmpfs /tmp
+mkdir -p /run/cryptsetup /run/androidtv-ps4
 exec </dev/console >/dev/console 2>&1
 # b197: also shout on tty0 / tty1 so HDMI fbcon can show progress if amdgpu binds.
 for _t in /dev/tty0 /dev/tty1 /dev/console; do
@@ -113,13 +117,14 @@ early_hdd_logs() {
  tweaked=$(( (${userpart##*[!0-9]} - 1) << 32 ))
  mkdir -p /mnt/ps4-early-log
  open_user() {
-  cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --offset 0 --skip "$1" \
-   --key-file /key/eap_hdd_key.bin "$userpart" ps4-early-log 2>/dev/null || return 1
+  # b275: hard time limits — this step must never block Android start again.
+  timeout 20 cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --offset 0 --skip "$1" \
+   --key-file /key/eap_hdd_key.bin "$userpart" ps4-early-log 2>/dev/kmsg || return 1
   # b243: must be rw — ro mount left Orbis orbis-pre-jump-cleared stubs forever.
-  mount -t ufs -o ufstype=ufs2,rw,noatime /dev/mapper/ps4-early-log /mnt/ps4-early-log 2>/dev/null
+  timeout 20 mount -t ufs -o ufstype=ufs2,rw,noatime /dev/mapper/ps4-early-log /mnt/ps4-early-log 2>/dev/kmsg
  }
  if [ "$southbridge" = aeolia ]; then order="0 $tweaked"; else order="$tweaked 0"; fi
- for skip in $order; do open_user "$skip" && break; cryptsetup close ps4-early-log 2>/dev/null; done
+ for skip in $order; do open_user "$skip" && break; timeout 10 cryptsetup close ps4-early-log 2>/dev/null; done
  grep -q ' /mnt/ps4-early-log ' /proc/mounts || return 1
  dest=/mnt/ps4-early-log/app/ps4-android/logs
  mkdir -p "$dest"
@@ -142,17 +147,12 @@ early_hdd_logs() {
  sync
  # b272: marker was checked below but never written (false "failed" in kmsg).
  touch /run/androidtv-ps4/bootstrap-synced 2>/dev/null || true
- umount /mnt/ps4-early-log 2>/dev/null
- cryptsetup close ps4-early-log 2>/dev/null
+ timeout 10 umount /mnt/ps4-early-log 2>/dev/null
+ timeout 10 cryptsetup close ps4-early-log 2>/dev/null
  set -u
  return 0
 }
-(
- while [ ! -f /run/androidtv-ps4/android-launched ]; do
-  early_hdd_logs
-  sleep 8
- done
-) </dev/null >/dev/null 2>&1 &
+echo "PS4 Android TV: early_hdd_logs start $(cut -d' ' -f1 /proc/uptime)s" >/dev/kmsg
 attempt=0
 while [ "$attempt" -lt 15 ]; do
  attempt=$((attempt + 1))
@@ -164,7 +164,17 @@ while [ "$attempt" -lt 15 ]; do
 done
 if [ ! -f /run/androidtv-ps4/bootstrap-synced ]; then
  echo "early_hdd_logs: failed after 15 attempts (init ran; see kernel logs on HDD if partial)" >/dev/kmsg
+else
+ echo "PS4 Android TV: HDD logs synced $(cut -d' ' -f1 /proc/uptime)s" >/dev/kmsg
 fi
+# b275: periodic re-sync starts only AFTER the first loop (two concurrent
+# cryptsetup opens of ps4-early-log raced in b274).
+(
+ while [ ! -f /run/androidtv-ps4/android-launched ]; do
+  sleep 8
+  early_hdd_logs
+ done
+) </dev/null >/dev/null 2>&1 &
 # b243: amdgpu must be a module on Baikal Pro — builtin probe hangs before /init.
 # b272: load only AFTER the first HDD bootstrap attempt (a Gladius probe hang
 # must not swallow bootstrap.log). See docs/BAIKAL-PRO-ANDROID-ROADMAP.md F6.

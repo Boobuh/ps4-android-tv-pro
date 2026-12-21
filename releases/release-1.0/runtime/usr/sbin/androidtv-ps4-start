@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+export DM_DISABLE_UDEV=1  # b275: no udev — avoid libdevmapper cookie wait
+mkdir -p /run/cryptsetup
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 assets=/opt/androidtv-ps4
 stage() {
@@ -169,7 +171,7 @@ mkdir -p /mnt/ps4-user /mnt/android-share /mnt/android-sfs /mnt/android-lower /m
 # fats use plain sector numbers. Try this southbridge's layout first, then the
 # other: with the wrong one the mount just refuses, nothing is written.
 open_user() {
- cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --offset 0 --skip "$1" --key-file /key/eap_hdd_key.bin "$userpart" ps4-android-user || return 1
+ timeout 30 cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 256 --offset 0 --skip "$1" --key-file /key/eap_hdd_key.bin "$userpart" ps4-android-user || return 1
  mount -t ufs -o ufstype=ufs2,noatime /dev/mapper/ps4-android-user /mnt/ps4-user 2>/dev/null && return 0
  cryptsetup close ps4-android-user || true
  return 1

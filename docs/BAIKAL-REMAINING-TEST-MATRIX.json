@@ -9,7 +9,7 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b274-k1-0-b265-cmdline",
+  "active_build": "1.1-b275-hdd-log-no-udev",
   "policy": "Port exact ps4-linux-pro Baikal bootargs + neocine-mts. No edid_firmware. Keep Nazky + STOCK_BAIKAL. Ban 6.15/nosdma/acpi=off.",
   "axes": {
     "observability": [
@@ -522,7 +522,8 @@
     "b272": "S0: 6.15 + 0002r calibrate parity + linux-pro-aligned android-pro cmdline + G2 loader; SFO 01.82 -> RESULT No (2026-12-21): white LED, no HDMI, no bootstrap.log; kexec OK, verify 5/5. Next K1-0.",
     "b271": "never installed \u2014 FTP upload failed 2026-12-17",
     "b273": "No: self power-off ~2 min, no logs \u2014 cmdline lacked drm.edid_firmware",
-    "b274": "FIRST SUCCESS 2026-12-21: HDMI Linux text + LAN ping on K1-0 Android stack (exact b265 cmdline + EDID). HDD logs pending."
+    "b274": "FIRST SUCCESS: HDMI Linux + /init on K1-0 Android stack; hung in early_hdd_logs (cryptsetup/mount) before Android start",
+    "b275": "DM_DISABLE_UDEV=1 + timeouts + no log-loop race; SSH-installed as Android-TV-baikal-kernel.pkg"
   },
   "closest_working": {
     "build": "ps4-linux-pro 2026-12-17",
@@ -545,10 +546,10 @@
     "date": "2026-12-21",
     "kernel": "5.4.247-neocine-1.1-mts-android",
     "evidence": [
-      "user saw HDMI log text",
-      "10.0.1.7 answered ping under Linux"
+      "user HDMI photo: amdgpu Initialized + real EDID, /init at 14.87 s"
     ],
     "key_fix": "drm.edid_firmware=edid/my_edid.bin restored (loader supplies real EDID)",
-    "pending": "HDD logs; Android userspace progress"
+    "pending": "b274 hung in early_hdd_logs; b275 tests DM_DISABLE_UDEV + timeouts",
+    "correction": "the ping seen at 10.0.1.7 was a stale ARP-cache entry, not proof of Linux networking (this /init does not configure eth0 before Android start) \u2014 retracted"
   }
 }
