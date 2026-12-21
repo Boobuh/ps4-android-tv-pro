@@ -3,4 +3,6 @@
 #   with "quiet loglevel=0" -> verbose logs, + libata.force=noncq (linux-pro),
 #   + amdgpu.runpm=0 (b265), + Android/ATV tokens. NEVER: acpi=off, pci=noacpi,
 #   drm.edid_firmware, earlycon. See docs/BAIKAL-PRO-ANDROID-ROADMAP.md Phase 2.
-panic=0 console=tty0 consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 acpi=noirq clocksource=tsc amdgpu.dpm=0 amdgpu.runpm=0 libata.force=noncq video=HDMI-A-1:1920x1080@60 fbcon=defer vt.global_cursor_default=0 loglevel=7 printk.time=1 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45
+# b274: exact b265 ATV-loader cmdline (R2 b239 + runpm=0) + Android tokens.
+# The loader injects the TV's real EDID as edid/my_edid.bin — keep drm.edid_firmware here.
+panic=0 console=tty0 consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60 drm.edid_firmware=edid/my_edid.bin fbcon=nodefer loglevel=7 ignore_loglevel amdgpu.runpm=0 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45

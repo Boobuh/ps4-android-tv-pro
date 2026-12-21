@@ -1,8 +1,10 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b273-k1-0-neocine-android"
+#define ATV_BUILD_ID "1.1-b274-k1-0-b265-cmdline"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.83"
-/* b273 K1-0: neocine 5.4.247-neocine-1.1-mts-android (the kernel that reaches
+#define ATV_APP_VER "01.84"
+/* b274: b273 kernel+initramfs with the exact b265 ATV cmdline (EDID back,
+ * no acpi=noirq/clocksource/dpm0/noncq). b273 = self power-off, no logs.
+ * b273 K1-0: neocine 5.4.247-neocine-1.1-mts-android (the kernel that reaches
  * /init + HDMI on this Pro: b237/b239/b265 + linux-pro Arch) + Android kconfig
  * (binder/binderfs, quota, cpusets, veth, iptables, SELinux, ION, squashfs).
  * Profile android-pro-54: linux-pro bootargs + runpm=0 + Android tokens, vram 1024.
