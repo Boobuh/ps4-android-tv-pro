@@ -170,6 +170,11 @@ fi
 # must not swallow bootstrap.log). See docs/BAIKAL-PRO-ANDROID-ROADMAP.md F6.
 load_amdgpu() {
   _amdgpu_loaded=0
+  # neocine 5.4 (android-pro-54): amdgpu is builtin — never insmod the 6.15 extra.
+  if [ -d /sys/module/amdgpu ]; then
+    echo "PS4 Android TV: amdgpu builtin/already loaded ($(uname -r))" >/dev/kmsg
+    return 0
+  fi
   for _ver in "$(uname -r)" "$(uname -r | tr -d '+')" "6.15.4-androidtv-ps4-aeolia"; do
     for _ko in \
       "/lib/modules/$_ver/extra/amdgpu.ko" \

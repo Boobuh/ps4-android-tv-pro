@@ -413,7 +413,9 @@ stage 'Launching Android init with verified graphics baseline (standard-v1)'
 set -eu
 chmod 755 /run/androidtv-ps4/android-child.sh /run/androidtv-ps4/binder-devices
 if ! grep -q '^xt_quota2 ' /proc/modules; then
-    insmod /run/androidtv-ps4/xt_quota2.ko
+    # 6.15-built module; on neocine 5.4 (android-pro-54) insmod fails — must not
+    # abort under set -eu right before Android init. netd loses quota2 only.
+    insmod /run/androidtv-ps4/xt_quota2.ko 2>/dev/kmsg || stage "xt_quota2 unavailable on $(uname -r); continuing without netd quota2"
 fi
 # Per-install identifier; no developer identity or fabricated hardware serial.
 if [ ! -s "$installation/device-id" ]; then

@@ -1,13 +1,13 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b272-s0-calibrate-parity"
+#define ATV_BUILD_ID "1.1-b273-k1-0-neocine-android"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.82"
-/* b272 S0: 6.15 Android + 0002r — skip Baikal EMC/WDT TSC calibration MMIO
- * (neocine 5.4 never touches it: ioremap fails early, "assuming default").
- * Loader = proven G2 (configure_vram only, no softreset) as b265/b266.
- * Cmdline = android-pro aligned to linux-pro contract (acpi=noirq, dpm=0,
- * no drm.edid_firmware; drop ruled-out maxcpus=1/tsc=reliable/preempt).
- * Init: HDD logs before amdgpu insmod. Compare vs b266. */
+#define ATV_APP_VER "01.83"
+/* b273 K1-0: neocine 5.4.247-neocine-1.1-mts-android (the kernel that reaches
+ * /init + HDMI on this Pro: b237/b239/b265 + linux-pro Arch) + Android kconfig
+ * (binder/binderfs, quota, cpusets, veth, iptables, SELinux, ION, squashfs).
+ * Profile android-pro-54: linux-pro bootargs + runpm=0 + Android tokens, vram 1024.
+ * Loader = G2 (configure_vram only) exactly as b265 (last full Yes).
+ * Init: amdgpu builtin guard (no 6.15 insmod). b272 (6.15 + 0002r) = No. */
 #define ATV_L1_PREJUMP_DRY_RUN 0
 #define ATV_L2_SKIP_MTRR 0
 #define ATV_L2_SKIP_ORBIS_IDENT 0

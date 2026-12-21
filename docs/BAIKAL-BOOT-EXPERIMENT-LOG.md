@@ -59,6 +59,8 @@ Related: [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md), [BAIKAL-P
 
 **Milestone (b237, 2026-12-08 ~03:52):** **First proven `/init`** on this console via ATV kexec — R2 neocine rescue wrote `bootstrap.log`/`kernel.log`/`progress.log` (`phase=r2-pre-switch-root`, kernel `5.4.247-neocine-1.1`). Earlier R2 boots (b226+) likely also reached `/init` but the rescue cpio **did not log** to ATV paths (Arch.img `mnt_count=13` was a hint). **6.15 Android** probe builds (b178/b198–b201) still look **pre-`/init`**.
 
+**Milestone (b273, 2026-12-21):** **K1-0 shipped** — neocine 5.4 + Android kconfig + Android 13 runtime (first time the /init-capable kernel carries the full Android stack). Expect: HDMI fbcon + `bootstrap.log` rewrite; then Android boot or a userspace error in `setup.log`.
+
 **Milestone (b272, 2026-12-21):** **S0 = 0002r calibrate parity on 6.15 Android → No** (white LED, no bootstrap.log). Next: **K1-0** (neocine 5.4 + Android kernel). Audit (roadmap § 10) found the one early path where 5.4 and 6.15 provably differ on this console: 5.4 never touches the Baikal EMC/WDT block (`ioremap` fails early → "Unable to measure TSC frequency, assuming default" in every working dmesg); 6.15 `early_ioremap` succeeds → WDT writes + unbounded spin in `setup_arch`. Also: K1-a/K1-b were false negatives (probe had no disk wait); b271 never reached the console (FTP failed).
 
 **Milestone (b271, 2026-12-17):** **K1-o shipped** — port ps4-linux-pro proven bootargs + `neocine-1.1-mts` into ATV R2 (Nazky + stock-parity loader).
@@ -398,6 +400,7 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 | b270 stock-baikal-parity | `0xffffffff` / initrd `0x4d943cbe` | **K1-n:** IOMMU+VRAM+softreset (linux-1024mb); SFO **01.80** | **?** | **2026-12-14** shipped (untested / user paused) |
 | b271 linux-pro-parity-mts | (neocine-mts) / Nazky | **K1-o:** exact linux-pro bootargs + mts bzImage; SFO **01.81** | **Not on console** | **2026-12-21 audit:** FTP upload failed (`tmp/android-tv-ftp-b271.log`: curl (7) connect refused) — never installed |
 | b272 s0-calibrate-parity | `0xf4fe2715` / initrd repack `60fa24d7` | **S0:** 6.15 + **0002r** (skip Baikal EMC/WDT TSC calibration MMIO — neocine 5.4 never touches it) + android-pro cmdline aligned to linux-pro (acpi=noirq, dpm=0, runpm=0, noncq, no edid_firmware; dropped maxcpus/tsc=reliable/preempt) + **G2** loader + init logs-before-amdgpu; SFO **01.82** | **No** | **2026-12-21 ~04:28 pull:** stamp b272 / SFO 01.82, post-refresh verify 5/5, kexec CRC `0xf4fe2715`/`0x7b1f30ae` state=2 layout_ok, stage 9 → jump; **white LED, no HDMI, no `bootstrap.log`** → died pre-/init like b151–b266. Calibrate (FN-H) **not sufficient**. Built (PKG sha256 `54bb6422…260e`, 3,121,479,680 B, validation passed); delivered over SSH from Arch to `/ps4hdd/data/pkg/Android-TV-baikal-kernel.pkg` (= Orbis `/data/pkg`); compare vs b266. See `docs/BAIKAL-PRO-ANDROID-ROADMAP.md` § 10 |
+| b273 k1-0-neocine-android | `0xffffffff` (5.4 bzImage self-CRC) / initrd repack | **K1-0:** `5.4.247-neocine-1.1-mts-android` = linux-pro neocine-mts + Android kconfig (binderfs, quota, cpusets, veth, iptables, SELinux, ION, squashfs; amdgpu builtin) + **android-pro-54** (linux-pro bootargs + runpm=0 + Android tokens, vram 1024) + **G2** loader as b265; init: amdgpu-builtin guard; start/autoboot: xt_quota2 insmod non-fatal (6.15 .ko aborted `set -eu` on 5.4); SFO **01.83** | **?** | **2026-12-21** built (PKG sha256 `4fe82850…60c4`, 3,121,020,928 B, validation passed); FTP to `/data/pkg/Android-TV-b273-k1-0.pkg` (old SSH-copied b272 file is uid 1000 / 644 → GoldHEN FTP 550 on overwrite); first Android userspace on the kernel family that reaches /init on this Pro |
 
 **Yes — track everything here** (`docs/BAIKAL-BOOT-EXPERIMENT-LOG.md`). Also [KERNEL-BOOT-FAILURE-MODES.md](KERNEL-BOOT-FAILURE-MODES.md) for failure classes.
 
@@ -566,7 +569,7 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 3. Presence: `bootstrap.log`, `progress.log`, `pstore-last-boot.txt`, `kernel-tail.log`
 4. `bash scripts/android-tv-console-verify-boot.sh` — exit 0
 
-**Latest ship:** **b272** `1.1-b272-s0-calibrate-parity` — 6.15 + 0002r + linux-pro-aligned cmdline + G2 → **No** (pre-/init). Ritual: cold AC ~30 s → Package Install → open app once → wait **≥3 min** before any power-hold → pull logs. (b271 never reached the console.)
+**Latest ship:** **b273** `1.1-b273-k1-0-neocine-android` — neocine 5.4 Android kernel + android-pro-54 + G2. (b272 6.15+0002r = No.) Ritual: cold AC ~30 s → Package Install → open app once → wait **≥3 min** → pull logs.
 
 **Latest pull (2026-12-09 ~05:49):** **b250** — stamp OK; stage9; bootargs `maxcpus=1` applied; still `orbis-pre-jump-cleared`; 15s hard. **K9 No**. **Next: b251 tsc=reliable.**
 

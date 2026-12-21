@@ -35,7 +35,9 @@ docker rm -f atv-neocine-android-build >/dev/null 2>&1 || true
 docker volume create "$VOL" >/dev/null
 # Kernel source bind is read-only; compile on a named volume (virtiofs drops .o
 # files under parallel make on bind-mounted Mac paths — linux-pro lesson).
-docker run --rm --name atv-neocine-android-build --platform=linux/amd64 \
+# -i is required: the build script arrives on stdin (heredoc). Without it the
+# container's `bash -s` reads nothing and exits 0 (first K1-0 run, 2026-12-21).
+docker run -i --rm --name atv-neocine-android-build --platform=linux/amd64 \
 	--memory="${ATV_NEOCINE_MEM:-6g}" --memory-swap="${ATV_NEOCINE_SWAP:-8g}" --cpus="${ATV_NEOCINE_CPUS:-4}" \
 	-v "$KSRC:/work/kernel:ro" \
 	-v "$BASECFG:/work/base.config:ro" \
@@ -45,11 +47,14 @@ docker run --rm --name atv-neocine-android-build --platform=linux/amd64 \
 	-v "$VOL:/work/kbuild" \
 	-e DEBIAN_FRONTEND=noninteractive \
 	-e "JOBS=${ATV_NEOCINE_JOBS:-4}" \
-	-e "LOCALVERSION=$LOCALVERSION" \
+	-e "ATV_LV=$LOCALVERSION" \
 	-e "FAST=${ATV_NEOCINE_FAST:-0}" \
 	"$IMG" bash -s <<'INNER'
 set -euo pipefail
 export PATH=/usr/lib/ccache:$PATH
+# Suffix lives only in CONFIG_LOCALVERSION: an env LOCALVERSION would be appended
+# again by make (first K1-0 build: ...-mts-android-neocine-1.1-mts-android).
+LV="$ATV_LV"
 apt-get update -qq
 apt-get install -y -qq build-essential bc bison flex libssl-dev libelf-dev \
 	gcc-11 g++-11 ccache xz-utils rsync python3 kmod >/tmp/apt.log 2>&1 || { tail -40 /tmp/apt.log; exit 1; }
@@ -104,7 +109,7 @@ $C --enable FUSE_FS --enable OVERLAY_FS --enable SQUASHFS --enable SQUASHFS_XZ \
 	--enable IKCONFIG --enable IKCONFIG_PROC --enable NETCONSOLE --enable NETCONSOLE_DYNAMIC
 # Keep the proven display path: amdgpu builtin (neocine), DC on.
 $C --enable DRM_AMDGPU --enable DRM_AMD_DC
-$C --set-str LOCALVERSION "$LOCALVERSION" --disable LOCALVERSION_AUTO
+$C --set-str LOCALVERSION "$LV" --disable LOCALVERSION_AUTO
 # EXTRA_FIRMWARE: keep only blobs that exist in the mounted dir.
 $C --set-str EXTRA_FIRMWARE_DIR /work/firmware
 cur=$(sed -n 's/^CONFIG_EXTRA_FIRMWARE="\(.*\)"/\1/p' .config)
@@ -129,10 +134,11 @@ cp -f arch/x86/boot/bzImage /work/out/bzImage
 cp -f .config /work/out/config
 cp -f System.map /work/out/System.map
 cp -f Module.symvers /work/out/Module.symvers 2>/dev/null || true
-grep -aq "5.4.247${LOCALVERSION}" /work/out/bzImage || { echo "ERROR: bzImage lacks version marker"; exit 1; }
-echo "BUILT $(stat -c%s /work/out/bzImage) bytes 5.4.247${LOCALVERSION}"
+grep -aq "5.4.247${LV}" /work/out/bzImage || { echo "ERROR: bzImage lacks version marker"; exit 1; }
+echo "BUILT $(stat -c%s /work/out/bzImage) bytes 5.4.247${LV}"
 INNER
 
+[[ -s "$OUT/bzImage" && -s "$OUT/config" ]] || { echo "ERROR: no bzImage/config in $OUT (container did not build)" >&2; exit 1; }
 ls -la "$OUT/bzImage" "$OUT/config"
 echo "Next (K1-b′): copy $OUT/bzImage → build/android-tv-assets/bzImage-baikal, then"
 echo "  ATV_BOOT_PROFILE=android-pro-54 bash scripts/android-tv-build-live.sh release"
