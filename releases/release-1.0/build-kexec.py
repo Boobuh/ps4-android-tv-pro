@@ -19,8 +19,25 @@ loader_root=root/'loader-source'
 out=Path(sys.argv[1]).resolve();out.mkdir(parents=True,exist_ok=True)
 source=root/'loader-source/linux/ps4-kexec-common'
 
+# Loader switches mirrored from source/build-id.h into kexec CFLAGS.
+FLAG_NAMES=('ATV_L1_PREJUMP_DRY_RUN','ATV_L2_SKIP_MTRR','ATV_L2_SKIP_ORBIS_IDENT',
+    'ATV_L2_SKIP_PAGE0_MEMSET','ATV_SKIP_GPU_FW','ATV_SKIP_GPU_FREQ','ATV_MINIMAL_GPU_VRAM',
+    'ATV_MINIMAL_GPU_SOFTRESET','ATV_MINIMAL_GPU_SDMA_RESET','ATV_MINIMAL_STOCK_BAIKAL',
+    'ATV_ORBIS_GPU_CLEAR','ATV_ORBIS_GPU_HALT')
+def _loader_flags():
+    bid=(root/'source'/'build-id.h').read_text()
+    return {n: ('1' if (f'#define {n} 1' in bid or f'#define {n}\t1' in bid) else '0') for n in FLAG_NAMES}
+
 def _loader_fp():
-    return loader_source_fingerprint(loader_root)
+    # b280: the switches are part of the cache key. Before, a build-id.h flag
+    # flip (e.g. ATV_MINIMAL_STOCK_BAIKAL) hit the cache and shipped the old loader.
+    return {'src': loader_source_fingerprint(loader_root), 'flags': _loader_flags()}
+
+flags_file=out/'kexec-flags.json'
+cur_flags=json.dumps(_loader_flags(),sort_keys=True)
+if not flags_file.is_file() or flags_file.read_text()!=cur_flags:
+    os.environ['ATV_KEXEC_FORCE']='1'
+    print('kexec: loader switches changed (or unknown) -> rebuilding:', cur_flags)
 
 if try_kexec_cache(out, loader_root):
     stamp=out/'kexec-build.json'
@@ -48,21 +65,8 @@ def build(define,directory):
     if bin_out.is_file():
         subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),'clean'],check=True)
     # Mirror L1/L2 flags from source/build-id.h into kexec CFLAGS.
-    bid=(root/'source'/'build-id.h').read_text()
-    def _flag(name: str) -> str:
-        return '1' if (f'#define {name} 1' in bid or f'#define {name}\t1' in bid) else '0'
-    l1=_flag('ATV_L1_PREJUMP_DRY_RUN')
-    l2m=_flag('ATV_L2_SKIP_MTRR')
-    l2i=_flag('ATV_L2_SKIP_ORBIS_IDENT')
-    l2p=_flag('ATV_L2_SKIP_PAGE0_MEMSET')
-    sgf=_flag('ATV_SKIP_GPU_FW')
-    sfreq=_flag('ATV_SKIP_GPU_FREQ')
-    mgv=_flag('ATV_MINIMAL_GPU_VRAM')
-    mgs=_flag('ATV_MINIMAL_GPU_SOFTRESET')
-    msd=_flag('ATV_MINIMAL_GPU_SDMA_RESET')
-    msb=_flag('ATV_MINIMAL_STOCK_BAIKAL')
-    ogc=_flag('ATV_ORBIS_GPU_CLEAR')
-    ogh=_flag('ATV_ORBIS_GPU_HALT')
+    f=_loader_flags()
+    l1,l2m,l2i,l2p,sgf,sfreq,mgv,mgs,msd,msb,ogc,ogh=(f[n] for n in FLAG_NAMES)
     extra=(
         '-fcf-protection=none -mno-sse -mno-sse2 -mno-mmx -msoft-float '
         '-Wa,--noexecstack -Wl,--no-warn-rwx-segments '
@@ -104,4 +108,5 @@ manifest=build_kexec_manifest(images, loader_root,
     (root/'loader-source/UPSTREAM').read_text().splitlines(), CONFIRMED)
 (out/'kexec-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 total_bytes = sum(len(blob) for _, blob in images)
-print('Source-built loaders:', len(images), 'firmware;', total_bytes, 'bytes')
+flags_file.write_text(cur_flags)
+print('Source-built loaders:', len(images), 'firmware;', total_bytes, 'bytes', 'flags', cur_flags)

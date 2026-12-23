@@ -1,9 +1,14 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b279-b273-kernel-ab"
+#define ATV_BUILD_ID "1.1-b280-stock-gpu-reset"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.89"
-/* b279: A/B — b278 package/runtime with the exact b273 bzImage (the kernel
- * b276 booted to HDMI text). Splits "new kernel builds" from packaging/runtime.
+#define ATV_APP_VER "01.90"
+/* b280: b279 + loader stock-parity Baikal cleanup (ATV_MINIMAL_STOCK_BAIKAL 1):
+ * IOMMU off + VRAM + GPU softreset, as the linux-1024mb loader that boots Arch
+ * cleanly even after dirty ATV runs. Goal: no sdma0 -110 / no cold power needed.
+ * b279: b278 kernel + crash-loop breaker in androidtv-ps4-start: a watched
+ * service that really crashes (signal != 9 or exit != 0) 4x in 60 s gets its
+ * crash evidence saved to crash-loop.log, then it and its onrestart chain are
+ * ctl.stop-ped (b278: surfaceflinger SIGABRT cycled the framework 30x).
  * b278: b277 runtime + kernel rebuilt from the pinned b273 config + net set
  * only (b277 kconfig drifted: USB-net/MII off, MEDIA/CEC on -> no HDMI, no /init).
  * b277: K1-0 kernel rebuilt with DUMMY/MACVLAN/TUN + full netd netfilter
@@ -34,6 +39,6 @@
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0
-#define ATV_MINIMAL_STOCK_BAIKAL 0
+#define ATV_MINIMAL_STOCK_BAIKAL 1
 #define ATV_ORBIS_GPU_CLEAR 0
 #define ATV_ORBIS_GPU_HALT 0

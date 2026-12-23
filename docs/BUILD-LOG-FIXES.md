@@ -51,6 +51,7 @@
 | K1-0 neocine: `rsync … signing_key.pem: Permission denied (13)` → exit 23, old bzImage kept | linux-pro tree key is mode 600 for another user | Exclude `certs/signing_key.{pem,x509}` from rsync; kbuild regenerates the key |
 | K1-0 neocine: `No rule to make target net/netfilter/xt_TCPMSS.o` | Case-insensitive APFS source tree keeps only one of each case pair (13 groups: xt_TCPMSS/xt_tcpmss, xt_MARK.h/xt_mark.h, ipt_ECN.h …) | Build script restores all colliding paths from the tree’s git into the case-sensitive volume |
 | K1-0 neocine: kconfig option silently missing (e.g. `IP_NF_NAT`) | `scripts/config --enable` without its deps (`NF_CONNTRACK`, `NF_NAT`) → olddefconfig drops it | Enable deps explicitly; verify list in the build script fails on any `MISS` |
+| `kexec: cache hit` after flipping a loader switch in `build-id.h` (e.g. `ATV_MINIMAL_STOCK_BAIKAL`) → PKG ships the **old** loader | kexec cache keyed on loader **source** only; build-id switches mirrored into CFLAGS were not in the key (b280 caught it). b270 "stock parity" and other switch-only builds may never have had their loader change | `build-kexec.py`: switches are part of the cache key (`kexec-flags.json`); a changed switch forces a rebuild |
 
 **Patch fail-safe flow**
 

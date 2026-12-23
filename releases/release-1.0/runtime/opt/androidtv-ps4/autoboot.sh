@@ -522,6 +522,67 @@ else
 fi
 echo "Android network attached to namespace owned by PID $child"
 
+# b279: crash-loop breaker. Android init restarts a dead service ~every 5 s and
+# its onrestart chain restarts others (surfaceflinger -> zygote -> audioserver,
+# cameraserver, media, netd, wificond ...): on b278 that cycled the whole
+# framework 30 times in 3 minutes. If a watched service dies CRASH_LOOP_MAX
+# times within CRASH_LOOP_WINDOW seconds, save its crash evidence once, then
+# stop it and the services it keeps dragging down. Counts come from init's own
+# kmsg lines ("init: Service 'x' (pid n) received signal / exited with status").
+CRASH_LOOP_MAX=4
+CRASH_LOOP_WINDOW=60
+crash_loop_break() {
+ svc=$1; count=$2; secs=$3
+ case "$svc" in
+  surfaceflinger|vendor.hwcomposer-2-1|servicemanager|hwservicemanager|vndservicemanager) chain='bootanim zygote zygote_secondary' ;;
+  zygote|zygote_secondary) chain='zygote zygote_secondary' ;;
+  *) chain='' ;;
+ esac
+ stage "Crash-loop breaker: '$svc' died $count times in ${secs}s; stopping it${chain:+ and $chain} so it cannot keep restarting the rest (details: crash-loop.log)"
+ {
+  echo "=== [$(cut -d' ' -f1 /proc/uptime)s] $svc died $count times in ${secs}s; stopping: $svc $chain"
+  grep -E "init: Service '$svc'|init: Sending signal 9 to service '$svc'" /run/androidtv-ps4/.crash-guard.dmesg | tail -12
+  echo '--- logcat crash buffer'
+  timeout 10 nsenter -t "$child" -m -p -n chroot /android /system/bin/logcat -d -b crash 2>&1 | tail -300
+  echo '--- logcat main/system (filtered)'
+  timeout 10 nsenter -t "$child" -m -p -n chroot /android /system/bin/logcat -d -b main,system -t 4000 2>/dev/null |
+   grep -iE "$svc|surfaceflinger|hwcomposer|composer|gralloc|EGL|libdrm|amdgpu|radeonsi|mesa|abort|FORTIFY|F DEBUG|fatal" | tail -400
+  echo '--- tombstones'
+  timeout 5 nsenter -t "$child" -m ls -la /android/data/tombstones 2>&1 | tail -10
+  t=$(timeout 5 nsenter -t "$child" -m sh -c 'ls -t /android/data/tombstones/tombstone_* 2>/dev/null | grep -v "\.pb$" | head -1')
+  [ -n "$t" ] && timeout 5 nsenter -t "$child" -m head -150 "$t"
+ } >> /run/androidtv-ps4/crash-loop.log 2>&1
+ for s in $svc $chain; do
+  timeout 5 nsenter -t "$child" -m -p -n chroot /android /system/bin/setprop ctl.stop "$s" 2>/dev/null
+  k=$(printf '%s' "$s" | tr -c 'A-Za-z0-9' '_'); eval "trip_$k=1"
+ done
+ sync
+}
+crash_loop_guard() {
+ set +e
+ watched='surfaceflinger vendor.hwcomposer-2-1 servicemanager hwservicemanager vndservicemanager zygote zygote_secondary audioserver cameraserver netd'
+ while kill -0 "$child" 2>/dev/null; do
+  now=$(awk '{print int($1)}' /proc/uptime)
+  dmesg > /run/androidtv-ps4/.crash-guard.dmesg 2>/dev/null
+  for svc in $watched; do
+   key=$(printf '%s' "$svc" | tr -c 'A-Za-z0-9' '_')
+   eval "tripped=\${trip_$key:-0}"; [ "$tripped" = 1 ] && continue
+   # Own crashes only: any signal but 9 (init's onrestart chain kills victims
+   # with SIGKILL) or a non-zero exit. Victims stop dying once the culprit stops.
+   n=$(grep -cE "init: Service '$svc' \(pid [0-9]+\) (received signal ([0-8]|[1-9][0-9])([^0-9]|$)|exited with status [1-9])" /run/androidtv-ps4/.crash-guard.dmesg)
+   eval "ws=\${ws_$key:-}; wn=\${wn_$key:-0}"
+   if [ -z "$ws" ] || [ $((now - ws)) -gt "$CRASH_LOOP_WINDOW" ]; then
+    eval "ws_$key=$now; wn_$key=$n"; continue
+   fi
+   if [ $((n - wn)) -ge "$CRASH_LOOP_MAX" ]; then
+    eval "trip_$key=1"
+    crash_loop_break "$svc" $((n - wn)) $((now - ws))
+   fi
+  done
+  sleep 3
+ done
+}
+crash_loop_guard </dev/null >/dev/null 2>&1 &
 stage 'Android init launched; diagnostics continue in android-stages.log'
 # These logs are created on this console, never included in the release package.
 # Android init owns the rotating collector in /data/misc/logd; it survives setup.

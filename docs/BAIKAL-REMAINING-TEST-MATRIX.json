@@ -9,7 +9,7 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b279-b273-kernel-ab",
+  "active_build": "1.1-b278-k1-net-pinned",
   "policy": "Port exact ps4-linux-pro Baikal bootargs + neocine-mts. No edid_firmware. Keep Nazky + STOCK_BAIKAL. Ban 6.15/nosdma/acpi=off.",
   "axes": {
     "observability": [

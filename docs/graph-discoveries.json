@@ -176,26 +176,28 @@
       ]
     },
     {
-      "id": "b278-pinned-still-black",
-      "label": "b278: pinned b273 config + net only still dies pre-display",
+      "id": "b278-android-ran-dirty-gpu",
+      "label": "b278: Android userspace runs; display blocked by sdma0 -110",
       "date": "2026-12-23",
-      "status": "no",
-      "summary": "Gate showed 0 base-symbol changes and 145 net additions, yet no HDMI and no log text. Kconfig drift ruled out as sole cause; loader size limit ruled out (2 MiB pieces, 128 MB cap).",
+      "status": "android ran (first); no display",
+      "summary": "Android init started, hal/main classes, netd, zygote ran for 200+ s. amdgpu failed at 13.25 s with ring sdma0 test -110 (dirty GPU after an Arch run), so no fb/HDMI and surfaceflinger aborted 30x. Kernel is good; b279 A/B cancelled.",
       "files": [
+        "releases/release-1.0/runtime/opt/androidtv-ps4/android-child.sh",
         "scripts/android-tv-kernel-neocine-android-build.sh",
-        "releases/release-1.0/kernel/baikal/config-neocine-1.1-mts-android.b273",
-        "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c"
+        "releases/release-1.0/kernel/baikal/config-neocine-1.1-mts-android.b273"
       ]
     },
     {
-      "id": "b279-kernel-ab",
-      "label": "b279: b278 package with the exact b273 bzImage (A/B)",
+      "id": "b280-best-known-good",
+      "label": "b280: BEST SUCCESS — HDMI Linux logs then Android boot animation",
       "date": "2026-12-23",
-      "status": "awaiting console test",
-      "summary": "Text on HDMI -> new kernel builds (fresh build volume) are the problem; black -> packaging/runtime (b277 initramfs or recreated build/android-tv-package).",
+      "status": "best known-good (reference build)",
+      "summary": "First Android boot animation on Baikal Pro. b278 pinned-net 5.4 kernel + loader ATV_MINIMAL_STOCK_BAIKAL 1 (IOMMU off + VRAM + GPU softreset clears sdma0 -110 dirty GPU) + b279 crash-loop breaker runtime, android-pro-54, VRAM 1024, EDID cmdline. Artifacts + sha256 in build/neocine-android/known-good; new builds diff against it.",
       "files": [
-        "build/neocine-android/known-good/bzImage-b273",
-        "releases/release-1.0/source/build-id.h"
+        "docs/BAIKAL-CLEARLY-BREAKS.md",
+        "releases/release-1.0/source/build-id.h",
+        "releases/release-1.0/build-kexec.py",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start"
       ]
     }
   ]

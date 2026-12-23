@@ -36,6 +36,30 @@ Same console boots Arch desktop. Ported to ATV as **b271**:
 
 **Shipping:** **b271** = linux-pro bootargs + neocine-mts + Nazky + stock-parity loader.
 
+## BEST KNOWN-GOOD — b280 (2026-12-23) — start every new build from this
+
+**Result on console:** Linux kernel logs on HDMI, then the **Android boot animation** (first ever on this Baikal Pro). Setup-screen/boot-complete outcome still to be recorded.
+
+| Component | Value |
+|---|---|
+| Build ID / SFO | `1.1-b280-stock-gpu-reset` / 01.90 |
+| Kernel | `5.4.247-neocine-1.1-mts-android` built with `ATV_NEOCINE_PIN=1` from `kernel/baikal/config-neocine-1.1-mts-android.b273` + netd/cgroup set (gate: 145 added, 0 violations) |
+| Loader | `ATV_MINIMAL_STOCK_BAIKAL 1` — stock parity quiesce: IOMMU off (`0xfc000018 &= ~1`) + VRAM reset + GPU softreset; clears the dirty-GPU state (`ring sdma0 test failed (-110)`) that a menu power-off does not |
+| Runtime | b279 runtime: non-fatal dummy0 / macvlan hand-off + crash-loop breaker (4 non-SIGKILL crashes in 60 s → `ctl.stop` the chain, `crash-loop.log`) |
+| Profile | `android-pro-54`, VRAM 1024 |
+| Cmdline | `panic=0 console=tty0 consoleblank=0 net.ifnames=0 rdinit=/init enforcing=0 video=HDMI-A-1:1920x1080@60 drm.edid_firmware=edid/my_edid.bin fbcon=nodefer loglevel=7 ignore_loglevel amdgpu.runpm=0 androidboot.selinux=permissive androidtv.failsafe=1 androidtv.kernel_logs=1 androidtv.hdmi_failsafe=45` |
+
+Archived (gitignored) in `build/neocine-android/known-good/`:
+
+| File | sha256 |
+|---|---|
+| `bzImage-b278-net-pinned` | `b3443fc5f1d156888827d7bab4abe5d0ac3a26ca71fec13a92ecdca7592c28ea` |
+| `initramfs-b280.cpio.xz` | `46cc55ab091f81c36d17e0f14ebd38e9b6c105f9403145fbbd55889052a4f909` |
+| `kexec-b280-1352.bin` | `065b3d6394268c20472b7478aa34ff68ef9a6824b47010d0c29bab0b9e19631e` |
+| `Android-TV-b280-best.pkg` (3,121,283,072 B) | `31e8c73eb181f59dea7caa8d67e5208bee312c1c834ac09b3243c22b4f8e598b` |
+
+**Rules:** change one thing at a time against b280; diff the cmdline, kernel config and loader flags against this table before shipping; if a new build regresses, reinstall `Android-TV-b280-best.pkg` to get back to a known picture.
+
 ## K1 Android stack (5.4 neocine-mts-android) — scoreboard 2026-12-23
 
 ### Clearly works (proven on console with logs)
@@ -52,12 +76,14 @@ Same console boots Arch desktop. Ported to ATV as **b271**:
 | Android storage: 32 GiB `data.img` create + e2fsck, `system.sfs` + userdata mounts | b276 |
 | Mesa Pro raster patch + gralloc hash checks; binderfs + selinuxfs mounts in `android-child.sh` | b276 |
 | `ps4_gbe` builtin binds `eth0`; Marvell SDIO `mwifiex_sdio`/`btmrvl_sdio` bind | b276 hardware.txt |
+| **Android init + services start** on the b278 kernel (pinned b273 config + net set): `android-child.sh` completes, init runs `class_start hal/main`, bpfloader, netd, zygote; `eth0` link up | b278 (2026-12-23) |
+| Kernel built from the pinned b273 config with the gate (`ATV_NEOCINE_PIN=1`) | b278 |
 
 ### Ruled out (checked, not the cause)
 
 | Idea | Why ruled out |
 | --- | --- |
-| GPU left dirty by the flashing b276 run | Arch (5.4 neocine-mts-cec) booted to its boot animation right after b277 |
+| GPU dirty as the cause of **b277** | Arch booted normally right after b277 — but note b278 (after Arch) **did** hit sdma0 -110, so GPU state flips between runs |
 | Kernel decompress overlapping the initramfs | b277 init_size 38.4 MiB → ends `0x8670000` < initrd `0x8800000` |
 | Cmdline change | b277/b278 `bootargs.txt` byte-identical to b276 |
 | Loader kernel-size limit (~9 MiB) | staging uses ≤2 MiB pieces, bounded copy table, 128 MB cap |
@@ -72,4 +98,4 @@ Same console boots Arch desktop. Ported to ATV as **b271**:
 | K1-0 (b273 build) has **no `CONFIG_DUMMY` / `CONFIG_MACVLAN`, no `NF_CONNTRACK`/`NF_NAT`** | b276 | `ip link add dummy0 type dummy` → "Unknown device type" → Android init never starts, SETUP FAILED at 47.8 s |
 | 6.15 `.ko` modules on 5.4 (`psx_mts_net.ko`, `xt_quota2.ko`) | b273–b277 | `invalid module format` (harmless now: non-fatal; `ps4_gbe` builtin) |
 | **b277 kernel rebuild** (net set + kconfig drift: USB-net + `MII` off, `MEDIA_SUPPORT`/CEC on) | b277 | no HDMI from launch, `/init` never logged; Arch booted normally right after → GPU fine |
-| **b278 pinned rebuild** (exact b273 config + net set only, gate: 0 base changes) | b278 | same: no HDMI, no log text → kconfig drift was **not** the (only) cause. Common to b277/b278 and not b276: kernels built in a fresh Docker volume, b277 runtime initramfs, recreated `build/android-tv-package`. **b279** (b278 package + exact b273 bzImage) splits kernel vs packaging |
+| b278 on a dirty GPU (run after Arch) | b278 | `ring sdma0 test failed (-110)` → amdgpu fatal → no fb/HDMI, surfaceflinger SIGABRT loop. **Kernel and Android are fine** (see "Clearly works") |
