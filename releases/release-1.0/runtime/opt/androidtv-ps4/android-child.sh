@@ -49,8 +49,9 @@ for runtime in mnt debug_ramdisk cache; do
 done
 mount --bind /run/androidtv-ps4/android-cmdline /android/proc/cmdline
 ip link set lo up
-/usr/sbin/ip link add dummy0 type dummy
-/usr/sbin/ip link set dummy0 up
+# b277: non-fatal — b276 died here (5.4 K1-0 kernel had no CONFIG_DUMMY).
+/usr/sbin/ip link add dummy0 type dummy && /usr/sbin/ip link set dummy0 up ||
+    echo 'dummy0 unavailable (kernel lacks CONFIG_DUMMY); continuing' >&2
 export ANDROID_ROOT=/system ANDROID_DATA=/data
 echo 'Starting Android init in its own PID, mount, IPC, UTS and network namespaces'
 # Apps select their own home directory; do not inherit the Linux shell root.

@@ -55,7 +55,8 @@ log_debug_dir() {
   echo "Cmdline: $(cat /proc/cmdline)"
   [ -r /key/eap_hdd_key.bin ] && echo 'eap_hdd_key: present' || echo 'eap_hdd_key: MISSING'
   ls /sys/block 2>/dev/null | tr '\n' ' '; echo
-  grep -iE 'ATV early boot|baikal|bpcie|amdgpu|icc|panic|Oops' /dev/kmsg 2>/dev/null | tail -500
+  # b276: never read /dev/kmsg with grep — it never hits EOF (b274 hang).
+  dmesg 2>/dev/null | grep -iE 'ATV early boot|baikal|bpcie|amdgpu|icc|panic|Oops' | tail -500
  } >>"$dest/kernel-tail.log" 2>/dev/null
  sync
 }
@@ -141,7 +142,7 @@ early_hdd_logs() {
  cp /run/androidtv-ps4/*.txt "$dest/" 2>/dev/null
  {
   grep -iE 'panic|Oops|BUG|baikal|amdgpu|icc|SCI|ATV early boot' "$dest/kernel.log" 2>/dev/null
-  grep -iE 'ATV early boot|baikal|bpcie|amdgpu|icc' /dev/kmsg 2>/dev/null
+  dmesg 2>/dev/null | grep -iE 'ATV early boot|baikal|bpcie|amdgpu|icc'
   [ -f /run/androidtv-ps4/pstore-last-boot.txt ] && cp /run/androidtv-ps4/pstore-last-boot.txt "$dest/pstore-last-boot.txt" 2>/dev/null
  } | tail -400 >"$dest/kernel-tail.log"
  sync

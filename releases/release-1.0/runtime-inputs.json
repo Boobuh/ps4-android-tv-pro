@@ -1,8 +1,8 @@
 {
   "base_release": "retained-start",
   "base_initramfs_sha256": "b191d815dbbb322b4cedba7ffee89f10a25a8d3e66d2601fb4151bd9d3d52ecb",
-  "initramfs_sha256": "97e585cf0bc0c0d497acbff75cf4e2abbb59c29fb4e0d76b5e3f96559ddefc1a",
-  "initramfs_bytes": 10202656,
+  "initramfs_sha256": "220b1f09d8ebdb747cc15036306aaf8d7021722e106817a35812f97845ac9f38",
+  "initramfs_bytes": 10203276,
   "kernel_composer_gralloc_bluetooth_unchanged": true,
   "mesa_sha256": "ca0b4228ede6a6763568e6cafd4efc472f7d31eaae7622b03ad8d3dd3c7e545f",
   "bundled_apps_sha256": "847a31ac6bed3066d661a7f59cc907ccc51ce87435d36e207d2f2889a8972094",
@@ -11,15 +11,15 @@
   "app_storage": "Bundled read-only app filesystem, signed APKs and prepared native libraries",
   "userdata_included": false,
   "console_boot_tested": false,
-  "parent_initramfs_sha256": "8c0436f3501030386fd2229ded0839ff03924d5e0bb1bf76a2a64a0e697c846d",
+  "parent_initramfs_sha256": "8fca91afc46170a0e2ca543012b4f83cf2f67b108b94e5ffc218e1f8be146dcb",
   "power_supervisor_sha256": "e9c8f43cd56082a4b6aea7a4c59635897a1113a981bdedf390289d21c15595f2",
   "power_supervisor_source_sha256": "7335c9c52192543c5c16a1189e026c46c0e67b060d8e60bad3ced402e4127c5a",
   "mt7668_wifi_sha256": "9f58b453c57979f951c9e1528c0f632f86dccad6ad57b55efefde3fe995a29c1",
   "mt7668_wifi_bytes": 1375399,
-  "expanded_sha256": "78ffc760cd7414a011792a77bd3123b431cd48e3d372334d2e7e43a25e5fa2e0",
-  "expanded_bytes": 28199880,
+  "expanded_sha256": "3e4cfe4d133d60ad2fdadd997f882e16a71063f2b0758c03d7d92e36796d02dc",
+  "expanded_bytes": 28200564,
   "changed_entries": [
-    "init",
+    "opt/androidtv-ps4/android-child.sh",
     "opt/androidtv-ps4/autoboot.sh",
     "usr/sbin/androidtv-ps4-start"
   ]

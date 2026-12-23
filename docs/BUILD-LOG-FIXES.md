@@ -48,6 +48,9 @@
 | v60 slice partially applied | Non-strict slice dir used to continue | Any slice `failed > 0` aborts (`atv-kernel-patch-flow.sh`) |
 | `text_files` stale | Only initramfs SHA checked | `atv_runtime_manifest_text_files_preflight` |
 | Kernel FTP’d without payload | `boot-inputs.h` CRC drift | `ensure_payload_crcs` in `android-tv-build-live.sh` |
+| K1-0 neocine: `rsync … signing_key.pem: Permission denied (13)` → exit 23, old bzImage kept | linux-pro tree key is mode 600 for another user | Exclude `certs/signing_key.{pem,x509}` from rsync; kbuild regenerates the key |
+| K1-0 neocine: `No rule to make target net/netfilter/xt_TCPMSS.o` | Case-insensitive APFS source tree keeps only one of each case pair (13 groups: xt_TCPMSS/xt_tcpmss, xt_MARK.h/xt_mark.h, ipt_ECN.h …) | Build script restores all colliding paths from the tree’s git into the case-sensitive volume |
+| K1-0 neocine: kconfig option silently missing (e.g. `IP_NF_NAT`) | `scripts/config --enable` without its deps (`NF_CONNTRACK`, `NF_NAT`) → olddefconfig drops it | Enable deps explicitly; verify list in the build script fails on any `MISS` |
 
 **Patch fail-safe flow**
 

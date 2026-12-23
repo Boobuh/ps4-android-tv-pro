@@ -481,12 +481,16 @@ fi
 wired=eth0
 [ -e /sys/class/net/eth0/address ] || wired=psx0
 if [ -e "/sys/class/net/$wired/address" ]; then
- /usr/sbin/ip link set "$wired" up
- hwmac=$(cat "/sys/class/net/$wired/address")
- /usr/sbin/ip link add link "$wired" name atv0 address "02${hwmac#??}" type macvlan mode bridge
- /usr/sbin/ip link set atv0 netns "$child"
- nsenter -t "$child" -n /usr/sbin/ip link set atv0 name eth0
- nsenter -t "$child" -n /usr/sbin/ip link set eth0 up
+ # b277: non-fatal — Android is already running here; a missing MACVLAN only costs Ethernet.
+ if /usr/sbin/ip link set "$wired" up &&
+  hwmac=$(cat "/sys/class/net/$wired/address") &&
+  /usr/sbin/ip link add link "$wired" name atv0 address "02${hwmac#??}" type macvlan mode bridge &&
+  /usr/sbin/ip link set atv0 netns "$child" &&
+  nsenter -t "$child" -n /usr/sbin/ip link set atv0 name eth0 &&
+  nsenter -t "$child" -n /usr/sbin/ip link set eth0 up; then :
+ else
+  stage "Ethernet hand-off to Android failed ($wired, macvlan); continuing without Ethernet"
+ fi
 else
  stage 'No Ethernet interface found; continuing without Ethernet'
 fi

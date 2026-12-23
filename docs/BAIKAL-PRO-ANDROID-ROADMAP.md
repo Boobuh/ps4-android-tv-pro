@@ -1,6 +1,6 @@
 # Baikal Pro → Android TV: audit and roadmap
 
-**Date:** 2026-12-20, updated 2026-12-21 · **Console:** Baikal Pro CUH-7216B class, FW 11.00, Gladius GPU · **Latest shipped:** b272 (`1.1-b272-s0-calibrate-parity`, SFO 01.82), see § 9–11 · **b274 = FIRST SUCCESS** (2026-12-21: HDMI Linux text + LAN on K1-0 Android stack; key: keep `drm.edid_firmware=edid/my_edid.bin`) · **b272 result: No** (2026-12-21, pre-/init, white LED) → next **K1-0**
+**Date:** 2026-12-20, updated 2026-12-21 · **Console:** Baikal Pro CUH-7216B class, FW 11.00, Gladius GPU · **Latest shipped:** b272 (`1.1-b272-s0-calibrate-parity`, SFO 01.82), see § 9–11 · **Status 2026-12-23:** b276 reached Android init launch (died on missing CONFIG_DUMMY); b277/b278 rebuilt kernels die pre-display; b279 A/B pending — see experiment log. **b274 = FIRST SUCCESS** (2026-12-21: HDMI Linux text + LAN on K1-0 Android stack; key: keep `drm.edid_firmware=edid/my_edid.bin`) · **b272 result: No** (2026-12-21, pre-/init, white LED) → next **K1-0**
 
 **Goal:** Android TV (Android 13 runtime from this repo) running on this Baikal Pro, started from the PKG, with HDMI, input, network and a clean return to Orbis.
 

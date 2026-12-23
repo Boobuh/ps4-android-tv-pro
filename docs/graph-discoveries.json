@@ -81,7 +81,7 @@
       "id": "android-init-never-logged",
       "label": "Android runtime/init HDD logging never proven on any kernel",
       "date": "2026-12-21",
-      "status": "open",
+      "status": "resolved (b276 logs Android setup)",
       "summary": "0 logs in 3 neocine runs (b253, b254, b273) while R2 init logs on the same kernel with the same key/cipher. Kernel crypto/DM/UFS options, xz format (CRC32, x86 BCJ), busybox and cryptsetup presence all checked OK. Next if b274 fails: R2 logging code inside the Android initramfs.",
       "files": [
         "releases/release-1.0/runtime/init",
@@ -90,7 +90,7 @@
     },
     {
       "id": "b274-b265-cmdline",
-      "label": "b274: FIRST SUCCESS \u2014 HDMI Linux text on Android stack",
+      "label": "b274: FIRST SUCCESS — HDMI Linux text on Android stack",
       "date": "2026-12-21",
       "status": "yes (first success)",
       "summary": "K1-0 kernel + Android initramfs + exact b265 ATV cmdline (EDID back) + G2: HDMI photo shows amdgpu Initialized with real EDID, /init at 14.87 s, then hang right after \"Early logs\" (HDD-log step). Earlier \"ping at 10.0.1.7\" claim retracted (stale ARP cache).",
@@ -121,7 +121,7 @@
       "id": "b275-dm-disable-udev",
       "label": "b275: HDD log hang fix (DM_DISABLE_UDEV + timeouts)",
       "date": "2026-12-21",
-      "status": "awaiting console test",
+      "status": "no (b275 still had grep /dev/kmsg)",
       "summary": "b274 hung after \"Early logs\": suspected libdevmapper waiting for a udev cookie (no udev in initramfs). b275 exports DM_DISABLE_UDEV=1 in init and androidtv-ps4-start, wraps cryptsetup/mount/umount in busybox timeout, and starts the periodic re-sync only after the first loop (two concurrent ps4-early-log opens raced).",
       "files": [
         "releases/release-1.0/runtime/init",
@@ -131,6 +131,71 @@
       "follows": [
         "b274-b265-cmdline",
         "android-init-never-logged"
+      ]
+    },
+    {
+      "id": "kmsg-grep-never-eof",
+      "label": "grep /dev/kmsg never hits EOF — real b274/b275 hang",
+      "date": "2026-12-22",
+      "status": "fixed (b276)",
+      "summary": "b274 had already mounted the HDD and copied its .txt files; the hang was grep on /dev/kmsg in early_hdd_logs/log_debug_dir. dmesg | grep fixed it.",
+      "files": [
+        "releases/release-1.0/runtime/init"
+      ]
+    },
+    {
+      "id": "b276-android-init-launch",
+      "label": "b276: Android init launch reached on 5.4 K1-0",
+      "date": "2026-12-22",
+      "status": "yes (milestone)",
+      "summary": "Storage unlock, 32 GiB data.img, system/userdata mounts, Mesa Pro raster, then android-child.sh died on `ip link add dummy0 type dummy` (Unknown device type) -> SETUP FAILED status 1.",
+      "files": [
+        "releases/release-1.0/runtime/opt/androidtv-ps4/android-child.sh",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start"
+      ]
+    },
+    {
+      "id": "k1-0-missing-net-kconfig",
+      "label": "K1-0 lacked DUMMY/MACVLAN and NF_CONNTRACK/NF_NAT",
+      "date": "2026-12-22",
+      "status": "fix built (b277) — b277 = No (pre-display)",
+      "summary": "scripts/config --enable IP_NF_NAT was silently dropped by olddefconfig because NF_CONNTRACK/NF_NAT were never enabled; the verify list did not check them. b277 adds the full netd set and verifies it.",
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh"
+      ]
+    },
+    {
+      "id": "b277-pre-display",
+      "label": "b277: rebuilt K1-0 kernel dies before HDMI / before /init logging",
+      "date": "2026-12-23",
+      "status": "no; GPU ruled out (Arch OK); kconfig drift not sole cause (b278)",
+      "summary": "Post-refresh verify 5/5 b277, kexec OK, no HDMI from launch, bootstrap stays pre-jump. Decompress overlap and cmdline ruled out. Suspects: kconfig drift (MEDIA/CEC on, MII off) vs GPU state after the flashing b276 run.",
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh",
+        "docs/BAIKAL-CLEARLY-BREAKS.md"
+      ]
+    },
+    {
+      "id": "b278-pinned-still-black",
+      "label": "b278: pinned b273 config + net only still dies pre-display",
+      "date": "2026-12-23",
+      "status": "no",
+      "summary": "Gate showed 0 base-symbol changes and 145 net additions, yet no HDMI and no log text. Kconfig drift ruled out as sole cause; loader size limit ruled out (2 MiB pieces, 128 MB cap).",
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh",
+        "releases/release-1.0/kernel/baikal/config-neocine-1.1-mts-android.b273",
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c"
+      ]
+    },
+    {
+      "id": "b279-kernel-ab",
+      "label": "b279: b278 package with the exact b273 bzImage (A/B)",
+      "date": "2026-12-23",
+      "status": "awaiting console test",
+      "summary": "Text on HDMI -> new kernel builds (fresh build volume) are the problem; black -> packaging/runtime (b277 initramfs or recreated build/android-tv-package).",
+      "files": [
+        "build/neocine-android/known-good/bzImage-b273",
+        "releases/release-1.0/source/build-id.h"
       ]
     }
   ]

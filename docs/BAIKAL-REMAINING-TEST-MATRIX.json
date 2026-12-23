@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21",
+  "updated": "2026-12-23",
   "closed_matrices": [
     "baikal_quiesce_iommu_msi_gpu_8cells",
     "orbis_handoff_through_stage9",
@@ -9,7 +9,7 @@
     "r1_e820_vs_ps4_linux_loader_v25_2",
     "r2_pre_init_death_assumption"
   ],
-  "active_build": "1.1-b275-hdd-log-no-udev",
+  "active_build": "1.1-b279-b273-kernel-ab",
   "policy": "Port exact ps4-linux-pro Baikal bootargs + neocine-mts. No edid_firmware. Keep Nazky + STOCK_BAIKAL. Ban 6.15/nosdma/acpi=off.",
   "axes": {
     "observability": [
