@@ -6,7 +6,7 @@
     "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
   },
   "launch_pic0": {
-    "pic0_sha256": "d4e3b345844ae6d85c059872cacc4327c0300509f4f6027e7a60669518425442",
+    "pic0_sha256": "e05e42f5d0ddb0f97822935a4cbf0bead45730523e3c4d559e3ceff37bad4521",
     "size": "1920x1080",
     "source": "pkg-launch-backdrop.png"
   },
@@ -18,19 +18,19 @@
   },
   "pro_branding": {
     "note": "Official PS4 + Pro cutout from ps4-pro-example.png (no reinvented pill).",
-    "example": "ps4-pro-example.png",
+    "example": "ps4-pro-example-4k.png",
     "mark": {
-      "size": "464x90",
-      "sha256": "979777b9c6c33f1858d7c59ce862a3beb96a699e958233a9edc4d083ef2ab0f8",
+      "size": "1538x256",
+      "sha256": "e6e0d9eccc6e0b3c571bcc67a74673facb8af4faf001a289ce5588a797471c7c",
       "pill_official": "ps4-pro-pill-official.png",
-      "pill_size": "106x70"
+      "pill_size": "355x232"
     },
     "pill_svg": "ps4-pro-pill.svg",
     "mark_svg": "ps4-pro-mark.svg",
     "icon0": {
       "source": "icon0-pristine.png",
       "size": "512x512",
-      "sha256": "bc7bdd7a1f3d94a552da375961d0c6d5de3f2a7f794d8a947755e5b8cf452f76",
+      "sha256": "1266bdb7c4bc67fcdbab5a1b7596392182b4adff0eb8d784f0b1b098a5bed2a2",
       "old_logo_bbox": [
         101,
         305,
@@ -38,9 +38,9 @@
         370
       ],
       "new_mark_bbox": [
-        108,
+        83,
         308,
-        412,
+        437,
         367
       ],
       "align": "center"
@@ -48,7 +48,7 @@
     "pkg_launch_backdrop": {
       "source": "pkg-launch-backdrop-pristine.png",
       "size": "1920x1080",
-      "sha256": "fbf79afea0cd1436a9556dacddac35f4dc577b559a84503ff07faccbfecdde8b",
+      "sha256": "36f5f4a47cd7645cefdc2e8f0e15f73f5fdaa1a39796ab569aabec0b9bd7befe",
       "old_logo_bbox": [
         582,
         698,
@@ -56,15 +56,15 @@
         854
       ],
       "new_mark_bbox": [
-        604,
+        545,
         707,
-        1315,
+        1374,
         845
       ],
       "align": "center"
     },
     "launch_pic0": {
-      "pic0_sha256": "d4e3b345844ae6d85c059872cacc4327c0300509f4f6027e7a60669518425442",
+      "pic0_sha256": "e05e42f5d0ddb0f97822935a4cbf0bead45730523e3c4d559e3ceff37bad4521",
       "size": "1920x1080",
       "source": "pkg-launch-backdrop.png"
     },
@@ -72,7 +72,7 @@
       "slide-0": {
         "source": "slide-0-pristine.png",
         "size": "1280x720",
-        "sha256": "eb4d9d8911900467995c0f6615bbb3f98d0f2a11d096d8ef9f18ed2dd3081964",
+        "sha256": "fa8f6dbd66456f05950dfb167c3c5c0dc2499f24435668abd0cfac47babba0c8",
         "old_logo_bbox": [
           1042,
           57,
@@ -80,7 +80,7 @@
           91
         ],
         "new_mark_bbox": [
-          1088,
+          1064,
           60,
           1232,
           88
@@ -90,7 +90,7 @@
       "slide-1": {
         "source": "slide-1-pristine.png",
         "size": "1280x720",
-        "sha256": "a6b5ccc111995b50a5962133bda645398e9cc1570371b86ffcd7711f0f8b49cf",
+        "sha256": "19ec3d5e5b1418ccaa7772bd05543a13b6661f1ac57022693f14645c63a490bf",
         "old_logo_bbox": [
           1042,
           57,
@@ -98,7 +98,7 @@
           91
         ],
         "new_mark_bbox": [
-          1088,
+          1064,
           60,
           1232,
           88
@@ -108,7 +108,7 @@
       "slide-2": {
         "source": "slide-2-pristine.png",
         "size": "1280x720",
-        "sha256": "af1c7221473b76db765d0d62de671080ee9009a3fe48b974026d4bf5127f74b4",
+        "sha256": "3950c2b421f8381a638b67cbca8aea5597b1c7129736e82ff86139f5fe3cad4d",
         "old_logo_bbox": [
           1042,
           57,
@@ -116,7 +116,7 @@
           91
         ],
         "new_mark_bbox": [
-          1088,
+          1064,
           60,
           1232,
           88
@@ -126,7 +126,7 @@
       "slide-3": {
         "source": "slide-3-pristine.png",
         "size": "1280x720",
-        "sha256": "d9bba4f2be69cd5aca4ea7cc3c0752c6460b3ada187f0a34460c81dfdbaaca15",
+        "sha256": "4f73d9524f26eee7999920f6f57958353843d83458e18254482a494109dab636",
         "old_logo_bbox": [
           1042,
           57,
@@ -134,7 +134,7 @@
           91
         ],
         "new_mark_bbox": [
-          1088,
+          1064,
           60,
           1232,
           88

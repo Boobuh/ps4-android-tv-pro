@@ -414,7 +414,8 @@ echo '2d10e6f61a3d58cd8ccc64e03a94a6a48da82ce15c453cf7844979a0ec35b375  /android
 stage 'Launching Android init with verified graphics baseline (standard-v1)'
 set -eu
 chmod 755 /run/androidtv-ps4/android-child.sh /run/androidtv-ps4/binder-devices
-if ! grep -q '^xt_quota2 ' /proc/modules; then
+# b281: the K1 5.4 kernel has quota2 built in (/sys/module/xt_quota2).
+if ! grep -q '^xt_quota2 ' /proc/modules && [ ! -d /sys/module/xt_quota2 ]; then
     # 6.15-built module; on neocine 5.4 (android-pro-54) insmod fails — must not
     # abort under set -eu right before Android init. netd loses quota2 only.
     insmod /run/androidtv-ps4/xt_quota2.ko 2>/dev/kmsg || stage "xt_quota2 unavailable on $(uname -r); continuing without netd quota2"
@@ -430,8 +431,14 @@ echo on > /proc/sys/kernel/printk_devkmsg
 echo 7 > /proc/sys/kernel/printk
 trap '' HUP
 stage 'Starting Android graphics at up to 60 Hz; waiting for its first display frame'
+# b281: boot-complete budget. A first start on the PS4 HDD scans and optimises
+# every bundled app (b280: system_server needed ~180 s just to reach phase 520),
+# so the old fixed 120 polls (~4 min) were too short. Crash loops still end the
+# wait early through the breaker below.
+BOOT_WAIT=420
 if [ ! -f /mnt/android-persistent/data/system/packages.xml ]; then
  stage 'First start: Android must prepare its bundled apps before setup opens'
+ BOOT_WAIT=900
 fi
 /usr/sbin/androidtv-display-ready </dev/null >/run/androidtv-ps4/display-watch.log 2>&1 &
 watcher=$!
@@ -535,7 +542,7 @@ crash_loop_break() {
  svc=$1; count=$2; secs=$3
  case "$svc" in
   surfaceflinger|vendor.hwcomposer-2-1|servicemanager|hwservicemanager|vndservicemanager) chain='bootanim zygote zygote_secondary' ;;
-  zygote|zygote_secondary) chain='zygote zygote_secondary' ;;
+  zygote|zygote_secondary|system_server) chain='zygote zygote_secondary' ;;
   *) chain='' ;;
  esac
  stage "Crash-loop breaker: '$svc' died $count times in ${secs}s; stopping it${chain:+ and $chain} so it cannot keep restarting the rest (details: crash-loop.log)"
@@ -546,7 +553,7 @@ crash_loop_break() {
   timeout 10 nsenter -t "$child" -m -p -n chroot /android /system/bin/logcat -d -b crash 2>&1 | tail -300
   echo '--- logcat main/system (filtered)'
   timeout 10 nsenter -t "$child" -m -p -n chroot /android /system/bin/logcat -d -b main,system -t 4000 2>/dev/null |
-   grep -iE "$svc|surfaceflinger|hwcomposer|composer|gralloc|EGL|libdrm|amdgpu|radeonsi|mesa|abort|FORTIFY|F DEBUG|fatal" | tail -400
+   grep -iE "$svc|surfaceflinger|hwcomposer|composer|gralloc|EGL|libdrm|amdgpu|radeonsi|mesa|abort|FORTIFY|F DEBUG|fatal|AndroidRuntime|Exception|	at " | tail -400
   echo '--- tombstones'
   timeout 5 nsenter -t "$child" -m ls -la /android/data/tombstones 2>&1 | tail -10
   t=$(timeout 5 nsenter -t "$child" -m sh -c 'ls -t /android/data/tombstones/tombstone_* 2>/dev/null | grep -v "\.pb$" | head -1')
@@ -556,6 +563,7 @@ crash_loop_break() {
   timeout 5 nsenter -t "$child" -m -p -n chroot /android /system/bin/setprop ctl.stop "$s" 2>/dev/null
   k=$(printf '%s' "$s" | tr -c 'A-Za-z0-9' '_'); eval "trip_$k=1"
  done
+ echo "$svc" > /run/androidtv-ps4/crash-loop.tripped
  sync
 }
 crash_loop_guard() {
@@ -579,6 +587,18 @@ crash_loop_guard() {
     crash_loop_break "$svc" $((n - wn)) $((now - ws))
    fi
   done
+  # system_server is not an init service: when it dies, zygote takes itself
+  # down with SIGKILL and init restarts both (b280: every ~5 s for 2+ minutes,
+  # bandwidthSetGlobalAlert). Count those zygote SIGKILLs as system_server.
+  if [ "${trip_system_server:-0}" != 1 ] && [ "${trip_zygote:-0}" != 1 ]; then
+   n=$(grep -cE "init: Service 'zygote' \(pid [0-9]+\) received signal 9([^0-9]|$)" /run/androidtv-ps4/.crash-guard.dmesg)
+   if [ -z "${ws_ss:-}" ] || [ $((now - ws_ss)) -gt "$CRASH_LOOP_WINDOW" ]; then
+    ws_ss=$now; wn_ss=$n
+   elif [ $((n - wn_ss)) -ge "$CRASH_LOOP_MAX" ]; then
+    trip_system_server=1
+    crash_loop_break system_server $((n - wn_ss)) $((now - ws_ss))
+   fi
+  fi
   sleep 3
  done
 }
@@ -586,8 +606,13 @@ crash_loop_guard </dev/null >/dev/null 2>&1 &
 stage 'Android init launched; diagnostics continue in android-stages.log'
 # These logs are created on this console, never included in the release package.
 # Android init owns the rotating collector in /data/misc/logd; it survives setup.
-for attempt in $(seq 1 120); do
+boot_deadline=$(($(awk '{print int($1)}' /proc/uptime) + BOOT_WAIT))
+while [ "$(awk '{print int($1)}' /proc/uptime)" -lt "$boot_deadline" ]; do
  if [ -f /run/androidtv-ps4/power-request ]; then exit 0; fi
+ if [ -f /run/androidtv-ps4/crash-loop.tripped ]; then
+  stage "Android stopped by the crash-loop breaker ($(cat /run/androidtv-ps4/crash-loop.tripped)); see crash-loop.log"
+  break
+ fi
  now=$(cut -d' ' -f1 /proc/uptime)
  props=$(timeout 3 nsenter -t "$child" -m -p -n chroot /android /system/bin/getprop 2>/dev/null || true)
  property() { printf '%s\n' "$props" | sed -n "s/^\[$1\]: \[\(.*\)\]$/\1/p"; }

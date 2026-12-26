@@ -238,3 +238,59 @@ Best practices adopted from these sources: `linux-1024mb` loader with VRAM 1024 
 | Test venv (`.venv/`, pytest) — unit suite passes; legacy C tests need Linux (`sys/statfs.h`) | `.gitignore` |
 | Restore script robust to shared-folder ownership | `scripts/android-tv-restore-full-initramfs.sh` |
 | b272 stamp: G2 loader (`ATV_MINIMAL_STOCK_BAIKAL 0`), SFO 01.82 | `source/build-id.h` |
+also main app icon should also s
+
+## 12. Next goals after Android TV boot (2026-12-26)
+
+Android TV boots and plays Spotify (quota2 build: `xt_quota2` built into the K1 5.4 kernel). Root over adb (10.0.1.6:5555) and dropbear SSH (`scripts/ps4-android-ssh.sh`).
+
+| # | Goal | State / first step |
+|---|---|---|
+| T1 | **TV remote over HDMI-CEC** (RX only) | No `/dev/cec*`, no CEC HAL. Add `CEC_CORE` + linux-pro `ps4-cec` (MN864729, ICC i2c 0x3d) to K1 kernel; monitor `User Control Pressed` with TV input on PS4; root daemon CEC keys → `/dev/uinput`. **Never TX** (unknown kick wedged ICC). |
+| T2 | **Use all RAM** | Linux 6.83 GiB + VRAM 1 GiB carve-out = all 8 GB GDDR5 (DDR3 1 GB belongs to southbridge). ZRAM 1 GB configured but `SwapTotal 0` → enable zram swap at boot. Then measure VRAM 512 MB / 1 GB / 2 GB vs GTT 3 GB. |
+| T3 | **Full APU** | CPU 8/8 Jaguar cores at ~2.09 GHz (fixed, no cpufreq) = full. GPU: no `pp_dpm_*` sysfs → verify GPU clock and **36 CU Neo vs 18 CU base mode** (dmesg CU line at boot, debugfs amdgpu info), then glmark2/GPU benchmark. |
+| T4 | SSH on every boot | `atv_sshd` service in `androidtv-ps4.rc` — restamp as next build (local PKG mislabelled b281). |
+| T5 | Bluetooth stack | **Root cause (2026-12-26):** Marvell 88W8897 (SDIO 02DF:912E, `btmrvl_sdio`) — Linux inherits Orbis's FW (`WLAN FW already running! Skip FW dnld`) because our loader skips `kern.wlanbt(0x2)` under MINIMAL; btmrvl `module_cfg_cmd(f1) failed` at boot → hci0 stuck in setup, not in mgmt index → vbt HAL "Timeout, no HCI device detected" → stack SIGABRT, BT off, restart in 90 min. Rebind/Wi-Fi-first rebind do not help (FW state). **Fix b283:** `ATV_WLANBT_RESET` (wlanbt reset under MINIMAL, as linux-pro loader); FW `mrvl/sd8897_uapsta.bin` already in EXTRA_FIRMWARE. Also: `libatv-bluetooth-sd8797.so` shim only matches 02DF:912A and reads a hci0 `device/uevent` that does not exist on Pro. |
+| T6 | ps4_gbe log spam | `linkctrl`/`txwatch` debug lines every ~3 s flood dmesg (boot log rotated out). Quiet the driver debug. |
+| T7 | Unknown root "optimizer" | Portuguese scripts log to `/data/local/tmp/*_boost.log`, disabled IPv6 (`disable_ipv6=1`), not started by any rc → find the app, decide keep/remove. |
+| T8 | Commit b281 quota2 work | Uncommitted in tree (other session); commit with docs once that session is done. |
+| T9 | Apps | Facebook / Instagram sideload (APK source decision pending); scrcpy installed in `tools/scrcpy/` for mouse/keyboard control from the Mac. |
+| T10 | **Proper PS4 Pro identity** | Now reports "Pixel 10 Pro XL / mustang" (deliberate, for Play/GMS device checks), serial `ps4<random>` (per-install ID by design, no real serial). Goal: Settings → About shows Sony PlayStation 4 Pro (CUH-7216B), AMD Jaguar 8-core 2.1 GHz, Gladius/Neo GPU 36 CU, 8 GB GDDR5 (6.8 GiB + 1 GiB VRAM), real console serial (pass from Orbis launcher via cmdline → `ro.serialno`?). Keep the fingerprint props Play checks; change only display-facing props (device name, marketname, `ro.soc.*`, About strings) and test Play Store after each change. |
+| T11 | **Same logger/emitter as ps4-linux-pro** | Adopt linux-pro LOGGER-ONLY rule (`docs/PS4-BOOT-LOGS.md` there): every HDMI line via one emitter (`ps4-boot-log.sh` / `ps4_blog_emit`) in `[YYYY-MM-DD HH:MM:SS] >>> message` with Nazky colours, same events mirrored to one SoT file (`system/boot/ps4-boot.log` style) — no raw printk spam (`loglevel` low in logs mode, `fbcon=scrollback`), no bare `printf` to `/dev/console`. Apply to runtime `init` + `androidtv-ps4-start` (+ `ps4_gbe` debug quieted, T6) so the whole boot reads like linux-pro's. |
+| T12 | Games | Hill Climb Racing (TV + gamepad) via APKPure for now; Play Store needs a Google account signed in on the TV (none yet). Candidates: Asphalt 8, Beach Buggy Racing, Riptide GP: Renegade, Crossy Road, Sonic Classic. |
+| T13 | **Storage I/O stalls** | userdata = loop image on UFS2 on dm-crypt on PS4 HDD, `loop2 dio=0` → double page cache + writeback stalls. 2026-12-26: GMS data clear + 3 APK installs → 692% iowait, load 20, 2.5 s per key event, `system_server_pre_watchdog`. Try loop direct-io (UFS may lack O_DIRECT → test on spare loop first), larger `dirty_*` / `read_ahead_kb` tuning, or ext4/f2fs on a dedicated partition. |
+| T14 | **Google sign-in** | "Something went wrong" (server-side refusal, not password). GSF id registered at google.com/android/uncertified 2026-12-26; needs propagation + reboot. If still refused: inconsistent fingerprint (`google/mustang/mustang:16/...` on SDK 33, "foldable/Android Phone") → consistent Android 13 TV fingerprint (overlaps T10). Google Assistant (katniss, 32-bit via native bridge) SIGABRT during sign-in. |
+| T15 | **Wi-Fi + Ethernet together** | Ethernet = macvlan `atv0`→Android `eth0` (works). Wi-Fi: start script moves the radio with `iw phy#N set netns <child>` → **EOPNOTSUPP**: mwifiex lacks `WIPHY_FLAG_NETNS_OK` → Android never gets `wlan0`. **Fix b283:** kernel patch in `mwifiex/cfg80211.c`: `PS_ON_BY_DEFAULT` → `NETNS_OK` (also avoids the linux-pro power-save FW hang). |
+| T16 | TV shortcut apps (no launcher) | `apps/tv-shims/` — tiny LEANBACK_LAUNCHER apps (banner) that start the phone app; Facebook + Instagram installed 2026-12-26. Phone apps: `wm set-ignore-orientation-request true` + `wm set-letterbox-style --aspectRatio 1.01` (upright, ~1070 px wide), persisted via `atv_orient`. adb installs need `verifier_verify_adb_installs 0` after a GMS data clear. |
+
+### 12.1 Verified state (2026-12-27)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Android TV boot | **Works on b281** | Spotify playback, Google TV home, apps |
+| Ethernet | **Works** | macvlan `atv0` → Android `eth0`, 10.0.1.6 |
+| SSH / root | **Works (manual)** | adb root + dropbear :22; boot service `atv_sshd` only in b283+ (not yet booted) |
+| Wi-Fi in Android | **Does not work** | `iw phy#N set netns` → EOPNOTSUPP (mwifiex, no NETNS_OK) |
+| Bluetooth | **Does not work** | `module_cfg_cmd(f1) failed`; Orbis Marvell FW inherited; driver rebinds do not fix |
+| Unified logger (T11) | **Not implemented** | runtime still prints raw printk + mixed `echo`; linux-pro single-emitter not ported |
+| b283 / b284 | **Do not boot** | both pre-/init, no HDMI; shared = my mwifiex kernel build + my initramfs repack |
+| b285 A/B | pending | original b281 kernel + b284 initramfs |
+
+Rule from this: **change one thing per test build** — b283 bundled loader + kernel + rc; b284 removed only the loader change and still failed.
+
+### 12.2 T17 — Fully utilise PS4 Pro capabilities (note, 2026-12-27)
+
+Goal: Android should use the Pro as a Pro, not as a base PS4. Measure first, change one thing per build.
+
+| Capability | Pro hardware | Now (b281) | To do |
+|---|---|---|---|
+| GPU compute | 36 CU "Neo", 911 MHz | 36 CU configured (gca_config 4 SE x 9 CU, 8 RB) | **Verify clock** (no `pp_dpm_*`; Orbis-set clock may be base-mode 800 MHz) → read via `amdgpu_regs_smc`/benchmark (glmark2); if base clock, find Neo clock setup in loader/Orbis handoff |
+| GPU driver features | GCN with Polaris-era additions (delta colour compression, FP16 packed math) | Mesa radeonsi treats it as `kaveri` (gfx7) → extras unused | Check Mesa/kernel support for Gladius-specific paths; at least confirm no fallbacks to software |
+| CPU | 8× Jaguar 2.13 GHz | 8/8 online, ~2.09 GHz fixed | Nothing to tune (no cpufreq); keep all 8 online |
+| Memory | 8 GB GDDR5 (+1 GB DDR3 not reachable) | 6.83 GiB + 1 GiB VRAM; ZRAM 1 GB (live; boot service in b283+) | VRAM 512/1024 A/B vs GTT; zram tuning (T2) |
+| Video output | HDMI 2.0, 4K60, HDR | `video=HDMI-A-1:1920x1080@60` | Try 2160p30/60 mode + `my_edid` 4K modes; HDR later (Android TV display modes) |
+| Video decode | UVD (H.264/HEVC) + VCE | Android MediaCodec uses software codecs | Enable hardware decode (VA-API → Android codec2/OMX path) for smooth 4K/HEVC |
+| Storage I/O | SATA HDD (or user SSD) | loop image on UFS on dm-crypt, `dio=0` → stalls (T13) | direct-io / dedicated ext4 partition |
+| Network | GbE + Wi-Fi ac + BT 4.0 | GbE only | Wi-Fi netns (T15), Bluetooth FW reset (T5) — **without** breaking boot (b283/b284 lesson) |
+| Audio | HDMI multichannel, passthrough | HDMI PCM works | Check 5.1/passthrough for Kodi/Plex |
+| Identity | CUH-72xx PS4 Pro | reports Pixel 10 Pro XL | Show real PS4 Pro specs in About (T10) |

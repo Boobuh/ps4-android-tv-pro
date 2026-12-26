@@ -682,8 +682,11 @@ int hook_icc_query_nowait(u8 *icc_msg)
 {
     kern.printf("hook_icc_query_nowait called\n");
 
-#if !defined(ATV_MINIMAL_BOOT) || !ATV_MINIMAL_BOOT
-    /* Full path: reset BT/WiFi before jump (re-enabled by Linux). */
+#if !defined(ATV_MINIMAL_BOOT) || !ATV_MINIMAL_BOOT || (defined(ATV_WLANBT_RESET) && ATV_WLANBT_RESET)
+    /* Reset BT/WiFi before jump (re-enabled by Linux). b283: also under MINIMAL
+     * on K1 5.4 (ATV_WLANBT_RESET) — without it Linux inherits Orbis's Marvell
+     * 88W8897 FW ("WLAN FW already running! Skip FW dnld") and btmrvl fails
+     * module_cfg_cmd(f1) → Bluetooth never starts. linux-pro's loader resets. */
     kern.wlanbt(0x2);
 #else
     /* b234 wlanbt-under-MINIMAL → same 15s hard as b232/b233 (L4 No).

@@ -17,3 +17,9 @@ releases/release-1.0/runtime/lib/modules/
 # graphify: commit graph.json/manifest.json only
 graphify-out/cache/
 graphify-out/.graphify_*
+# local Android platform-tools (adb)
+tools/dl-platform-tools/
+tools/ssh/
+tools/apkeep/
+tools/scrcpy/
+tools/tv-shims/

@@ -25,7 +25,9 @@ from PIL import Image, ImageFilter
 ROOT = Path(__file__).resolve().parent
 BRANDING = ROOT.parents[2] / "branding"
 SOURCES = ROOT / "shell-asset-sources.json"
-EXAMPLE = ROOT / "ps4-pro-example.png"
+# 4K plate: PS4 + Pro lockup cut from ps4-linux-pro assets/boot-splash/ps4-arch-boot-splash-2160p.png
+# (1523x227 lockup vs 464x90 from the old 670x383 example) -> sharp downscales everywhere.
+EXAMPLE = ROOT / "ps4-pro-example-4k.png"
 MARK = ROOT / "ps4-pro-mark.png"
 PILL_OFFICIAL = ROOT / "ps4-pro-pill-official.png"
 PILL_SVG = ROOT / "ps4-pro-pill.svg"

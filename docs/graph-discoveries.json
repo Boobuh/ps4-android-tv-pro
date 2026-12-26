@@ -90,7 +90,7 @@
     },
     {
       "id": "b274-b265-cmdline",
-      "label": "b274: FIRST SUCCESS — HDMI Linux text on Android stack",
+      "label": "b274: FIRST SUCCESS \u2014 HDMI Linux text on Android stack",
       "date": "2026-12-21",
       "status": "yes (first success)",
       "summary": "K1-0 kernel + Android initramfs + exact b265 ATV cmdline (EDID back) + G2: HDMI photo shows amdgpu Initialized with real EDID, /init at 14.87 s, then hang right after \"Early logs\" (HDD-log step). Earlier \"ping at 10.0.1.7\" claim retracted (stale ARP cache).",
@@ -135,7 +135,7 @@
     },
     {
       "id": "kmsg-grep-never-eof",
-      "label": "grep /dev/kmsg never hits EOF — real b274/b275 hang",
+      "label": "grep /dev/kmsg never hits EOF \u2014 real b274/b275 hang",
       "date": "2026-12-22",
       "status": "fixed (b276)",
       "summary": "b274 had already mounted the HDD and copied its .txt files; the hang was grep on /dev/kmsg in early_hdd_logs/log_debug_dir. dmesg | grep fixed it.",
@@ -158,7 +158,7 @@
       "id": "k1-0-missing-net-kconfig",
       "label": "K1-0 lacked DUMMY/MACVLAN and NF_CONNTRACK/NF_NAT",
       "date": "2026-12-22",
-      "status": "fix built (b277) — b277 = No (pre-display)",
+      "status": "fix built (b277) \u2014 b277 = No (pre-display)",
       "summary": "scripts/config --enable IP_NF_NAT was silently dropped by olddefconfig because NF_CONNTRACK/NF_NAT were never enabled; the verify list did not check them. b277 adds the full netd set and verifies it.",
       "files": [
         "scripts/android-tv-kernel-neocine-android-build.sh"
@@ -189,7 +189,7 @@
     },
     {
       "id": "b280-best-known-good",
-      "label": "b280: BEST SUCCESS — HDMI Linux logs then Android boot animation",
+      "label": "b280: BEST SUCCESS \u2014 HDMI Linux logs then Android boot animation",
       "date": "2026-12-23",
       "status": "best known-good (reference build)",
       "summary": "First Android boot animation on Baikal Pro. b278 pinned-net 5.4 kernel + loader ATV_MINIMAL_STOCK_BAIKAL 1 (IOMMU off + VRAM + GPU softreset clears sdma0 -110 dirty GPU) + b279 crash-loop breaker runtime, android-pro-54, VRAM 1024, EDID cmdline. Artifacts + sha256 in build/neocine-android/known-good; new builds diff against it.",
@@ -198,6 +198,105 @@
         "releases/release-1.0/source/build-id.h",
         "releases/release-1.0/build-kexec.py",
         "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start"
+      ]
+    },
+    {
+      "id": "b281-android-tv-boots",
+      "label": "b281: ANDROID TV BOOTS \u2014 Spotify playing over Ethernet",
+      "date": "2026-12-26",
+      "status": "yes (goal reached)",
+      "summary": "b280 + xt_quota2 (+LOG) built into the K1 5.4 kernel (b280 system_server died every ~5 s at INetd.bandwidthSetGlobalAlert), longer first-boot wait, system_server crash-loop breaker. User runs Android TV, Spotify plays, eth0 = 10.0.1.6 via ps4_gbe. Uncommitted when found (other session).",
+      "files": [
+        "releases/release-1.0/kernel/baikal/xt_quota2/xt_quota2.c",
+        "scripts/android-tv-kernel-neocine-android-build.sh",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start"
+      ],
+      "follows": [
+        "b280-best-known-good"
+      ]
+    },
+    {
+      "id": "root-adb-and-ssh",
+      "label": "Root over adb + dropbear SSH on Android TV",
+      "date": "2026-12-26",
+      "status": "working",
+      "summary": "Build is userdebug + SELinux permissive; adb over network on 10.0.1.6:5555, \"Rooted debugging\" toggle \u2192 adb root uid 0. Static dropbear 2024.86 (patched: root \u2192 /data/local/ssh, /system/bin/sh) on :22, key-only (tools/ssh/ps4_android_ed25519). scripts/ps4-android-ssh.sh connects and restarts sshd over adb if needed.",
+      "files": [
+        "scripts/ps4-android-ssh.sh"
+      ],
+      "follows": [
+        "b281-android-tv-boots"
+      ]
+    },
+    {
+      "id": "b282-sshd-on-boot",
+      "label": "b282 (planned): atv_sshd init service \u2014 SSH on every boot",
+      "date": "2026-12-26",
+      "status": "built locally, not installed (mis-stamped as b281; restamp pending)",
+      "summary": "androidtv-ps4.rc gains service atv_sshd (class late_start, root, seclabel u:r:su:s0) that execs /data/local/ssh/dropbearmulti if present; exits quietly otherwise. No new initramfs binary.",
+      "files": [
+        "releases/release-1.0/runtime/opt/androidtv-ps4/androidtv-ps4.rc"
+      ],
+      "follows": [
+        "root-adb-and-ssh"
+      ]
+    },
+    {
+      "id": "goal-cec-tv-remote",
+      "label": "Next goal: TV remote over HDMI-CEC (RX-only)",
+      "date": "2026-12-26",
+      "status": "open",
+      "summary": "Running kernel has no /dev/cec*, Android has no CEC HAL. linux-pro ps4-cec (MN864729 bridge, ICC i2c 0x3d) gives /dev/cec0 with RX known (f0f regs 0x61-0x69); TX start unknown and wedged ICC \u2192 never TX. Plan: C0 add CEC_CORE + ps4-cec to K1 kernel; C1 monitor User Control Pressed while TV input = PS4; C2 root daemon CEC keys \u2192 /dev/uinput (D-pad/OK/Back/Home/Play); C3 TX deferred.",
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh",
+        "releases/release-1.0/runtime/opt/androidtv-ps4/androidtv-ps4.rc"
+      ],
+      "follows": [
+        "b281-android-tv-boots"
+      ]
+    },
+    {
+      "id": "b283-b284-kernel-break",
+      "label": "b283/b284: rebuilt mwifiex kernel dies pre-/init (no HDMI)",
+      "date": "2026-12-27",
+      "status": "no",
+      "summary": "Both builds: launcher 5/5, kexec OK, stage 9, bootstrap.log placeholder, no HDMI/network. b284 had b281 loader flags (no WLANBT reset) and still failed, so the shared factor is my kernel build (mwifiex NETNS_OK + PS off, b281 config) and/or my initramfs repack. b285 A/B pending.",
+      "files": [
+        "scripts/android-tv-kernel-neocine-android-build.sh",
+        "releases/release-1.0/source/build-id.h",
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.c"
+      ],
+      "follows": [
+        "b282-sshd-on-boot",
+        "b281-android-tv-boots"
+      ]
+    },
+    {
+      "id": "wifi-bt-verified-broken",
+      "label": "Wi-Fi (netns EOPNOTSUPP) and Bluetooth (module_cfg f1) verified broken on b281",
+      "date": "2026-12-27",
+      "status": "open",
+      "summary": "Live on b281: iw phy set netns -> -95 (mwifiex has no WIPHY_FLAG_NETNS_OK); btmrvl module_cfg_cmd(f1) failed, hci0 stuck in setup, vbt HAL timeout; rebinding fn2 or fn1+fn2 does not help because Linux inherits Orbis FW (WLAN FW already running).",
+      "files": [
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start",
+        "releases/release-1.0/runtime/opt/androidtv-ps4/bluetooth.rc"
+      ],
+      "follows": [
+        "b281-android-tv-boots"
+      ]
+    },
+    {
+      "id": "goal-full-pro-capabilities",
+      "label": "Goal T17: fully utilise PS4 Pro capabilities",
+      "date": "2026-12-27",
+      "status": "open",
+      "summary": "Verify GPU clock (911 MHz Neo vs base), Gladius-specific Mesa features, 4K60/HDR output, UVD hardware video decode, storage I/O, Wi-Fi/BT, multichannel audio, real Pro identity. One change per build.",
+      "files": [
+        "docs/BAIKAL-PRO-ANDROID-ROADMAP.md",
+        "releases/release-1.0/kernel/baikal/bootargs.baikal-54.txt"
+      ],
+      "follows": [
+        "b281-android-tv-boots"
       ]
     }
   ]

@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="@PKG@" android:versionCode="1" android:versionName="1.0">
+ <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="23"/>
+ <uses-feature android:name="android.software.leanback" android:required="false"/>
+ <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+ <application android:label="@LABEL@" android:icon="@drawable/banner" android:banner="@drawable/banner" android:allowBackup="false">
+  <meta-data android:name="target" android:value="@TARGET@"/>
+  <activity android:name="org.androidtvps4.tvshim.Launch" android:exported="true" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">
+   <intent-filter>
+    <action android:name="android.intent.action.MAIN"/>
+    <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+   </intent-filter>
+  </activity>
+ </application>
+</manifest>

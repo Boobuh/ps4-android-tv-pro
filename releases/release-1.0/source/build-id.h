@@ -1,7 +1,18 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b280-stock-gpu-reset"
+#define ATV_BUILD_ID "1.1-b285-b281-kernel-ab"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.90"
+#define ATV_APP_VER "01.95"
+/* b285: A/B — b284 with the ORIGINAL b281 kernel (bzImage.b281-running). b283+b284
+ * (my mwifiex kernel) both died pre-/init with no HDMI; b285 boots => my kernel is at fault.
+ * b284: b283 minus ATV_WLANBT_RESET (b283: no HDMI/no network after jump — wlanbt
+ * reset under MINIMAL suspected, as b234). Keeps mwifiex netns patch + rc services.
+ * b283: b281 + loader wlanbt(0x2) reset under MINIMAL (ATV_WLANBT_RESET) so Linux
+ * loads fresh 88W8897 FW and Bluetooth starts; rc: atv_sshd (root SSH :22),
+ * atv_zram (1 GiB swap), atv_orient (phone apps upright, letterbox 1.01).
+ * (b282 skipped: ambiguity with the quota2 build number.)
+ * b281: b280 + xt_quota2 (+LOG) built into the 5.4 kernel (netd global alert;
+ * b280 system_server died every ~5 s on bandwidthSetGlobalAlert), boot-complete
+ * wait 900 s on first start / 420 s after, system_server crash-loop breaker. */
 /* b280: b279 + loader stock-parity Baikal cleanup (ATV_MINIMAL_STOCK_BAIKAL 1):
  * IOMMU off + VRAM + GPU softreset, as the linux-1024mb loader that boots Arch
  * cleanly even after dirty ATV runs. Goal: no sdma0 -110 / no cold power needed.
@@ -36,6 +47,8 @@
 #define ATV_SKIP_GPU_FREQ 0
 #define ATV_B155_PROFILE_LADDER 0
 #define ATV_MINIMAL_BOOT 1
+/* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
+#define ATV_WLANBT_RESET 0
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0

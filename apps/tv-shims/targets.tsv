@@ -1,0 +1,4 @@
+# shim_package	label	target_package	fallback_banner_rgb	wordmark_banner_bg
+org.androidtvps4.tvshim.facebook	Facebook	com.facebook.katana	24,119,242	255,255,255
+org.androidtvps4.tvshim.instagram	Instagram	com.instagram.android	193,53,132	0,0,0
+org.androidtvps4.tvshim.hillclimb	Hill Climb Racing	com.fingersoft.hillclimb	52,152,219	20,104,196

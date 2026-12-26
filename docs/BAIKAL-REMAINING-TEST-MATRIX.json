@@ -551,5 +551,25 @@
     "key_fix": "drm.edid_firmware=edid/my_edid.bin restored (loader supplies real EDID)",
     "pending": "b274 hung in early_hdd_logs; b275 tests DM_DISABLE_UDEV + timeouts",
     "correction": "the ping seen at 10.0.1.7 was a stale ARP-cache entry, not proof of Linux networking (this /init does not configure eth0 before Android start) \u2014 retracted"
+  },
+  "verified_on_console_2026_12_27": {
+    "works": [
+      "Android TV boot on b281 (K1 5.4 + xt_quota2 + b265 cmdline incl. drm.edid_firmware + stock-parity loader)",
+      "Ethernet via macvlan -> Android eth0",
+      "Spotify/Facebook/Instagram/Hill Climb apps",
+      "root adb (Rooted debugging) + dropbear SSH :22 (manual start, /data/local/ssh)",
+      "TV shortcut apps with real icon+wordmark banners",
+      "phone apps upright + letterbox 1.01 (live wm settings)",
+      "zram swap (live)"
+    ],
+    "does_not_work": [
+      "Wi-Fi in Android: iw phy set netns -> EOPNOTSUPP (mwifiex lacks WIPHY_FLAG_NETNS_OK)",
+      "Bluetooth: btmrvl module_cfg_cmd(f1) failed at boot; Orbis FW inherited; rebind (fn2, fn1+fn2) does not help",
+      "b283 and b284: my rebuilt kernel (mwifiex patch) dies pre-/init with no HDMI",
+      "Unified logger/emitter (T11): not implemented yet"
+    ],
+    "pending": [
+      "b285 A/B: original b281 kernel + b284 initramfs/rc services"
+    ]
   }
 }

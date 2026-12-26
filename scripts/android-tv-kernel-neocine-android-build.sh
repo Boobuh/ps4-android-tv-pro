@@ -43,6 +43,7 @@ docker run -i --rm --name atv-neocine-android-build --platform=linux/amd64 \
 	-v "$BASECFG:/work/base.config:ro" \
 	-v "$MTS:/work/mts:ro" \
 	-v "$FW:/work/firmware:ro" \
+	-v "$ROOT/releases/release-1.0/kernel/baikal/xt_quota2:/work/quota2:ro" \
 	-v "$OUT:/work/out:rw" \
 	-v "$VOL:/work/kbuild" \
 	-e DEBIAN_FRONTEND=noninteractive \
@@ -81,6 +82,10 @@ cd /work/kbuild
 if [[ "$FAST" != 1 || ! -f .config ]]; then
 	make mrproper >/dev/null 2>&1 || true
 	cp /work/base.config .config
+elif [[ "$PIN" == 1 ]]; then
+	# b281: FAST reused a stale b277 .config from the volume (MEDIA/CEC on,
+	# USB-net off). A pinned build always starts from the pinned base.
+	cp /work/base.config .config
 fi
 
 # Same bpcie glue + SATA phy + ps4_gbe wiring as ps4-linux-pro neocine-mts.
@@ -101,7 +106,52 @@ grep -q "ethernet/sony/Kconfig" drivers/net/ethernet/Kconfig ||
 grep -q "CONFIG_NET_VENDOR_SONY" drivers/net/ethernet/Makefile ||
 	sed -i '/obj-$(CONFIG_NET_VENDOR_SMSC)/a obj-$(CONFIG_NET_VENDOR_SONY) += sony/' drivers/net/ethernet/Makefile
 
+# b281: Android netd needs the quota2 match (bandwidthSetGlobalAlert) and its
+# NFLOG alert socket. On b280 netd failed the global alert and system_server
+# died with it every ~5 s. 5.4 port of the AOSP source + namespace patch, builtin.
+# b283: Marvell 88W8897 (mwifiex) — allow moving the radio into Android's netns
+# (iw phy set netns failed EOPNOTSUPP -> no Wi-Fi in Android) and stop enabling
+# power-save by default (linux-pro: FW hangs in PS -> card reset -> BT dies).
+python3 - drivers/net/wireless/marvell/mwifiex/cfg80211.c <<'MWIFIEX'
+import sys
+p = sys.argv[1]; s = open(p).read()
+a = 'WIPHY_FLAG_PS_ON_BY_DEFAULT;'
+if 'WIPHY_FLAG_NETNS_OK' not in s:
+    assert s.count(a) == 1, 'mwifiex PS flag anchor missing'
+    s = s.replace(a, 'WIPHY_FLAG_NETNS_OK; /* PS4 ATV: Android netns, PS off by default */', 1)
+    open(p, 'w').write(s)
+print('mwifiex: NETNS_OK set, PS_ON_BY_DEFAULT dropped')
+MWIFIEX
+grep -q 'WIPHY_FLAG_NETNS_OK' drivers/net/wireless/marvell/mwifiex/cfg80211.c || { echo "ERROR: mwifiex patch failed"; exit 1; }
+cp -f /work/quota2/xt_quota2.c net/netfilter/xt_quota2.c
+cp -f /work/quota2/xt_quota2.h include/linux/netfilter/xt_quota2.h
+grep -q 'config NETFILTER_XT_MATCH_QUOTA2$' net/netfilter/Kconfig || python3 - net/netfilter/Kconfig <<'KCFG'
+import sys
+p = sys.argv[1]; s = open(p).read()
+entry = """config NETFILTER_XT_MATCH_QUOTA2
+	tristate '"quota2" match support'
+	depends on NETFILTER_ADVANCED
+	help
+	  Named byte-counter match used by Android netd (from AOSP common kernel).
+
+config NETFILTER_XT_MATCH_QUOTA2_LOG
+	bool '"quota2" Netfilter LOG support'
+	depends on NETFILTER_XT_MATCH_QUOTA2
+	default n
+	help
+	  Log once via NETLINK_NFLOG when a quota2 limit is passed (netd alerts).
+
+"""
+a = 'config NETFILTER_XT_MATCH_RATEEST\n'
+assert a in s, 'Kconfig anchor missing'
+open(p, 'w').write(s.replace(a, entry + a, 1))
+KCFG
+grep -q 'xt_quota2.o' net/netfilter/Makefile ||
+	sed -i '/obj-$(CONFIG_NETFILTER_XT_MATCH_QUOTA) += xt_quota.o/a obj-$(CONFIG_NETFILTER_XT_MATCH_QUOTA2) += xt_quota2.o' net/netfilter/Makefile
+grep -q 'xt_quota2.o' net/netfilter/Makefile || { echo "ERROR: quota2 Makefile wiring failed"; exit 1; }
+
 C=./scripts/config
+$C --enable NETFILTER_XT_MATCH_QUOTA2 --enable NETFILTER_XT_MATCH_QUOTA2_LOG
 $C --enable NET_VENDOR_SONY --enable PS4_GBE
 # --- Android runtime requirements (docs/BAIKAL-PRO-ANDROID-ROADMAP.md F2) ---
 $C --enable STAGING --enable ANDROID --enable ANDROID_BINDER_IPC --enable ANDROID_BINDERFS \
@@ -215,7 +265,8 @@ for k in ANDROID_BINDER_IPC ANDROID_BINDERFS QUOTA QFMT_V2 CPUSETS VETH IP_NF_IP
 	DUMMY MACVLAN TUN NF_CONNTRACK NF_NAT IP_NF_NAT IP_NF_TARGET_MASQUERADE IP_NF_RAW IP6_NF_RAW \
 	NETFILTER_XT_MATCH_CONNTRACK NETFILTER_XT_MATCH_STATE NETFILTER_XT_TARGET_MARK \
 	NETFILTER_XT_TARGET_CONNMARK NETFILTER_XT_TARGET_NFLOG IP_NF_TARGET_REJECT \
-	XFRM_USER NET_SCH_INGRESS NET_CLS_U32 CGROUP_PIDS SECCOMP_FILTER; do
+	XFRM_USER NET_SCH_INGRESS NET_CLS_U32 CGROUP_PIDS SECCOMP_FILTER \
+	NETFILTER_XT_MATCH_QUOTA2 NETFILTER_XT_MATCH_QUOTA2_LOG; do
 	if grep -q "^CONFIG_${k}=[ym]" .config; then echo "OK   CONFIG_$k"; else echo "MISS CONFIG_$k"; missing=1; fi
 done
 [[ "$missing" == 0 ]] || { echo "ERROR: Android kconfig missing after olddefconfig"; exit 1; }
