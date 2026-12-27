@@ -39,7 +39,15 @@ ssh)
 	echo "Uploading $(basename "$PKG") ($SIZE bytes) -> Android root SSH $ANDROID_HOST -> Orbis /data/pkg/$DEST"
 	# Starts dropbear via adb root if needed, then mounts the Orbis user partition.
 	bash "$ROOT/scripts/ps4-android-ssh.sh" "set -e; mkdir -p $MNT; grep -q ' $MNT ' /proc/mounts || mount -t ufs -o ufstype=ufs2,noatime /dev/block/dm-0 $MNT; test -d $MNT/data/pkg"
-	ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "cat > '$MNT/data/pkg/$DEST.part'" < "$PKG"
+	# Resume a stalled upload (busy console, 2026-12-27): append from the bytes already
+	# written; the sha256 check below covers the whole file either way.
+	have=$(ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "stat -c %s '$MNT/data/pkg/$DEST.part' 2>/dev/null || echo 0" | tr -d '\r')
+	if [[ $have =~ ^[0-9]+$ ]] && (( have > 0 && have < SIZE )); then
+		echo "Resuming at byte $have of $SIZE"
+		tail -c +"$((have + 1))" "$PKG" | ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "cat >> '$MNT/data/pkg/$DEST.part'"
+	else
+		ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "cat > '$MNT/data/pkg/$DEST.part'" < "$PKG"
+	fi
 	ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "set -e; cd $MNT/data/pkg; s=\$(sha256sum '$DEST.part' | cut -d' ' -f1); echo remote=\$s; [ \"\$s\" = $SHA ] || { rm -f '$DEST.part'; echo 'sha256 mismatch; partial removed'; exit 1; }; chmod 777 '$DEST.part'; mv -f '$DEST.part' '$DEST'; sync; ls -la '$DEST'; cd /; umount $MNT"
 	echo "sha256 verified: $SHA"
 	;;

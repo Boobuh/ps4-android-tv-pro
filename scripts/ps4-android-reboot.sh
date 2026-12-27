@@ -28,7 +28,11 @@ for p in /proc/[0-9]*; do
  s=$(awk "/^State:/{print \$2}" $p/status 2>/dev/null); c=$(cat $p/comm 2>/dev/null)
  case "$c" in atv-*) [ "$s" = D ] && echo "DIRTY: $c stuck in D state";; esac
 done
-dmesg | grep -q "Resetting per request" && echo "DIRTY: Wi-Fi/BT card was reset this session"
+# From b301 every boot resets the card once (atv-bt-power, the standard boot step):
+# only a reset beyond that one is an experiment.
+n=$(dmesg | grep -c "Resetting per request"); b=0
+[ "$(getprop init.svc.atv-bt-power)" = stopped ] && b=1
+[ "$n" -gt "$b" ] && echo "DIRTY: Wi-Fi/BT card was reset this session ($n resets, $b by the boot step)"
 [ -e /dev/atv-dirty ] && echo "DIRTY: $(cat /dev/atv-dirty)"
 grep -q " /data/local/tmp/ps4u " /proc/mounts && echo "MOUNTED: Orbis drive"
 true' 2>&1 | tr -d '\r')

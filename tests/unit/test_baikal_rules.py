@@ -511,6 +511,7 @@ OVERLAY_SYS = REL / "hdd-overlay" / "system"
 def test_reboot_guard_checks():
     s = REBOOT.read_text()
     for needle in ('for m in cec ps4_cec', 'stuck in D state', 'Resetting per request',
+                   'getprop init.svc.atv-bt-power)" = stopped ] && b=1', '[ "$n" -gt "$b" ]',
                    '/dev/atv-dirty', 'umount /data/local/tmp/ps4u', 'exit 3', 'full power-off'):
         assert needle in s, needle
     # The refusal must come before the reboot command.
