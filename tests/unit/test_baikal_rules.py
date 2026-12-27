@@ -687,7 +687,9 @@ def test_boot_timing_reports_the_failsafe_margin(tmp_path):
     out = _timing(_timing_logs(tmp_path / "late"))
     assert "fbcon on HDMI:    yes" in out and "overlay blocking: atv-bt-power 5.674000 s" in out
     assert "verdict:          NO FRAME (deadline was 86.47 s)" in out
-    assert "verdict:          TIGHT" in _timing(_timing_logs(tmp_path / "b280", frame="79.30"))
+    assert "first frame:      none\n" in out
+    tight = _timing(_timing_logs(tmp_path / "b280", frame="79.30"))
+    assert "first frame:      79.30 s\n" in tight and "verdict:          TIGHT" in tight
     assert "verdict:          OK" in _timing(_timing_logs(tmp_path / "quiet", frame="62.00", bpf="0.300000"))
     assert "verdict:          LATE" in _timing(_timing_logs(tmp_path / "over", frame="87.00"))
     for addr in re.findall(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b", out):
@@ -867,6 +869,52 @@ def test_status_checks_are_read_only_and_leak_no_addresses():
     assert "paired=$paired, connected HID=$hid" in bt  # counts, never addresses
     net = (OVERLAY_SYS / "bin" / "atv-net-status.sh").read_text()
     assert "*/Ethernet) v='OK (LAN first)'" in net  # the user's LAN-first rule
+
+
+def test_bt_status_explains_a_problem_without_addresses():
+    # b301/b302 ended OFF: Android killed the stack ("change com.android.bluetooth")
+    # and every restart aborted at "stopping Storage Module". Say so in the logs.
+    s = (OVERLAY_SYS / "bin" / "atv-bt-status.sh").read_text()
+    why = s.split('if [ "$v" = PROBLEM ]; then', 1)[1]
+    assert "am_kill.*com\\.android\\.bluetooth" in why and "Abort message:" in why
+    assert "logcat -d -b events" in why and "logcat -d -b crash" in why  # reads, never clears
+    assert "| mask)" in why and "<addr>" in why  # no Bluetooth address ever reaches the logs
+    assert "logcat -c" not in s
+
+
+def test_logbuf_sizes_four_buffers_after_logd_starts():
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-logbuf.rc").read_text()
+    assert rc.split("on post-fs-data", 1)[1].strip() == "start atv-logbuf"
+    s = (OVERLAY_SYS / "bin" / "atv-logbuf.sh").read_text()
+    assert "logcat -b main -b system -b crash -b events -G 4M" in s  # at most 16 MiB
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert "-b all" not in code and "setprop" not in code and "logcat -c" not in code
+
+
+def test_boot_times_line_is_read_only():
+    s = (OVERLAY_SYS / "bin" / "atv-boot-times.sh").read_text()
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert "getprop ro.boottime.$s" in code
+    for name in ("atv-bt-power", "atv-console", "bpfloader", "zygote", "surfaceflinger", "bootanim"):
+        assert name in code
+    for bad in ("setprop", "settings put", "echo 0 >", "echo 1 >", "> /sys", "> /proc"):
+        assert bad not in code, bad
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-boot-times.rc").read_text()
+    assert "on property:sys.boot_completed=1\n    start atv-boot-times" in rc
+
+
+def test_pull_boot_logs_mounts_like_the_upload_and_only_reads():
+    p = (ROOT / "scripts" / "atv-pull-boot-logs.sh").read_text()
+    up = (ROOT / "scripts" / "android-tv-upload-pkg.sh").read_text()
+    m = "mount -t ufs -o ufstype=ufs2,noatime /dev/block/dm-0 $MNT"
+    assert m in p and m in up  # one proven mount, same in both
+    assert "MNT=/data/local/tmp/ps4u" in p and "MNT=/data/local/tmp/ps4u" in up
+    assert 'ssh_ "cd /; umount $MNT"' in p
+    remote = re.findall(r'ssh_ "([^"]*)"', p)  # the commands that run on the console
+    assert len(remote) == 3, remote
+    for cmd in remote:
+        assert "rm " not in cmd and ">" not in cmd and "mv " not in cmd and "cp " not in cmd, cmd  # never writes the drive
+    assert 'bash "$ROOT/scripts/atv-boot-timing.sh" "$OUT"' in p
 
 
 def test_audio_loopback_is_upstream_aloop_loaded_after_boot():

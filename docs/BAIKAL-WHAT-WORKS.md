@@ -3,6 +3,25 @@
 Every row is backed by a console boot. Last updated 2026-12-27. Console: CUH-7216B (Baikal), FW 11.00.
 Details per build: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md). Plans: [BAIKAL-PRO-ANDROID-ROADMAP.md](BAIKAL-PRO-ANDROID-ROADMAP.md) §12.
 
+## Status at a glance (b302, 2026-12-27)
+
+**Works (proven today):**
+- **Boot:** b302 booted first try after a guarded clean soft reboot. The first frame came 29.2 s after graphics start, leaving 15.8 s before the 45 s HDMI failsafe; bpfloader takes 0.25 s since `atv-console` (was 15.7 s). Checked with `scripts/atv-pull-boot-logs.sh`.
+- **Android TV 13** with Google TV home and apps, adb root, SSH. Discord fixed.
+- **Network:** Ethernet is the default and Wi-Fi is validated as fallback (`atv-net-status`: "network check OK (LAN first)"). Wi-Fi inside Android, power-save off, signal bars.
+- **Bluetooth controller on every boot:** `atv-bt-power` power-cycles the chip (EMC) and loads fresh firmware 15.68.19.p54; hci0 ready, controller power-save off. About 5.7 s, strict order.
+- **DualSense over Bluetooth:** when Android's Bluetooth is ON, a PS press reconnects the paired pad (HID connected, buttons mapped). Shown live at 19:24 and 20:16.
+- **Loopback audio card** (step 1 of DualSense speaker/mic).
+- **Tools:** PKG upload (FTP or Android SSH, resumable, sha256-checked), guarded reboot to Orbis, boot-log pull plus failsafe margin, per-boot checks in the logs.
+
+**Does NOT work yet:**
+- **Bluetooth does not stay on by itself after boot.** Android's stack starts fine, then about 120 ms after user 0 finishes unlocking, ActivityManager kills it ("change com.android.bluetooth"). Every restart aborts "stopping Storage Module", and Android stops retrying, so Bluetooth stays OFF until one `cmd bluetooth_manager enable` over adb. Seen on b301 try 3 and b302. Caller of the change not found yet; b303 adds diagnostics.
+- **First-attempt boot from a dirty console** is not guaranteed (b301 tries 1–2; b296 try 1; b297–b299 dirty launches). Plan: the stock-loader code path as an announced boot experiment (roadmap §12.13).
+- **DualSense extras:** no rumble, light bar, battery level, touchpad, motion, speaker or mic yet (T24).
+- **HDMI-CEC TV remote:** nothing received (b295).
+- **HDMI after switching the TV to another input:** no signal until reboot.
+- **Baikal Slim:** never tested.
+
 ## Known-good builds
 
 | Build | Why it is the reference |
@@ -10,6 +29,7 @@ Details per build: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md
 | **b281** (`1.1-b281-quota2`) | First Android TV that runs: K1 5.4 kernel `141d73b9` + `xt_quota2` + b265 cmdline + stock-parity loader. Initramfs 10,204,968 B, payload 1,024,241 B. |
 | **b287** (`1.1-b287-quota2`) | Same boot files, built on this account with a 15-char stamp. |
 | **b289** (`1.1-b289-repack`) | This account's initramfs repack (10,204,784 B) — repacking itself is fine. |
+| **b302** (`1.1-b302-silent`) | Current reference: b281-line boot files (frozen initramfs 4d51e2c4, payload 1,024,241 B) + HDD overlay. Booted first try, failsafe margin 15.8 s, Bluetooth controller step and network checks OK. |
 
 ## Clearly works (proven on the console)
 
@@ -30,6 +50,7 @@ Details per build: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md
 | All 8 CPU cores ~2.09 GHz, 36 CU GPU configured, 6.83 GiB RAM + 1 GiB VRAM | measured 2026-12-26 |
 | Reinstalling/updating the PKG keeps all Android apps and settings (`data.img` untouched) | code + tests; every reinstall since b281 |
 | Repacking the initramfs on this account (same content) | b289 |
+| Bluetooth controller + DualSense pairing (Android stack still needs one manual enable after boot, see Status) | **WORKS (live, 2026-12-27 on b299, no boot-file change):** power-cycle the Marvell 88W8897 through the EMC from Linux (`atv-wlanbt-power cycle`: ICC major 5 minor 0, OFF=2 then ON=3 — the kernel's own `resetBtWlan()` sends only ON and says "Turn off is done from linux-loader"), then re-enumerate the card (`echo 1 > /sys/kernel/debug/mwifiex/mlan0/reset`) → mwifiex downloads fresh firmware (15.68.19.p54 instead of Orbis 15.130.11.p32), btmrvl starts without `module_cfg_cmd(f1) failed`, hci0 setup completes (real address, ACL MTU 1021); then reset Android's Bluetooth stack (it had used up its retries) + `cmd bluetooth_manager enable` → `state: ON`, hci0 UP RUNNING; re-run `atv-wifi-handoff.sh` + enable Wi-Fi → Wi-Fi and Bluetooth both up. `/dev/icc` must be created in Android (`mknod /dev/icc c 73 0`). debugfs `hci_version` never appears on this kernel, so readiness = `atv-hci info` (host netns) shows a non-zero address. Rebinding fn2 alone does not help (proven: still Orbis FW). **Pairing:** btmrvl turns controller power-save on during setup (debugfs `hci0/config/psmode=1`); with it on, a DualSense bond fails (AUTHENTICATION_REQUESTED → COMMAND_DISALLOWED, link timeout 0x08). `psmode=0` + `pscmd=1` → bonded and HID-connected first try; it stays off across Bluetooth off/on. The pad binds to hid-generic (5.4 has no hid-playstation) and Android's `Vendor_054c_Product_0ce6_Version_0100.kl` maps it correctly (Cross = select, Circle = back); no rumble, light bar, battery, touchpad or motion yet. **Automated in b301, strict order, no heal:** `atv-bt-power.sh` runs with `exec_start` at post-fs-data (power-cycle, card reset, power-save off; 5 s live), then `exec_start atv-wifi-handoff`, then the framework starts, so Android's Bluetooth stack never sees a half-reset controller. **b301 boot (try 3): the controller step worked, but Android's Bluetooth stack crashed in the busy first minutes after boot and stayed OFF until it was switched on once by hand (experiment log, b301). Open: make it come up on its own.** b302: same again. Android killed the working stack ~120 ms after user 0 unlocked ("change com.android.bluetooth"), and every restart aborted at "stopping Storage Module". b303 adds diagnostics. |
 
 ## Clearly does NOT work (proven on the console)
 
@@ -39,7 +60,6 @@ Proven limits (sizes, stamp format, known-good kernel) live in one file: `script
 |---|---|---|
 | Build stamp longer than 15 chars (payload grows past 1,024,241 B) | b283–b286 die pre-/init; b287 same content with 15 chars boots | `atv_build_stamp_guard` + payload ceiling |
 | Initramfs larger than 10,204,968 B — even comment-only padding | b288 (10,205,144 B) and b290 (10,209,584 B) die pre-/init; boundary: loader `dest_end` between `0x91db798` (boots) and `0x91db848` (dies) | `atv_size_ceiling_guard` |
-| Bluetooth | **WORKS (live, 2026-12-27 on b299, no boot-file change):** power-cycle the Marvell 88W8897 through the EMC from Linux (`atv-wlanbt-power cycle`: ICC major 5 minor 0, OFF=2 then ON=3 — the kernel's own `resetBtWlan()` sends only ON and says "Turn off is done from linux-loader"), then re-enumerate the card (`echo 1 > /sys/kernel/debug/mwifiex/mlan0/reset`) → mwifiex downloads fresh firmware (15.68.19.p54 instead of Orbis 15.130.11.p32), btmrvl starts without `module_cfg_cmd(f1) failed`, hci0 setup completes (real address, ACL MTU 1021); then reset Android's Bluetooth stack (it had used up its retries) + `cmd bluetooth_manager enable` → `state: ON`, hci0 UP RUNNING; re-run `atv-wifi-handoff.sh` + enable Wi-Fi → Wi-Fi and Bluetooth both up. `/dev/icc` must be created in Android (`mknod /dev/icc c 73 0`). debugfs `hci_version` never appears on this kernel, so readiness = `atv-hci info` (host netns) shows a non-zero address. Rebinding fn2 alone does not help (proven: still Orbis FW). **Pairing:** btmrvl turns controller power-save on during setup (debugfs `hci0/config/psmode=1`); with it on, a DualSense bond fails (AUTHENTICATION_REQUESTED → COMMAND_DISALLOWED, link timeout 0x08). `psmode=0` + `pscmd=1` → bonded and HID-connected first try; it stays off across Bluetooth off/on. The pad binds to hid-generic (5.4 has no hid-playstation) and Android's `Vendor_054c_Product_0ce6_Version_0100.kl` maps it correctly (Cross = select, Circle = back); no rumble, light bar, battery, touchpad or motion yet. **Automated in b301, strict order, no heal:** `atv-bt-power.sh` runs with `exec_start` at post-fs-data (power-cycle, card reset, power-save off; 5 s live), then `exec_start atv-wifi-handoff`, then the framework starts, so Android's Bluetooth stack never sees a half-reset controller. **b301 boot (try 3): the controller step worked, but Android's Bluetooth stack crashed in the busy first minutes after boot and stayed OFF until it was switched on once by hand (experiment log, b301). Open: make it come up on its own.** |
 | TV remote over HDMI-CEC, receive-only (b295, 2026-12-27) | `cec.ko` + `ps4-cec.ko` load after boot, `/dev/cec0` appears; while the user pressed TV-remote buttons the MN864729 RX FIFO (SMBus 0x3d reg 0x62) stayed 0 and no ICC event arrived. linux-pro `ps4-cec` soft-NACK (`tx_mode=0`) calls `cec_transmit_attempt_done` inside `adap_transmit` → self-deadlock on `adap->lock` (claiming a logical address hangs in D state until reboot; ICC unaffected) | fix the driver (complete soft-NACK from a work item); RX path found 2026-12-27: TV traffic **does** reach the bridge — read-only CQ watch (`atv-icc-cq-peek`, 1 Hz) while the user pressed the remote: CQ `0x8061` (last FIFO byte) changed `45/08/0a/02/09/44`, CQ `0x806a` pulsed `0x09` per message, `0x8062` (count) stayed 0 → the EMC (Orbis `cec_task`) drains the FIFO under Linux and forwards nothing to the APU (no ICC event). Next: find the ICC request Orbis uses to receive CEC keys from the EMC |
 | Rebuilt K1 kernel with mwifiex patch (b283/b284) | died pre-/init — but those builds also had long stamps (confounded) | retest only with 15-char stamp + size checks |
 | HDMI after switching the TV to another input | no signal; `input keyevent SLEEP/WAKEUP` and `stop; start` make it worse | recovery = full reboot (T18) |

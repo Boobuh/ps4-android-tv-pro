@@ -1,8 +1,14 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b302-silent"
+#define ATV_BUILD_ID "1.1-b303-logbuf"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.11"
-/* b302: b301 boot files byte-for-byte + HDD overlay only. b301 rebooted on the HDMI
+#define ATV_APP_VER "02.12"
+/* b303: b302 boot files byte-for-byte + HDD overlay only (b302 BOOTS, margin 15.8 s,
+ * bpfloader 0.25 s). Bluetooth still ended OFF: Android killed the stack ~120 ms after
+ * user 0 unlocked ("change com.android.bluetooth") and every restart aborted stopping the
+ * Storage Module. Diagnostics for the real fix: atv-logbuf (4 MiB log buffers from
+ * post-fs-data), atv-bt-status says why on a problem, atv-boot-times (per-boot timing line),
+ * scripts/atv-pull-boot-logs.sh (one way to pull boot logs + margin).
+ * b302: b301 boot files byte-for-byte + HDD overlay only. b301 rebooted on the HDMI
  * failsafe (no frame 45 s after graphics start): fbcon drew bpfloader's 4,174 verifier
  * lines (15.7 s) and atv-bt-power held init 5.7 s. atv-console draws only warnings and
  * errors from post-fs-data on; atv-log writes single messages to the kernel log so overlay

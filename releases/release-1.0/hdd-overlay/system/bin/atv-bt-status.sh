@@ -22,4 +22,13 @@ v=PROBLEM
 case "$state/$ps/$hci" in ON/0/*' ready '*) v=OK ;; esac
 [ "$(settings get global bluetooth_on 2>/dev/null)" = 0 ] && v='OFF (switched off by the user)'
 L "boot check $v: state=${state:-unknown}, $hci, power-save=${ps:-unknown} (0 = off), firmware ${fw:-unknown}, paired=$paired, connected HID=$hid"
+# On a problem, say why in a second line (b303; b301 and b302 ended OFF after
+# Android killed the stack for a "package change" and every restart aborted).
+if [ "$v" = PROBLEM ]; then
+ mask() { sed -E 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/<addr>/g'; }
+ crashes=$(echo "$d" | sed -n 's/^Bluetooth crashed \([0-9]*\) time.*/\1/p' | head -n 1)
+ stop=$(timeout 10 logcat -d -b events 2>/dev/null | grep 'am_kill.*com\.android\.bluetooth' | tail -n 1 | sed 's/.*,\([^],]*\)\]$/\1/' | mask)
+ abort=$(timeout 10 logcat -d -b crash 2>/dev/null | awk '/Cmdline: com\.android\.bluetooth/ {b=1} b && /Abort message:/ {m=$0; n++; b=0} END {sub(/.*Abort message: /, "", m); print n+0 " abort(s), last: " m}' | mask)
+ L "why: stack crashed ${crashes:-0} time(s); last stop by Android: ${stop:-none}; $abort"
+fi
 exit 0

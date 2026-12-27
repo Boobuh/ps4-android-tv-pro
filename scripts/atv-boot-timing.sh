@@ -43,7 +43,7 @@ fi
 echo "overlay total:    $ovl_sum s"
 echo "zygote start:     ${zyg:-?} s"
 echo "surfaceflinger:   ${sf:-?} s"
-echo "first frame:      ${frame:+$frame s}${frame:-none}"
+if [[ -n $frame ]]; then echo "first frame:      $frame s"; else echo "first frame:      none"; fi
 if [[ -z $gfx || -z $limit ]]; then
  echo "verdict:          UNKNOWN (no graphics start or failsafe in these logs)"
 elif [[ -z $frame ]]; then

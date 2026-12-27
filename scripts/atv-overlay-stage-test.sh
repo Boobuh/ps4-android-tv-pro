@@ -32,7 +32,7 @@ sh_() { "$ADB" -s "$HOST:5555" shell "$1"; }
 # bash 3.2 on macOS: no ';;&' fall-through, so plain ifs
 if [[ $what == shipped || $what == all ]]; then
 	log "service states"
-	sh_ 'for s in atv-console atv-bt-power atv-wifi-handoff atv-boot-report atv-wifi-powersave atv-bt-status atv-net-status atv-audio-loopback; do echo "$s=$(getprop init.svc.$s)"; done'
+	sh_ 'for s in atv-console atv-logbuf atv-bt-power atv-wifi-handoff atv-boot-report atv-wifi-powersave atv-bt-status atv-net-status atv-audio-loopback atv-boot-times; do echo "$s=$(getprop init.svc.$s)"; done'
 	log "HDMI console level and overlay lines in the kernel log"
 	sh_ 'echo "ignore_loglevel=$(cat /sys/module/printk/parameters/ignore_loglevel) printk=$(cat /proc/sys/kernel/printk)"; dmesg | grep " >>> atv-" | tail -n 20'
 	log "Bluetooth controller"

@@ -1,0 +1,10 @@
+# Bigger Android log buffers so boot-time errors survive (system/bin/atv-logbuf.sh).
+service atv-logbuf /system/bin/sh /system/bin/atv-logbuf.sh
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+
+on post-fs-data
+    start atv-logbuf

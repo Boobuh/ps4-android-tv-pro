@@ -1,0 +1,10 @@
+# Per-boot timing line in the logs, read-only (system/bin/atv-boot-times.sh).
+service atv-boot-times /system/bin/sh /system/bin/atv-boot-times.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-boot-times
