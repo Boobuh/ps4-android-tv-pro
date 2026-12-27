@@ -26,17 +26,17 @@
 #define PANEL_X 64
 #define PANEL_W 1152
 #define BOOT_FOOT_Y 680
-/* Boot panel (stage 1 on): fixed slots, so the on-screen log box never moves or
- * shrinks between stages. Status 1 line, detail 2 lines, then the log box: 9
- * lines 26 px apart (the small font's ink is 25 px), enough for the longest
- * stage 7-9 text (8 lines). */
-#define BOOT_PANEL_Y 240
-#define BOOT_DETAIL_Y (BOOT_PANEL_Y+66)
-#define BOOT_LOG_Y (BOOT_DETAIL_Y+64)
-#define BOOT_LOG_DY 26
-#define BOOT_LOG_LINES 9
-#define BOOT_LOG_MAX_Y (BOOT_LOG_Y+(BOOT_LOG_LINES-1)*BOOT_LOG_DY)
-#define BOOT_BAR_Y 612
+/* Boot panel (stage 1 on): the bottom band, the same size as the setup panel, so the
+ * TV picture above stays visible (b307; b305's 9-line box covered two thirds of the
+ * screen). One title line and one normalized row per stage, then the activity bar
+ * and the footer (warning left, build right). A stopped start shows no bar and
+ * gives its detail two lines. Full stage text stays in launcher.log. */
+#define BOOT_PANEL_Y 538
+#define BOOT_TITLE_Y 550
+#define BOOT_ROW_Y 596
+#define BOOT_ROW_DY 26
+#define BOOT_BAR_Y 632
+#define BOOT_FOOT_ROW_Y 648
 #ifndef ATV_ARTWORK_ROOT
 #define ATV_ARTWORK_ROOT "/app0/artwork"
 #endif
@@ -51,7 +51,6 @@ static int boot_mode;
 /* Set once startup has stopped: the bar stops moving and the detail wraps. */
 static int failed;
 static char boot_detail[320];
-static char boot_extra[720];
 static void rectangle(int x,int y,int w,int h,uint32_t color){
  for(int row=y;row<y+h&&row<HEIGHT;row++){
   if(row<0)continue;
@@ -154,13 +153,19 @@ static void render(void){
    * no artwork is read or allocated during Linux preparation. */
   rectangle(0,BOOT_PANEL_Y,WIDTH,HEIGHT-BOOT_PANEL_Y,0xff080f1d);
   rectangle(0,BOOT_PANEL_Y,WIDTH,1,0xff3a5274);
-  draw_wrapped(PANEL_X,BOOT_PANEL_Y+14,3,0xffffffff,status,PANEL_W,BOOT_PANEL_Y+14,52,1);
-  draw_wrapped(PANEL_X,BOOT_DETAIL_Y,2,0xffe8f4ff,boot_detail,PANEL_W,BOOT_DETAIL_Y+30,30,2);
-  if(boot_extra[0])draw_wrapped(PANEL_X,BOOT_LOG_Y,2,0xffa6c8e8,boot_extra,PANEL_W,BOOT_LOG_MAX_Y,BOOT_LOG_DY,BOOT_LOG_LINES);
-  rectangle(PANEL_X,BOOT_BAR_Y,PANEL_W,7,0xff253951);
-  if(!failed){int pos=(int)((seconds()-opened)*45)%1032;rectangle(PANEL_X+pos,BOOT_BAR_Y,120,7,0xff75bdff);}
-  draw_wrapped(PANEL_X,BOOT_BAR_Y+20,2,0xffffcc88,
-   "Black screen + white LED after this = Linux never started.",PANEL_W,BOOT_FOOT_Y,30,1);
+  draw_wrapped(PANEL_X,BOOT_TITLE_Y,3,0xffffffff,status,PANEL_W,BOOT_TITLE_Y,52,1);
+  draw_wrapped(PANEL_X,BOOT_ROW_Y,2,0xffe8f4ff,boot_detail,PANEL_W,BOOT_ROW_Y+BOOT_ROW_DY,BOOT_ROW_DY,failed?2:1);
+  {
+   int rw=text_width(2,ATV_BUILD_ID,sizeof(ATV_BUILD_ID)-1),rx=PANEL_X+PANEL_W-rw;
+   if(!failed){
+    int pos=(int)((seconds()-opened)*45)%1032;
+    rectangle(PANEL_X,BOOT_BAR_Y,PANEL_W,7,0xff253951);
+    rectangle(PANEL_X+pos,BOOT_BAR_Y,120,7,0xff75bdff);
+    draw_wrapped(PANEL_X,BOOT_FOOT_ROW_Y,2,0xffffcc88,
+     "Black screen + white LED after this = Linux never started.",rx-PANEL_X-16,BOOT_FOOT_ROW_Y,28,1);
+   }
+   text(rx,BOOT_FOOT_ROW_Y,2,ATV_BUILD_ID,0xffa6bed9);
+  }
   goto flip;
  }
  int slide=(int)((seconds()-opened)/12)%INSTALLER_SLIDE_COUNT;if(slide<0)slide=0;
@@ -321,11 +326,6 @@ void installer_ui_boot_status(const char *message,const char *detail){
  snprintf(status,sizeof(status),"%s",message);
  snprintf(boot_detail,sizeof(boot_detail),"%s",detail);
  render();
-}
-void installer_ui_boot_extras(const char *extras){
- if(!extras)extras="";
- snprintf(boot_extra,sizeof(boot_extra),"%s",extras);
- if(boot_mode)render();
 }
 void installer_ui_boot_refresh(void){if(video>=0)render();}
 void installer_ui_boot_error(const char *message,const char *detail){

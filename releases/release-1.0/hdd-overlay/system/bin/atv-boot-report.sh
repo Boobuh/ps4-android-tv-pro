@@ -8,7 +8,9 @@ R=/data/local/tmp/atv-boot-report.txt
 {
  echo "kernel $(uname -r), boot id $(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
  dmesg 2>/dev/null | grep -v 'audit:' | grep -iE 'btmrvl|bluetooth|hci[0-9]|mwifiex|mmc[0-9]|sdio|wlan|firmware|wlanbt|atv_wifi' | head -n 200
- grep -E '^(atv_|btmrvl|mwifiex)' /proc/modules 2>/dev/null
+ # loaded or built-in modules through sysfs (reading the modules list failed at boot on b305)
+ m=; for d in /sys/module/atv_* /sys/module/btmrvl* /sys/module/mwifiex*; do [ -e "$d" ] && m="$m ${d##*/}"; done
+ echo "modules:${m:- none}"
  for d in /sys/bus/sdio/devices/*; do
   [ -e "$d/vendor" ] && echo "sdio $(basename "$d") $(cat "$d/vendor"):$(cat "$d/device") driver=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)"
  done

@@ -134,11 +134,12 @@ def test_wlanbt_reset_stays_off():
     assert _flag("ATV_WLANBT_RESET") == 0
 
 
-def test_stock_baikal_msi_step_is_plumbed_and_on():
+def test_stock_baikal_msi_step_is_plumbed_and_off():
     # Disassembly of linux-pro's linux-1024mb.elf (kexec_1100): IOMMU off, then
     # disableMSI on Baikal funcs 0-7, then VRAM + GPU reset; hook calls wlanbt(2).
-    # b306 boot experiment: on (deaths track Orbis memory state, not the payload size).
-    assert _flag("ATV_STOCK_BAIKAL_MSI") == 1
+    # b306 boot experiment (on) died twice from "no free block" launches: off again,
+    # so the loader is b305's byte for byte. The plumbing stays for a later test.
+    assert _flag("ATV_STOCK_BAIKAL_MSI") == 0
     src = (REL / "build-kexec.py").read_text()
     assert "'ATV_STOCK_BAIKAL_MSI'" in src and "-DATV_STOCK_BAIKAL_MSI=" in src
     c = (REL / "loader-source" / "linux" / "ps4-kexec-common" / "linux_boot.c").read_text()
@@ -1062,8 +1063,7 @@ def test_overlay_checks_loaded_modules_through_sysfs():
     # b305: grep on /proc/modules failed once at boot ("Invalid argument").
     for p in (OVERLAY_SYS / "bin").glob("*.sh"):
         code = "\n".join(l for l in p.read_text().splitlines() if not l.lstrip().startswith("#"))
-        if p.name != "atv-boot-report.sh":  # the report only lists them
-            assert "/proc/modules" not in code, p.name
+        assert "/proc/modules" not in code, p.name  # b307: the boot report lists /sys/module too
     assert "[ -d /sys/module/atv_wifi_stainfo ] ||" in (OVERLAY_SYS / "bin" / "atv-wifi-handoff.sh").read_text()
 
 
@@ -1204,3 +1204,153 @@ def test_wlanbt_power_tool_sends_the_kernel_and_loader_values():
     assert "struct icc_cmd c = { 5, minor," in c  # ICC major 5 (minor 0 power, 1 status)
     h = (REL / "tools" / "atv-hci" / "atv-hci.c").read_text()
     assert "HCIGETDEVINFO" in h and "atv-host-netns" in h
+
+
+VENDOR = OVERLAY_SYS / "vendor" / "brtdtv"
+INIT_SH = RUNTIME / "opt" / "androidtv-ps4" / "init.sh"
+
+
+def test_vendor_tweaks_are_sourced_by_init_sh_bootcomplete():
+    # The base image's /vendor/brtdtv scripts run as root from init.sh bootcomplete,
+    # an init exec (init waits for it). The overlay unpacks over /system before
+    # Android starts, so these copies replace the image's on every boot.
+    init = INIT_SH.read_text()
+    boot = init[init.index("function do_bootcomplete()"):]
+    for f in ("tweaks.sh", "tweaks2.sh", "mount.sh"):
+        assert f"hw_sh=/vendor/brtdtv/{f}" in boot and (VENDOR / f).is_file(), f
+    start = (RUNTIME / "usr" / "sbin" / "androidtv-ps4-start").read_text()
+    assert start.index('tar -xzf "$installation/ndk-translation.tar.gz" -C /android/system') > 0
+    assert "brtdtv/tweaks" not in start and "brtdtv/mount" not in start  # nothing copies over ours later
+
+
+def test_vendor_tweaks_never_exit_and_log_through_the_one_logger():
+    for sh in VENDOR.glob("*.sh"):
+        code = "\n".join(l for l in sh.read_text().splitlines() if not l.lstrip().startswith("#"))
+        assert not re.search(r"(^|[;&|]\s*)exit\b", code, re.MULTILINE), f"{sh.name}: sourced by init.sh, exit stops it"
+        assert "sh /system/bin/atv-log atv-vendor " in code, sh.name
+        assert "/data/local/tmp" not in code and ">>>" not in code, sh.name
+
+
+def test_vendor_tweaks_keep_bluetooth_alive():
+    # b305: Android killed the Bluetooth app ("change com.android.bluetooth") right after
+    # the image's tweaks.sh disabled and re-enabled the package; restarts then aborted.
+    t = (VENDOR / "tweaks.sh").read_text()
+    code = "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#"))
+    assert "pm disable" not in code and "pm enable" not in code and "bluetooth" not in code
+    for kept in ("mount --bind /mnt/pass_through/0/emulated/0 /storage/emulated/0",
+                 "mount -o bind /system/lib/arm/cpuinfo /proc/cpuinfo", "enable_nativebridge",
+                 "setprop debug.renderengine.backend skiagl", "setprop debug.vulkan.disable 1",
+                 "settings put global window_animation_scale 0.5", "resetprop ro.bootloader mustang"):
+        assert kept in code, kept  # what the image needs stays, line for line
+    for sh in VENDOR.glob("*.sh"):
+        assert "com.android.bluetooth" not in "\n".join(
+            l for l in sh.read_text().splitlines() if not l.lstrip().startswith("#")), sh.name
+
+
+def test_vendor_tweaks2_drops_the_harmful_settings_only():
+    t = (VENDOR / "tweaks2.sh").read_text()
+    code = "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#"))
+    for bad in ("dirty_ratio", "dirty_background", "drop_caches", "sync\n", "mtu", "igmp", "trip_point",
+                "persist.mac", "gt_min_freq_mhz", "/sys/class/net/wlan0/address"):
+        assert bad not in code, bad
+    for kept in ("echo 10 > /proc/sys/vm/swappiness", "echo 32768 > /proc/sys/vm/min_free_kbytes",
+                 "echo 512 > \"$blk/queue/read_ahead_kb\"", "renice -n -10 `pidof surfaceflinger`",
+                 "echo westwood > /proc/sys/net/ipv4/tcp_congestion_control",
+                 "echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6", "setprop debug.mesa.glthread 1",
+                 'settings put global activity_manager_constants "max_cached_processes=4"'):
+        assert kept in code, kept
+    m = (VENDOR / "mount.sh").read_text()
+    mcode = "\n".join(l for l in m.splitlines() if not l.lstrip().startswith("#"))
+    for bad in ("umount", "mount -t", "blkid", "sleep"):
+        assert bad not in mcode, bad  # no USB auto-mount, no lazy unmounts, no 2 s wait
+
+
+def _run_storage(tmp_path, booted, writeback="", stat2=None):
+    vm = tmp_path / "vm"
+    vm.mkdir(exist_ok=True)
+    for f, v in (("dirty_background_bytes", "0"), ("dirty_background_ratio", "10"),
+                 ("dirty_bytes", "0"), ("dirty_ratio", "20")):
+        (vm / f).write_text(v + "\n")
+    proc = tmp_path / "proc"
+    proc.mkdir(exist_ok=True)
+    (proc / "stat").write_text("cpu  100 0 100 700 100 0 0 0 0 0\n")
+    (proc / "meminfo").write_text("Dirty:      10240 kB\nWriteback:   2048 kB\n")
+    (proc / "loadavg").write_text("5.10 4.00 3.00 2/300 999\n")
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "getprop").write_text('#!/bin/sh\ncase "$1" in sys.boot_completed) echo "$BOOTED";; '
+                                  'persist.atv.writeback) echo "$WB";; esac\n')
+    (fake / "sleep").write_text(f'#!/bin/sh\nprintf "%s\\n" "{stat2 or "cpu  100 0 100 700 100 0 0 0 0 0"}" > "{proc}/stat"\n')
+    (fake / "log").write_text("#!/bin/sh\nexit 0\n")
+    for f in ("getprop", "sleep", "log"):
+        (fake / f).chmod(0o755)
+    src = (OVERLAY_SYS / "bin" / "atv-storage.sh").read_text().replace(
+        "/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log"))
+    run = tmp_path / "atv-storage.sh"
+    run.write_text(src)
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "BOOTED": "1" if booted else "", "WB": writeback,
+           "ATV_VM_DIR": str(vm), "ATV_PROC_DIR": str(proc), "ATV_LOG_KMSG": str(tmp_path / "k"),
+           "ATV_LOG_DIR": str(tmp_path / "sot"), "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": "/dev/null"}
+    r = subprocess.run(["sh", str(run)], capture_output=True, text=True, env=env, check=False)
+    assert r.returncode == 0, r.stderr
+    return vm, (tmp_path / "k").read_text()
+
+
+def test_storage_bounds_writeback_at_post_fs_data(tmp_path):
+    vm, k = _run_storage(tmp_path, booted=False)
+    assert (vm / "dirty_background_bytes").read_text().strip() == "16777216"
+    assert (vm / "dirty_bytes").read_text().strip() == "67108864"
+    assert ">>> atv-storage: writeback bounded: background 16 MiB, limit 64 MiB (was background 0 B / 10 %" in k
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-storage.rc").read_text()
+    assert "on post-fs-data\n    start atv-storage" in rc and "class core" in rc  # before the framework
+    assert "on property:sys.boot_completed=1\n    start atv-storage" in rc
+    assert "dirty" not in (VENDOR / "tweaks2.sh").read_text().split("\n#", 1)[0]  # one place sets it
+
+
+def test_storage_kill_switch_leaves_the_kernel_values(tmp_path):
+    vm, k = _run_storage(tmp_path, booted=False, writeback="0")
+    assert (vm / "dirty_bytes").read_text().strip() == "0"
+    assert "writeback limits left as they are (persist.atv.writeback=0)" in k
+
+
+def test_storage_after_boot_measures_iowait_read_only(tmp_path):
+    vm, k = _run_storage(tmp_path, booted=True, stat2="cpu  150 0 150 800 200 0 0 0 0 0")
+    # 300 jiffies passed, 100 of them iowait
+    assert re.search(r">>> atv-storage: storage after boot: iowait 33\.3 % over 60 s, load 5\.10 4\.00 3\.00, "
+                     r"10 MiB unwritten, 2 MiB being written; writeback background 0 B / 10 %", k), k
+    assert (vm / "dirty_bytes").read_text().strip() == "0"  # measuring changes nothing
+
+
+def test_boot_times_report_how_long_init_sh_held_init(tmp_path):
+    s = (OVERLAY_SYS / "bin" / "atv-boot-times.sh").read_text()
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "getprop").write_text("#!/bin/sh\necho 5000000000\n")
+    (fake / "dmesg").write_text("#!/bin/sh\necho \"[  219.4] init: Service 'exec 21 (/system/bin/logwrapper "
+                                "/system/bin/sh /system/etc/init.sh bootcomplete)' (pid 1441) exited with status 0 "
+                                "waiting took 106.329002 seconds\"\n")
+    (fake / "log").write_text("#!/bin/sh\nexit 0\n")
+    for f in ("getprop", "dmesg", "log"):
+        (fake / f).chmod(0o755)
+    run = tmp_path / "t.sh"
+    run.write_text(s.replace("/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log")))
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "ATV_LOG_KMSG": str(tmp_path / "k"), "ATV_LOG_DIR": str(tmp_path / "s"),
+           "ATV_LOG_RUN": str(tmp_path / "r"), "ATV_LOG_TTY": "/dev/null"}
+    subprocess.run(["sh", str(run)], env=env, check=True, capture_output=True)
+    k = (tmp_path / "k").read_text()
+    assert "atv-console 5.0 s" in k and k.rstrip().endswith("init.sh bootcomplete held init 106.3 s (exit 0)"), k
+
+
+def test_launcher_boot_screen_is_one_normalized_row_per_stage():
+    # User (b305/b307): the log box grew to half the screen over the TV picture; stages
+    # 7-9 must be normalized into one row. Logs keep the full text.
+    b = (REL / "source" / "boot-stage.c").read_text()
+    assert "installer_ui_boot_extras" not in b and "installer_ui_boot_extras" not in (
+        REL / "source" / "installer-ui.h").read_text()
+    calls = re.findall(r"installer_ui_boot_status\(", b)
+    assert len(calls) == 1  # only boot_screen(): "Stage N: title" + one row
+    for st in ("Linux ready", "Handoff armed", "Jumping to Linux"):
+        assert f'return "{st}";' in b
+    for kept in ("phase=pre-authorize", "phase=stage9-seen", "screen_extras=\\n%s\\n", "Startup stage=%d"):
+        assert kept in b, kept  # the HDD logs read as before
+

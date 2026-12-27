@@ -11,5 +11,9 @@ for s in atv-bt-power atv-console bpfloader zygote surfaceflinger bootanim; do
  ns=$(getprop ro.boottime.$s)
  [ -n "$ns" ] && t="$t, $s $(awk -v n="$ns" 'BEGIN {printf "%.1f", n / 1e9}') s"
 done
-L "boot times (service start): ${t#, }; boot completed $(cut -d' ' -f1 /proc/uptime) s"
+# The base image's /system/etc/init.sh bootcomplete is an init exec: init waits
+# for it before anything else queued at boot completion starts (b302/b305: 106 s,
+# 121 s), and logs how long it waited (b307: its brtdtv tweaks are lighter).
+w=$(dmesg 2>/dev/null | awk '/init\.sh bootcomplete/ && /exited with status/ {for (i = 1; i < NF; i++) {if ($i == "took") t = $(i + 1); if ($i == "status") x = $(i + 1)}} END {if (t != "") printf "%.1f s (exit %s)", t, x}')
+L "boot times (service start): ${t#, }; boot completed $(cut -d' ' -f1 /proc/uptime) s; init.sh bootcomplete held init ${w:-n/a}"
 exit 0

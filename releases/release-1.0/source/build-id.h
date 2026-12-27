@@ -1,8 +1,22 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b306-msioff"
+#define ATV_BUILD_ID "1.1-b307-vendor"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.15"
-/* b306: ANNOUNCED BOOT EXPERIMENT on b305: the stock linux-1024mb MSI-off step (Baikal
+#define ATV_APP_VER "02.16"
+/* b307: b305 boot files byte-for-byte (MSI-off back to 0: b306 died twice, both from
+ * "no free block" launches) + a launcher UI change + HDD overlay only. Launcher: the boot
+ * panel is the bottom band again (the TV picture stays visible) with one title and one
+ * normalized row per stage; stages 7-9 no longer print multi-line CRC/profile blocks
+ * (all of that stays in launcher.log, handoff-armed.log and boot-screen.log). Overlay:
+ * the base image's /vendor/brtdtv scripts, which /system/etc/init.sh bootcomplete
+ * sources as root, replaced by PS4 copies: tweaks.sh without "pm disable/enable
+ * com.android.bluetooth" (the "change com.android.bluetooth" kill on every boot, T5);
+ * tweaks2.sh without dirty ratios 80/50, sync + drop_caches, MTU, IGMP, thermal trip or
+ * MAC changes (T13, T7); mount.sh does nothing (no USB, no remounts). atv-storage bounds
+ * writeback at post-fs-data (16/64 MiB) and logs iowait after boot (T13); atv-boot-times
+ * logs how long init.sh bootcomplete held init (106-121 s before, T19); the boot report
+ * lists modules through /sys/module. b306's overlay (kernel log relay, BT timeline) gets
+ * its first boot here.
+ * b306: ANNOUNCED BOOT EXPERIMENT on b305: the stock linux-1024mb MSI-off step (Baikal
  * funcs 0-7, between IOMMU off and the VRAM/GPU reset), ATV_STOCK_BAIKAL_MSI 1, nothing
  * else. Why: 8 of 9 launches died pre-/init when Orbis had "no free block" at launch,
  * including b302 itself (booted first try earlier from a "block free" state), so the
@@ -132,8 +146,9 @@
 #define ATV_MINIMAL_BOOT 1
 /* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
 #define ATV_WLANBT_RESET 0
-/* Stock linux-1024mb Baikal step missing from ours: MSI off on funcs 0-7 (see linux_boot.c). */
-#define ATV_STOCK_BAIKAL_MSI 1
+/* Stock linux-1024mb Baikal step missing from ours: MSI off on funcs 0-7 (see linux_boot.c).
+ * b306 tried it: died twice from "no free block" launches, so off again (b305 loader). */
+#define ATV_STOCK_BAIKAL_MSI 0
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0

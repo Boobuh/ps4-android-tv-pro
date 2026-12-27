@@ -30,3 +30,9 @@ Rules:
   boot animation, `atv-kmsg` keeps the raw console quiet and draws the error-level kernel lines through the
   same emitter (`atv-log -k`). Before post-fs-data the kernel and the frozen start script still draw raw
   (boot files: a separate boot experiment). Each script never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).
+- `system/vendor/brtdtv/` (b307) holds PS4 copies of the base image's `tweaks.sh`, `tweaks2.sh` and `mount.sh`,
+  which `/system/etc/init.sh bootcomplete` sources as root while init waits. They are sourced, not run:
+  no `exit`, no shebang, one line each through `atv-log` (tag `atv-vendor`). Each file's header lists what was
+  removed and why (the Bluetooth disable/enable, writeback ratios 80/50, cache drop, MTU, IGMP, thermal and MAC
+  changes, USB mounting); everything else stays as the image had it. `atv-storage` is the one place that sets
+  writeback limits.

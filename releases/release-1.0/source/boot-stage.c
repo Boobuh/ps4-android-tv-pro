@@ -107,8 +107,10 @@ static void boot_profile_note(void *unused){
  snprintf(line,sizeof(line),"Boot profile %d: %s (see docs/BOOT-FALLBACK.md)\n",p,row->label);
  marker(line);
 }
-/* Shown on screen during Linux prep (mirrors key launcher.log lines). */
+/* Mirrors key launcher.log lines; written to boot-screen.log and pre-jump-summary.log. */
 static char screen_extras[720];
+/* b307: the same facts as one normalized on-screen row ("SFO 02.16 | profile 0 | ..."). */
+static char g_screen_row[160];
 static void fill_screen_extras(void *unused){
  (void)unused;
  char text[8192],prev_build[96]="(none)",prev_stage[80]="";
@@ -161,6 +163,17 @@ static void fill_screen_extras(void *unused){
   }
  }
  /* b206: show SFO APP_VER on Orbis UI — Library "v 01.xx" is this field, not ATV_BUILD_ID. */
+ {
+  char last[48]="";
+  if(silent)snprintf(last,sizeof(last)," | last launch: no Linux logs");
+  else if(prev_stage[0]){
+   int ps=0,v;  /* highest stage the previous launch logged */
+   for(const char *q=strstr(text,"Startup stage=");q;q=strstr(q+1,"Startup stage="))
+    if(sscanf(q,"Startup stage=%d",&v)==1&&v>ps)ps=v;
+   snprintf(last,sizeof(last)," | last launch reached stage %d",ps);
+  }
+  snprintf(g_screen_row,sizeof(g_screen_row),"SFO " ATV_APP_VER " | profile %d%s",profile,last);
+ }
  if(silent)
   snprintf(screen_extras,sizeof(screen_extras),
    "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d | last: no Linux logs%s",profile,scratch_note);
@@ -188,8 +201,10 @@ static int flag_at(off_t offset){
 static int handoff_countdown_seconds(void){
  return atv_prev_launch_handoff_silent(ROOT)?ATV_HANDOFF_COUNTDOWN_FAST:ATV_HANDOFF_COUNTDOWN_DEFAULT;
 }
-/* Filled by log_kexec_prepared — shown on HDMI and written under root to HDD. */
+/* Filled by log_kexec_prepared — written under root to HDD (boot-screen, handoff-armed). */
 static char g_kexec_screen[480];
+/* b307: one on-screen row part, e.g. "layout ok, VRAM 1024 MB, initrd CRC 29f58260". */
+static char g_kexec_row[96];
 static char g_kexec_hdd[960];
 static int acknowledge_handoff_release(void){
  int attempt;
@@ -280,7 +295,7 @@ static void log_memory(void){
 }
 static void log_kexec_prepared(void){
  struct atv_boot_report r;char line[512];
- g_kexec_screen[0]=0;g_kexec_hdd[0]=0;
+ g_kexec_screen[0]=0;g_kexec_hdd[0]=0;g_kexec_row[0]=0;
  if(pread(resultfd,&r,sizeof(r),sizeof(struct atv_launch_status))!=(ssize_t)sizeof(r))return;
  if(r.magic!=ATV_BOOT_REPORT_MAGIC||r.state<1)return;
  snprintf(line,sizeof(line),
@@ -297,6 +312,8 @@ static void log_kexec_prepared(void){
   r.image_crc32,r.initrd_crc32,r.state,
   (unsigned long long)r.initrd_pa,(unsigned)(r.report_version>=2?r.layout_ok:0),
   (unsigned)(r.report_version>=2?r.vram_mb:0));
+ snprintf(g_kexec_row,sizeof(g_kexec_row),"layout %s, VRAM %u MB, initrd CRC %08x",
+  r.report_version>=2?(r.layout_ok?"ok":"BAD"):"n/a",(unsigned)(r.report_version>=2?r.vram_mb:0),r.initrd_crc32);
  snprintf(g_kexec_hdd,sizeof(g_kexec_hdd),
   "image_crc32=0x%08x\ninitrd_crc32=0x%08x\nstate=%u\n"
   "image_pa=0x%llx\ninitrd_pa=0x%llx\nparams_pa=0x%llx\n"
@@ -387,16 +404,26 @@ static int unsupported_firmware(const struct atv_launch_status *s){
  snprintf(message,sizeof(message),"Firmware %u.%02u isn't supported yet",s->firmware/100,s->firmware%100);
  return fail_with_detail(message,"The Linux loader has no kernel offsets for this firmware. Nothing was changed.",s->rc);
 }
+/* b307: one normalized title per stage, shown as "Stage N: ..." on the boot panel. */
 static const char *stage_message(int stage){
  switch(stage){
- case 0:return "Waiting for GoldHEN to accept the Android TV payload";
- case 1:return "Checking console compatibility";
- case 2:return "Reading the Linux kernel and startup files";
+ case 0:return "Sending the payload to GoldHEN";
+ case 1:return "Checking the console";
+ case 2:return "Reading the kernel and startup files";
  case 3:return "Preparing the console for Linux";
- case 4:return "Preparing Linux memory and startup data";
- case 5:case 6:return "Verifying Linux is ready to start";
- default:return "Starting Linux. The display will reconnect during startup.";
+ case 4:return "Preparing Linux memory";
+ case 5:case 6:return "Verifying Linux is ready";
+ case 7:return "Linux ready";
+ case 8:return "Handoff armed";
+ case 9:return "Jumping to Linux";
+ default:return "Starting Linux";
  }
+}
+/* Boot panel: "Stage N: title" and one row. The multi-line detail goes to the logs. */
+static void boot_screen(int stage,const char *title,const char *row){
+ char t[96];
+ snprintf(t,sizeof(t),"Stage %d: %s",stage,title?title:stage_message(stage));
+ installer_ui_boot_status(t,row);
 }
 int atv_launch_with_progress(void){
  logfd=controlfd=resultfd=-1;access_error=0;
@@ -425,8 +452,11 @@ int atv_launch_with_progress(void){
   snprintf(note.message,sizeof(note.message),"%s","PS4 Android TV Booting");
   (void)sceKernelSendNotificationRequest(0,&note,sizeof(note),0);
  }
- installer_ui_boot_status("LINUX PREP","GoldHEN is loading kernel + initramfs from HDD");
- installer_ui_boot_extras(screen_extras);
+ {
+  char row[200];
+  snprintf(row,sizeof(row),"0 s | %s",g_screen_row);
+  boot_screen(0,NULL,row);
+ }
  size_t sent=0;int rc=atv_send_payload(atv_bundled_payload,sizeof(atv_bundled_payload),&sent),saved=errno;
  char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm Linux boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
@@ -461,17 +491,10 @@ int atv_launch_with_progress(void){
     marker(line_note);
     write_pre_jump_summary(NULL);
     for(;countdown>0;countdown--){
-     char combo[700];
-     snprintf(combo,sizeof(combo),
-      "Handoff in %d s — CRC on TV; HDD log written before ARM\n"
-      "%s\n%s\n%s",
-      countdown,
-      g_kexec_screen[0]?g_kexec_screen:"CRC pending",
-      screen_extras,
-      "HDD: pre-jump-summary boot-screen handoff-armed (before authorize)");
-     installer_ui_boot_status("LINUX READY (stage 7)",
-      "Orbis boot log on HDMI — not Linux amdgpu (that needs /init)");
-     installer_ui_boot_extras(combo);
+     char row[200];
+     snprintf(row,sizeof(row),"handoff in %d s | %s | logs saved to HDD first",
+      countdown,g_kexec_row[0]?g_kexec_row:"kexec report pending");
+     boot_screen(7,NULL,row);
      for(int i=0;i<20;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
     /* b217: b215 raced — payload jumped before stage-9 UI/HDD. Commit evidence first. */
@@ -524,14 +547,7 @@ int atv_launch_with_progress(void){
      write_pre_jump_summary(NULL);
     }
     {
-     char combo[700];
-     snprintf(combo,sizeof(combo),
-      "CRC + paths on HDD (handoff-armed.log)\n%s\n%s\n"
-      "Authorizing next — watch this screen; black HDMI after jump is expected",
-      g_kexec_screen[0]?g_kexec_screen:"",
-      screen_extras);
-     installer_ui_boot_status("LOGS ON HDMI+HDD","Authorizing kexec ARM in 2 s");
-     installer_ui_boot_extras(combo);
+     boot_screen(7,NULL,"authorizing the handoff in 2 s | logs saved to HDD (handoff-armed.log)");
      for(int i=0;i<40;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
     }
     marker("Authorizing handoff after HDMI+HDD snapshot; VideoOut stays open\n");
@@ -586,17 +602,13 @@ int atv_launch_with_progress(void){
     }
    }
    if(!display_closed){
-    char combo[700];
+    char rc_note[24]="";
     int stage_now=status.stage;
-    snprintf(combo,sizeof(combo),
-     "Payload stage=%d rc=%d\n%s\n%s\n"
-     "After black: soft power + FTP logs/ (amdgpu HDMI only if /init runs)",
-     stage_now,status.rc,
-     g_kexec_screen[0]?g_kexec_screen:"",
-     screen_extras);
+    if(status.rc)snprintf(rc_note,sizeof(rc_note)," | payload rc %d",status.rc);
     if(stage_now>=9){
-     installer_ui_boot_status("KEXEC ARMED (stage 9)","Payload paused — closing display for CPU jump");
-     installer_ui_boot_extras(combo);
+     char row[200];
+     snprintf(row,sizeof(row),"display closes now | black until Linux draws its first frame%s",rc_note);
+     boot_screen(9,NULL,row);
      installer_ui_boot_refresh();
      {
       char armed[640];
@@ -617,25 +629,25 @@ int atv_launch_with_progress(void){
      display_closed=1;
      marker("Display released after stage 9 — stages 10–11 / jump next (black HDMI expected)\n");
     }else if(handoff_auth_at&&now>=handoff_auth_at&&now-handoff_auth_at>12000000ULL){
-     installer_ui_boot_status("HANDOFF TIMEOUT","stage 9 not seen — closing display; see handoff-armed.log");
-     installer_ui_boot_extras(combo);
+     char row[200];
+     snprintf(row,sizeof(row),"no stage 9 after 12 s | closing the display | see handoff-armed.log%s",rc_note);
+     boot_screen(stage_now,"Handoff timeout",row);
      installer_ui_boot_refresh();
      sceKernelUsleep(500000);
      release_display_best_effort();
      display_closed=1;
      marker("Display released after 12s wait without stage 9\n");
     }else if(last_draw==0||now-last_draw>=250000){
-     installer_ui_boot_status(stage_now>=8?"KEXEC ARM (stage 8)":"WAITING ARM",
-      "HDMI held — watching payload stages");
-     installer_ui_boot_extras(combo);
+     char row[200];
+     snprintf(row,sizeof(row),"waiting for stage 9 | %s%s",g_kexec_row[0]?g_kexec_row:"kexec report pending",rc_note);
+     boot_screen(stage_now>=8?8:stage_now,stage_now>=8?NULL:"Waiting for the handoff",row);
      last_draw=now;
     }
    }
   }
   if(!handoff_authorized&&(last_draw==0||now-last_draw>=1000000)){
-   snprintf(line,sizeof(line),"%llu s",((now-started)+500000)/1000000);
-   installer_ui_boot_status(stage_message(last_stage),line);
-   installer_ui_boot_extras(screen_extras);
+   snprintf(line,sizeof(line),"%llu s | %s",((now-started)+500000)/1000000,g_screen_row);
+   boot_screen(last_stage,NULL,line);
    last_draw=now;
   }
 #if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)

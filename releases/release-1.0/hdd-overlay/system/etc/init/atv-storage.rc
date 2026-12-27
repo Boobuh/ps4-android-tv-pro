@@ -1,0 +1,14 @@
+# Bounded writeback before the framework starts, then a read-only iowait line
+# after boot (system/bin/atv-storage.sh, roadmap T13).
+service atv-storage /system/bin/sh /system/bin/atv-run atv-storage
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+
+on post-fs-data
+    start atv-storage
+
+on property:sys.boot_completed=1
+    start atv-storage

@@ -59,10 +59,31 @@ int main(void){
  for(int i=0;i<4;i++)assert(slide_fds[i]==-1);
  for(int i=0;i<5;i++)installer_ui_boot_status("Preparing Linux","Checking memory");
  assert(buffers[0][0]==0xff030201&&buffers[1][0]==0xff030201);
- /* The stage 7-9 log box is fixed: the longest text (8 lines) fits whole, above the bar. */
- assert(BOOT_LOG_MAX_Y+BOOT_LOG_DY<=BOOT_BAR_Y-6&&BOOT_LOG_DY>=25&&BOOT_DETAIL_Y+2*30<=BOOT_LOG_Y);
- assert(draw_wrapped(PANEL_X,BOOT_LOG_Y,2,0xffffffff,"Handoff in 5 s\nCRC img=0x1 initrd=0x2 st=3\ninitrd_pa=0x4 layout_ok=1 vram=1024\nSFO 02.13 | 1.1-b305-ui-box\nProfile 0\nStartup stage=11 elapsed_us=1 prepare_us=2\nscratch 7\nHDD: pre-jump-summary boot-screen handoff-armed",
-  PANEL_W,BOOT_LOG_MAX_Y,BOOT_LOG_DY,BOOT_LOG_LINES)==BOOT_LOG_Y+8*BOOT_LOG_DY);
+ /* b307: the boot panel is the bottom band (the TV picture above stays visible): title,
+  * one row, bar, footer, all inside the setup panel's band and the overscan-safe area. */
+ assert(BOOT_PANEL_Y>=538&&BOOT_TITLE_Y>BOOT_PANEL_Y&&BOOT_ROW_Y>=BOOT_TITLE_Y+40);
+ assert(BOOT_ROW_Y+BOOT_ROW_DY+25<=BOOT_FOOT_ROW_Y&&BOOT_BAR_Y>=BOOT_ROW_Y+26&&BOOT_BAR_Y+7<=BOOT_FOOT_ROW_Y-6);
+ assert(BOOT_FOOT_ROW_Y+25<=BOOT_FOOT_Y);
+ /* Every normalized stage row is one line at full width; every title fits on one line. */
+ const char *rows[]={
+  "handoff in 12 s | layout ok, VRAM 1024 MB, initrd CRC 29f58260 | logs saved to HDD first",
+  "authorizing the handoff in 2 s | logs saved to HDD (handoff-armed.log)",
+  "waiting for stage 9 | layout ok, VRAM 1024 MB, initrd CRC 29f58260 | payload rc -113",
+  "display closes now | black until Linux draws its first frame | payload rc -113",
+  "no stage 9 after 12 s | closing the display | see handoff-armed.log | payload rc -113",
+  "120 s | SFO 02.16 | profile 0 | last launch reached stage 10"};
+ for(unsigned i=0;i<sizeof(rows)/sizeof(rows[0]);i++)
+  assert(text_width(2,rows[i],strlen(rows[i]))<=PANEL_W);
+ const char *titles[]={"Stage 0: Sending the payload to GoldHEN","Stage 2: Reading the kernel and startup files",
+  "Stage 3: Preparing the console for Linux","Stage 7: Handoff timeout","Stage 8: Waiting for the handoff"};
+ for(unsigned i=0;i<sizeof(titles)/sizeof(titles[0]);i++)
+  assert(text_width(3,titles[i],strlen(titles[i]))<=PANEL_W);
+ const char *warn="Black screen + white LED after this = Linux never started.";
+ assert(text_width(2,warn,strlen(warn))+16+text_width(2,ATV_BUILD_ID,strlen(ATV_BUILD_ID))<=PANEL_W);
+ /* Nothing is drawn above the band once boot mode starts. */
+ buffers[0][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]=0x12345678;buffers[1][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]=0x12345678;
+ installer_ui_boot_status("Stage 7: Linux ready",rows[0]);installer_ui_boot_status("Stage 7: Linux ready",rows[0]);
+ assert(buffers[0][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]==0x12345678&&buffers[1][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]==0x12345678);
  assert(allocations==1&&installer_ui_close()==0&&frees==1);
  /* Failure reporting can reopen the display; missing artwork is harmless. */
  assert(installer_ui_init()==0);assert(!boot_mode&&buffers[buffer_index^1][0]==0xff071327);
@@ -73,7 +94,7 @@ int main(void){
  assert(atv_read_slide(fd,pixel,sizeof(pixel))==-1);assert(ftruncate(fd,4)==0);
  assert(atv_read_slide(fd,pixel,sizeof(pixel))==0&&pixel[0]==1);
  assert(atv_read_slide(-1,pixel,sizeof(pixel))==-1);close(fd);
- puts("PASS: fixed boot log box fits stage 7-9 text; artwork uses existing display buffers; descriptors survive installer elevation and close before PREP; no further image reads or allocations; display reopens on failure; invalid image sizes rejected");
+ puts("PASS: compact boot panel in the bottom band, one row per stage, titles and rows fit; artwork uses existing display buffers; descriptors survive installer elevation and close before PREP; no further image reads or allocations; display reopens on failure; invalid image sizes rejected");
 }
 ''')
  subprocess.run(['cc','-O2','-DEDITION_GIB=32','-DATV_ARTWORK_ROOT="'+str(d/'images')+'"',
