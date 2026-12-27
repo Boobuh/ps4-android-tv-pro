@@ -1,0 +1,12 @@
+# Error-level kernel lines on HDMI in the one emitter's format while Android
+# starts (system/bin/atv-kmsg.sh). Strict order: right after atv-console has
+# set the console level (its exec_start at post-fs-data ends with it stopped).
+service atv-kmsg /system/bin/sh /system/bin/atv-run atv-kmsg
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:init.svc.atv-console=stopped
+    start atv-kmsg

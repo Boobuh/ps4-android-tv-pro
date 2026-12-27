@@ -8,7 +8,8 @@
 # Kill switch: setprop persist.atv.audio_loopback 0. Universal, bounded, never fails.
 L() { sh /system/bin/atv-log atv-audio "$@"; }
 [ "$(getprop persist.atv.audio_loopback)" = 0 ] && { L 'loopback card disabled (persist.atv.audio_loopback=0)'; exit 0; }
-if ! grep -q '^snd_aloop ' /proc/modules; then
+# Loaded = its /sys/module folder (b306, as in atv-wifi-handoff).
+if [ ! -d /sys/module/snd_aloop ]; then
  insmod /system/lib/modules/atv/snd-aloop.ko id=Loopback pcm_substreams=2 ||
   { L 'snd-aloop.ko failed to load; no loopback card (calls still use HDMI)'; exit 0; }
 fi

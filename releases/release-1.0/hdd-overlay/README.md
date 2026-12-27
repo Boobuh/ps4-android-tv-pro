@@ -26,4 +26,7 @@ Rules:
   or `[T+Ns]` stamp, `-w`/`-e` levels, no empty lines; kernel log + logcat + per-boot
   `/data/misc/atv/boot.log`, so lines survive a failed boot; `stdio_to_kmsg` goes to /dev/null on this
   build). Every service runs as `/system/bin/sh /system/bin/atv-run NAME`: stray output becomes
-  warnings and the step's result line (ok / failed / signal, seconds) is logged. Each script never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).
+  warnings and the step's result line (ok / failed / signal, seconds) is logged. From atv-console until the
+  boot animation, `atv-kmsg` keeps the raw console quiet and draws the error-level kernel lines through the
+  same emitter (`atv-log -k`). Before post-fs-data the kernel and the frozen start script still draw raw
+  (boot files: a separate boot experiment). Each script never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).

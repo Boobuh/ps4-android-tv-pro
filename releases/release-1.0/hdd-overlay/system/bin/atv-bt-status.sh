@@ -41,5 +41,23 @@ if [ "$v" = PROBLEM ]; then
  stop=$(timeout 10 logcat -d -b events 2>/dev/null | grep 'am_kill.*com\.android\.bluetooth' | tail -n 1 | sed 's/.*,\([^],]*\)\]$/\1/' | mask)
  abort=$(timeout 10 logcat -d -b crash 2>/dev/null | awk '/Cmdline: com\.android\.bluetooth/ {b=1} b && /Abort message:/ {m=$0; n++; b=0} END {sub(/.*Abort message: /, "", m); print n+0 " abort(s), last: " m}' | mask)
  L "why: stack crashed ${crashes:-0} time(s); last stop by Android: ${stop:-none}; $abort"
+ # Timeline, seconds from the stack's first ON (b306; b305: ON, user unlocked
+ # +5.0 s, the app's own MAP/OPP/PBAP unlock handlers +14.3 s, killed for
+ # "change com.android.bluetooth" 75 ms later).
+ tl=$(timeout 10 logcat -d -b main -b system -b events 2>/dev/null | awk '
+  function t(x, a) {split(x, a, ":"); return a[1] * 3600 + a[2] * 60 + a[3]}
+  !on && /BluetoothManagerService: MESSAGE_BLUETOOTH_STATE_CHANGE: TURNING_ON > ON/ {on = t($2)}
+  on && !un && /BluetoothManagerService: MESSAGE_USER_UNLOCKED/ {un = t($2)}
+  on && !ap && /Bluetooth(Opp|Map|Pbap)Service: Unlocked userId/ {ap = t($2)}
+  on && !ki && /am_kill.*com\.android\.bluetooth/ {ki = t($2); sub(/.*,/, "", $0); sub(/\]$/, "", $0); why = $0}
+  END {
+   if (!on) {print "stack never reached ON"; exit}
+   r = "stack ON +0.0 s"
+   if (un) r = r sprintf("; user unlocked +%.1f s", un - on)
+   if (ap) r = r sprintf("; Bluetooth app unlock handlers +%.1f s", ap - on)
+   if (ki) r = r sprintf("; killed (%s) +%.1f s", why, ki - on)
+   print r
+  }' | mask)
+ L "timeline: ${tl:-no Bluetooth events in the logs}"
 fi
 exit 0

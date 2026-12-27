@@ -675,7 +675,8 @@ def test_atv_log_never_emits_empty_lines_and_falls_back_to_uptime_stamps(tmp_pat
     s = (OVERLAY_SYS / "bin" / "atv-log").read_text()
     assert '[ "$y" -ge 2020 ]' in s and 'echo "[T+$(cut -d. -f1 /proc/uptime)s]"' in s  # 1970 early in boot
     # HDMI only until Android draws (never paints over Android's frames)
-    assert '[ "$(getprop init.svc.surfaceflinger 2>/dev/null)" != running ]' in s
+    # HDMI only until Android's boot animation first starts (sticky: empty before, b306)
+    assert 'screen() { [ -w "$T" ] && [ -z "$(getprop init.svc.bootanim 2>/dev/null)" ]; }' in s
     for mark in ("0;36m", "0;33m", "0;31m"):  # Nazky cyan / yellow / red, as ps4-linux-pro
         assert mark in s
 
@@ -1020,6 +1021,68 @@ def test_bt_status_logs_component_changes_since_boot(tmp_path):
         assert bad not in code, bad  # read-only: no heal
 
 
+def test_kmsg_relay_formats_only_new_error_lines(tmp_path):
+    # b306: from atv-console on, error-level kernel lines go through the one
+    # emitter instead of the raw console; ours and continuation lines are skipped.
+    recs = ["6,1,1000000,-;old info", "3,2,2000000,-;old error", " SUBSYSTEM=pci",
+            "11,3,58416683,-;LibBpfLoader: non-optional program failed to load.",
+            "12,4,58500000,-;LibBpfLoader: verifier warning", "6,5,59000000,-;[T+59s] >>> atv-boot: ours",
+            "3,6,68118851,-;[drm:edid_load] *ERROR* EDID failed", "3,7,69000000,-;   ", "3,8,70000000,-;x >>> y"]
+    env = {"PATH": "/usr/bin:/bin", "ATV_LOG_KMSG": str(tmp_path / "kmsg"), "ATV_LOG_DIR": str(tmp_path),
+           "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": str(tmp_path / "tty")}
+    (tmp_path / "tty").write_text("")  # stands in for /dev/tty0
+    r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-log"), "-k", "50000000"], input="\n".join(recs) + "\n",
+                       capture_output=True, text=True, env=env, check=False)
+    assert r.returncode == 0, r.stderr
+    sot = (tmp_path / "boot.log").read_text().splitlines()
+    assert sot[0].endswith(">>> kmsg: kernel log relay on (error lines on HDMI and here; every line stays in kernel.log)")
+    assert sot[1:] == ["[T+58s] >>> kmsg: LibBpfLoader: non-optional program failed to load.",
+                       "[T+68s] >>> kmsg: [drm:edid_load] *ERROR* EDID failed"]
+    tty = (tmp_path / "tty").read_text()
+    assert "\033[1;30m>\033[0;31m>\033[1;31m> kmsg: [drm:edid_load]" in tty and "verifier" not in tty
+    assert (tmp_path / "kmsg").read_text().count("\n") == 1  # only the relay's own line enters the kernel log
+
+
+def test_kmsg_relay_step_is_bounded_ordered_and_restores_the_console():
+    s = (OVERLAY_SYS / "bin" / "atv-kmsg.sh").read_text()
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert "persist.atv.kmsg_relay" in code and "timeout 240 cat /dev/kmsg" in code
+    assert code.index("from=$(") < code.index("cat /dev/kmsg") < code.index("echo 1 > $K")  # no line lost
+    assert '[ -z "$(getprop init.svc.bootanim)" ]' in code and "[ $n -lt 480 ]" in code
+    assert code.index("kill $pid") < code.index('echo "${was:-4}" > $K')  # console level restored
+    assert code.rstrip().endswith("exit 0")
+    log = (OVERLAY_SYS / "bin" / "atv-log").read_text()
+    assert "exec awk" in log  # $! is the relay itself, so kill stops the drawing
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-kmsg.rc").read_text()
+    assert "on property:init.svc.atv-console=stopped\n    start atv-kmsg" in rc  # strict order after atv-console
+    assert "atv-kmsg" in (ROOT / "scripts" / "atv-overlay-stage-test.sh").read_text()
+
+
+def test_overlay_checks_loaded_modules_through_sysfs():
+    # b305: grep on /proc/modules failed once at boot ("Invalid argument").
+    for p in (OVERLAY_SYS / "bin").glob("*.sh"):
+        code = "\n".join(l for l in p.read_text().splitlines() if not l.lstrip().startswith("#"))
+        if p.name != "atv-boot-report.sh":  # the report only lists them
+            assert "/proc/modules" not in code, p.name
+    assert "[ -d /sys/module/atv_wifi_stainfo ] ||" in (OVERLAY_SYS / "bin" / "atv-wifi-handoff.sh").read_text()
+
+
+def test_bt_status_timeline_from_the_logs():
+    s = (OVERLAY_SYS / "bin" / "atv-bt-status.sh").read_text()
+    prog = s.split("awk '\n", 1)[1].split("' | mask)", 1)[0]
+    lines = ["12-27 21:41:33.447  1119  1214 D BluetoothManagerService: MESSAGE_BLUETOOTH_STATE_CHANGE: TURNING_ON > ON",
+             "12-27 21:41:38.372  1119  1214 D BluetoothManagerService: MESSAGE_USER_UNLOCKED",
+             "12-27 21:41:47.712  1403  1403 D BluetoothMapService: Unlocked userId 0",
+             "12-27 21:41:47.787  1119  1168 I am_kill : [0,1403,com.android.bluetooth,-700,change com.android.bluetooth]",
+             "12-27 21:42:47.787  1119  1168 I am_kill : [0,2357,com.android.bluetooth,-700,crash]"]
+    r = subprocess.run(["awk", prog], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
+    assert r.stdout.strip() == ("stack ON +0.0 s; user unlocked +4.9 s; Bluetooth app unlock handlers +14.3 s; "
+                                "killed (change com.android.bluetooth) +14.3 s")
+    none = subprocess.run(["awk", prog], input="nothing\n", capture_output=True, text=True, check=True)
+    assert none.stdout.strip() == "stack never reached ON"
+    assert 'L "timeline: ${tl:-no Bluetooth events in the logs}"' in s and "logcat -c" not in s
+
+
 def test_logbuf_sizes_four_buffers_after_logd_starts():
     rc = (OVERLAY_SYS / "etc" / "init" / "atv-logbuf.rc").read_text()
     assert rc.split("on post-fs-data", 1)[1].strip() == "start atv-logbuf"
@@ -1061,7 +1124,7 @@ def test_audio_loopback_is_upstream_aloop_loaded_after_boot():
     assert (OVERLAY_SYS / "lib" / "modules" / "atv" / "snd-aloop.ko").is_file()
     s = (OVERLAY_SYS / "bin" / "atv-audio-loopback.sh").read_text()
     assert "insmod /system/lib/modules/atv/snd-aloop.ko id=Loopback" in s
-    assert "grep -q '^snd_aloop ' /proc/modules" in s and "rmmod" not in s
+    assert "[ ! -d /sys/module/snd_aloop ]" in s and "rmmod" not in s
     rc = (OVERLAY_SYS / "etc" / "init" / "atv-audio-loopback.rc").read_text()
     # after boot: Android's HDMI card (index 0, picked by init.sh at post-fs) stays first
     assert "on property:sys.boot_completed=1\n    start atv-audio-loopback" in rc and "post-fs" not in rc

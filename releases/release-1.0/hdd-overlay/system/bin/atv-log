@@ -5,6 +5,11 @@
 #   sh /system/bin/atv-log [-w|-e] TAG message...    one line (info, warn, err)
 #   cmd | sh /system/bin/atv-log [-w|-e] [-c] -s TAG one line per stdin line
 #   -c  copy of text already in the kernel log (atv-boot-report): no kmsg
+#   sh /system/bin/atv-log -k FROM_US < /dev/kmsg   kernel log relay (b306,
+#       system/bin/atv-kmsg.sh): records newer than FROM_US (kernel time, us)
+#       at error level (0-3, what the console drew raw at printk 4) go to the
+#       HDMI console and boot.log in this format, tag kmsg; our own ">>>" lines
+#       and continuation lines are skipped (they are already in the logs).
 # Every line goes to:
 #   stdout (adb runs); logcat (-p i/w/e); the kernel log (/dev/kmsg, <6>/<4>/<3>;
 #   the frozen start script saves it as kernel.log even when Android never shows
@@ -16,18 +21,25 @@ K=${ATV_LOG_KMSG:-/dev/kmsg}
 F=${ATV_LOG_DIR:-/data/misc/atv}
 T=${ATV_LOG_TTY:-/dev/tty0}
 R=${ATV_LOG_RUN:-/dev/.atv-log}  # per-boot marker (tmpfs /dev is new each boot)
-lvl=i; copy=0; stdin=0
+MI='\033[1;30m>\033[0;36m>\033[1;36m>'  # Nazky marks: info, warn, error
+MW='\033[1;30m>\033[0;33m>\033[1;33m>'
+ME='\033[1;30m>\033[0;31m>\033[1;31m>'
+# HDMI text console only until Android's boot animation first starts (sticky:
+# it is empty before and running/stopped after; the screen is Android's then).
+screen() { [ -w "$T" ] && [ -z "$(getprop init.svc.bootanim 2>/dev/null)" ]; }
+lvl=i; copy=0; stdin=0; relay=
 while :; do
  case "$1" in
   -w) lvl=w; shift ;;
   -e) lvl=e; shift ;;
   -c) copy=1; shift ;;
   -s) stdin=1; shift ;;
+  -k) relay=${2:-0}; shift 2 2>/dev/null || shift ;;
   *) break ;;
  esac
 done
 tag=${1:-atv}; shift 2>/dev/null
-case $lvl in w) kl=4; mark='\033[1;30m>\033[0;33m>\033[1;33m>' ;; e) kl=3; mark='\033[1;30m>\033[0;31m>\033[1;31m>' ;; *) kl=6; mark='\033[1;30m>\033[0;36m>\033[1;36m>' ;; esac
+case $lvl in w) kl=4; mark=$MW ;; e) kl=3; mark=$ME ;; *) kl=6; mark=$MI ;; esac
 stamp() {
  y=$(date +%Y 2>/dev/null)
  if [ -n "$y" ] && [ "$y" -ge 2020 ] 2>/dev/null; then date '+[%Y-%m-%d %H:%M:%S]'; else echo "[T+$(cut -d. -f1 /proc/uptime)s]"; fi
@@ -52,7 +64,7 @@ emit() {
  log -p "$lvl" -t "$1" "$m" 2>/dev/null
  [ $copy = 1 ] || { echo "<$kl>$m" >> "$K"; } 2>/dev/null
  sot "$m"
- if [ -c "$T" ] && [ "$(getprop init.svc.surfaceflinger 2>/dev/null)" != running ]; then
+ if screen; then
   if [ $lvl = e ]; then
    { printf '%s %b %s\033[0m\n' "$s" "$mark" "$1: $2" > "$T"; } 2>/dev/null
   else
@@ -60,7 +72,20 @@ emit() {
   fi
  fi
 }
-if [ $stdin = 1 ]; then
+if [ -n "$relay" ]; then
+ emit kmsg 'kernel log relay on (error lines on HDMI and here; every line stays in kernel.log)'
+ out=/dev/null; screen && out=$T
+ exec awk -v from="$relay" -v tty="$out" -v sot="$F/boot.log" -v me="$ME" '
+  /^ / {next}
+  {
+   i = index($0, ";"); if (!i) next
+   split(substr($0, 1, i - 1), h, ","); msg = substr($0, i + 1)
+   if (h[3] + 0 < from + 0 || h[1] % 8 > 3 || index(msg, " >>> ") || msg !~ /[^[:space:]]/) next
+   s = "[T+" int(h[3] / 1000000) "s]"
+   printf "%s %s kmsg: %s\033[0m\n", s, me, msg > tty; fflush(tty)
+   print s " >>> kmsg: " msg >> sot; fflush(sot)
+  }' 2>/dev/null
+elif [ $stdin = 1 ]; then
  while IFS= read -r l; do emit "$tag" "$l"; done
 else
  emit "$tag" "$*"

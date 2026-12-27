@@ -9,7 +9,9 @@ say() { sh /system/bin/atv-log atv-wifi "$@"; }  # the one overlay logger
 [ "$(getprop persist.atv.wifi_handoff)" = 0 ] && { say 'Wi-Fi handoff disabled (persist.atv.wifi_handoff=0)'; exit 0; }
 # Signal bars: wificond needs TX_FAILED, which mwifiex leaves out for a client.
 # Permanent module (hooks new radios itself); already loaded is fine.
-grep -q '^atv_wifi_stainfo ' /proc/modules ||
+# Loaded = its /sys/module folder (b306: reading /proc/modules at boot failed
+# once with "Invalid argument" while another step loaded a module).
+[ -d /sys/module/atv_wifi_stainfo ] ||
  insmod /system/lib/modules/atv/atv_wifi_stainfo.ko ||
  say 'atv_wifi_stainfo.ko failed to load; Wi-Fi works, signal shows as unknown'
 H=/dev/atv-host-netns

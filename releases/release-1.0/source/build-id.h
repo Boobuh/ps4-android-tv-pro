@@ -9,7 +9,13 @@
  * console's state decides; the stock loader, which boots from dirty states, quiesces the
  * southbridge devices and ours did not. The payload grows past 1,024,241 B; that limit
  * came from b283-b286, whose deaths the state explains as well (size guard overridden).
- * Read every launch together with its free-block line.
+ * Read every launch together with its free-block line (b305 booted from one, so the
+ * line is a correlate, not the cause). Plus HDD overlay only (runs after /init, so the
+ * pre-/init verdict stays clean): atv-kmsg (error-level kernel lines through the one
+ * emitter while Android starts, raw console quiet), loaded-module checks through
+ * /sys/module (b305 logged "grep: /proc/modules: Invalid argument"), and a Bluetooth
+ * timeline line (b305: ON, user unlocked +4.9 s, the app's unlock handlers +14.3 s,
+ * killed for "change com.android.bluetooth" 75 ms later).
  * b305: announced launcher experiment (eboot UI only) on top of b304: the boot panel's
  * on-screen log box has fixed slots from stage 1 on (status 1 line, detail 2 lines, log
  * 9 lines at 26 px), so it no longer moves or cuts the stage 7-9 text to 5 lines.
