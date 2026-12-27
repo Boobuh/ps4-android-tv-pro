@@ -392,6 +392,20 @@ Rule from ps4-linux-pro: the initramfs is boot code. It brings up HDMI, unlocks 
 
 The user wants HDMI initialised first. Baikal has no pixels before amdgpu → fbcon (~13 s). The K1 kernel already has `X86_SYSFB` + `FB_SIMPLE` + `FB_VESA`. The loader can fill `boot_params.screen_info` with the Orbis framebuffer that is still scanning out (LFB base, 1280x720x32, stride), and simplefb then shows the kernel console from about 1 s. This is a loader change, so build and test it alone with byte checks.
 
+### 12.13 First-attempt boot, even from a dirty console: how ps4-linux-pro does it (checked 2026-12-27)
+
+User goal: "boot with 100% success rate even on dirty, we achieved this with linux". Android and Linux stay separate: own images, own folders, never mounted in each other's place, no USB stick ever.
+
+| Step | ps4-linux-pro (Arch, reliable even right after dirty ATV runs) | Android TV (pre-/init deaths with byte-identical files) |
+|---|---|---|
+| 1 Launcher | Full FS permissions → write launch intent + boot files to its own folder → verify initramfs → boot-stack check | Verify/install boot files (own folder) |
+| 2 Payload | **Unmodified ps4-linux-loader v25.2** `linux-1024mb.bin`, 329,088 B, one binary for every firmware, sent to GoldHEN BinLoader 127.0.0.1:9090 | Our forked kexec (custom ATV_BOOT_* protocol, reports, early scratch), bundled payload ≤ 1,024,241 B, also sent to 9090 |
+| 3 Hand-off | Loader's `kexec_load`, then Orbis's own shutdown (`SceSysCoreReboot` event cancel + `kill(1, 30)`); the ICC hook takes over at the end of shutdown | Same trigger (evf_cancel + `kill(1, 30)`) |
+| 4 Hook cleanup | `wlanbt(2)` → ACPI fix → CPU rendezvous → IOMMU off → **MSI off on Baikal functions 0–7** → VRAM → GPU soft reset + HDMI audio | MINIMAL: ACPI fix → rendezvous → IOMMU off → VRAM → GPU soft reset + HDMI audio. **No MSI off, no wlanbt** (flags `ATV_STOCK_BAIKAL_MSI`, `ATV_WLANBT_RESET`, both 0) |
+| 5 Kernel/cmdline | neocine 5.4.247 family; `acpi=noirq clocksource=tsc amdgpu.dpm=0 libata.force=noncq` | K1 (same family, Android kconfig); those four tokens are absent (b273 with them = self power-off) |
+
+The stock loader's boot-file order is /mnt/usb0, /mnt/usb1, /data/linux/boot (Arch's), /user/system/boot. Plan (announced boot experiment, alone in its build, b301 result first): run the stock v25.2 loader code path for Android. Either (a) its exact bytes with only the boot-folder path changed to an Android-only folder of the same length (Arch untouched), or (b) our fork at stock parity (MSI + wlanbt on), which first needs the payload to fit. (a) is the path linux-pro proves and removes the 1 MB payload ceiling.
+
 ### 12.12 T24 — DualSense speaker and mic in Android (goal, 2026-12-27)
 
 User goal: after Bluetooth (T5) is proven, do it "same as in linux for ps4": the DualSense's speaker and microphone (and the DualShock 4 speaker) work in Android TV, for voice calls in Discord, Telegram and similar apps.
