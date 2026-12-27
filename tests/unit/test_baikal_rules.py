@@ -127,8 +127,16 @@ def test_guard_runs_at_start_of_release():
 
 # --- loader: the wlanbt reset under MINIMAL did not boot (b283) ---
 
-def test_wlanbt_reset_off_by_default():
-    assert _flag("ATV_WLANBT_RESET") == 0
+def test_wlanbt_reset_never_enabled_silently():
+    # b283/b284 blamed the reset, but long stamps killed them; b297 tests it alone.
+    # It may be on only when the current build's history entry says so.
+    v = _flag("ATV_WLANBT_RESET")
+    assert v in (0, 1)
+    if v:
+        s = BUILD_ID.read_text()
+        bid = re.search(r'ATV_BUILD_ID "1\.1-(b\d{3})-', s).group(1)
+        entry = s[s.index(f"/* {bid}:"):][:600]
+        assert "ATV_WLANBT_RESET 1" in entry
 
 
 def test_wlanbt_flag_is_mirrored_into_kexec_cflags():
@@ -548,3 +556,24 @@ def test_personal_scan_patterns_stay_local():
     r = subprocess.run(["git", "check-ignore", "-q", "tools/secret-scan.private"], cwd=ROOT)
     assert r.returncode == 0
     assert "tools/secret-scan.private" in SCAN.read_text()
+
+
+def test_overlay_shell_loggers_never_shadow_log():
+    # A shell function named `log` that calls Android's `log` binary recurses forever.
+    for sh in (OVERLAY_SYS / "bin").glob("*.sh"):
+        assert not re.search(r"^\s*log\s*\(\)", sh.read_text(), re.M), sh.name
+
+
+def test_wifi_handoff_loads_stainfo_and_logs_to_logcat():
+    s = (OVERLAY_SYS / "bin" / "atv-wifi-handoff.sh").read_text()
+    assert "insmod /system/lib/modules/atv/atv_wifi_stainfo.ko" in s
+    assert "rmmod atv_wifi_stainfo" not in s  # permanent module
+    assert "log -t atv-wifi" in s and ">>> atv-wifi:" in s
+
+
+def test_stainfo_module_only_adds_missing_tx_failed_and_never_unloads():
+    c = (REL / "kernel" / "modules" / "atv_wifi_stainfo.c").read_text()
+    assert "module_exit(" not in c  # wrappers may run at any time
+    assert "if (s->filled & BIT_ULL(NL80211_STA_INFO_TX_FAILED))\n\t\treturn;" in c
+    assert "register_netdevice_notifier" in c  # covers new wiphys after a card reset
+    assert "atv_wifi_stainfo.c" in (ROOT / "scripts" / "atv-runtime-modules-build.sh").read_text()

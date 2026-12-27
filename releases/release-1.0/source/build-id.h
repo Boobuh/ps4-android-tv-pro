@@ -1,8 +1,12 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b296-wifins"
+#define ATV_BUILD_ID "1.1-b297-btrset"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.06"
-/* b296: b295 + HDD overlay Wi-Fi handoff (atv_wifi_netns.ko sets WIPHY_FLAG_NETNS_OK
+#define ATV_APP_VER "02.07"
+/* b297: b296 + loader kern.wlanbt(0x2) under MINIMAL (ATV_WLANBT_RESET 1) so Linux
+ * loads fresh 88W8897 FW and Bluetooth can start (only payload change; never tested
+ * cleanly: b234 died of another cause, b283/b284 of long stamps). HDD overlay:
+ * atv_wifi_stainfo.ko (Wi-Fi signal bars) + handoff logs to logcat.
+ * b296: b295 + HDD overlay Wi-Fi handoff (atv_wifi_netns.ko sets WIPHY_FLAG_NETNS_OK
  * on the live wiphy; atv-wifi-handoff.rc moves the radio into Android at post-fs-data).
  * Kernel, initramfs and payload byte-identical to b295 (live-proven on b295 2026-12-27).
  * b295: FROZEN initramfs (b281/b287 bytes) + launcher notification + boot status on
@@ -74,7 +78,7 @@
 #define ATV_B155_PROFILE_LADDER 0
 #define ATV_MINIMAL_BOOT 1
 /* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
-#define ATV_WLANBT_RESET 0
+#define ATV_WLANBT_RESET 1
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0

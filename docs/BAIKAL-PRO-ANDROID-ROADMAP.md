@@ -262,6 +262,7 @@ Android TV boots and plays Spotify (quota2 build: `xt_quota2` built into the K1 
 | T14 | **Google sign-in** | "Something went wrong" (server-side refusal, not password). GSF id registered at google.com/android/uncertified 2026-12-26; needs propagation + reboot. If still refused: inconsistent fingerprint (`google/mustang/mustang:16/...` on SDK 33, "foldable/Android Phone") → consistent Android 13 TV fingerprint (overlaps T10). Google Assistant (katniss, 32-bit via native bridge) SIGABRT during sign-in. |
 | T15 | **Wi-Fi + Ethernet together** | **✅ Works since b296 (2026-12-27), no kernel rebuild.** Ethernet = macvlan `atv0`→Android `eth0`. Wi-Fi: HDD overlay `atv_wifi_netns.ko` sets `WIPHY_FLAG_NETNS_OK` on the live wiphy; `atv-wifi-handoff.sh` (init `post-fs-data`) moves the phy into Android's netns, renames to `wlan0`; Android connects (WPA2, 5 GHz, DHCP, internet). A card reset makes a new wiphy → the script reloads the module. **Open:** Android shows RSSI −127 / link speed −1 (signal bars empty); handoff log lines not visible in dmesg → also log to logcat. |
 | T16 | TV shortcut apps (no launcher) | `apps/tv-shims/` — tiny LEANBACK_LAUNCHER apps (banner) that start the phone app; Facebook + Instagram installed 2026-12-26. Phone apps: `wm set-ignore-orientation-request true` + `wm set-letterbox-style --aspectRatio 1.01` (upright, ~1070 px wide), persisted via `atv_orient`. adb installs need `verifier_verify_adb_installs 0` after a GMS data clear. |
+| T24 | **DualSense speaker + mic in Android** (after T5) | Goal (user, 2026-12-27): use the controller's speaker and microphone for Discord/Telegram calls on the TV. Starts only after Bluetooth (T5) is proven; same delivery approach (HDD overlay modules/HAL/daemon, no initramfs change). See § 12.12. |
 
 **Consolidated status:** [BAIKAL-WHAT-WORKS.md](BAIKAL-WHAT-WORKS.md) — what clearly works / doesn't, each row tied to a console boot.
 
@@ -388,6 +389,22 @@ Rule from ps4-linux-pro: the initramfs is boot code. It brings up HDMI, unlocks 
 ### 12.11 T22 — HDMI first (2026-12-27)
 
 The user wants HDMI initialised first. Baikal has no pixels before amdgpu → fbcon (~13 s). The K1 kernel already has `X86_SYSFB` + `FB_SIMPLE` + `FB_VESA`. The loader can fill `boot_params.screen_info` with the Orbis framebuffer that is still scanning out (LFB base, 1280x720x32, stride), and simplefb then shows the kernel console from about 1 s. This is a loader change, so build and test it alone with byte checks.
+
+### 12.12 T24 — DualSense speaker and mic in Android (goal, 2026-12-27)
+
+User goal: after Bluetooth (T5) is proven, do it "same as in linux for ps4": the DualSense's speaker and microphone (and the DualShock 4 speaker) work in Android TV, for voice calls in Discord, Telegram and similar apps.
+
+**Proven reference (sibling repo ps4-linux-pro, 2026-12-22, on hardware, same K1 5.4 kernel):** `docs/PS4-DUALSENSE-AUDIO.md` + daemon `scripts/linux-postinstall/ps4-dualsense-audio.py`. DualSense CFI-ZCT1 (054C:0CE6): speaker heard, mic 30 s continuous. Bluetooth has no A2DP/HFP on the pad; audio is Opus inside vendor HID reports on the pad's hidraw node, each BT output report ending in CRC32 over `0xA2`+report:
+- Speaker: output report 0x36, 398 B, one per 512/48000 s; config sub-packet `0x91` (mask `0xFE` speaker, `0xFF` speaker+mic), state `0x90`, haptics `0x92`, speaker `0x93` + 200-byte Opus frame (48 kHz, 10 ms, CBR 160 kbit/s); setup report 0x31 (volume, path, preamp byte 40=0x02); 24 silent reports before audio.
+- Mic: input report 0x31 with low nibble of byte 1 = 2; bytes 3..73 = one 10 ms mono Opus packet; flows only while 0x36 reports with mask `0xFF` keep coming.
+- DualShock 4 v1/v2 (05C4/09CC): speaker only, 32 kHz, same daemon.
+- USB: standard USB Audio Class card, no daemon needed.
+
+**Android port (same delivery approach as Wi-Fi: HDD overlay, no initramfs change):**
+1. Daemon: port the protocol to a static native binary (C + static libopus, unified logger), started by an init rc on a Bluetooth DualSense/DS4 hidraw (Android's BT stack creates it through uhid). Keep the linux-pro timing rules (512-frame pacing, 2 s idle stop, mic on only while recorded).
+2. Audio plumbing (PulseAudio's role on Arch): give Android a speaker sink and a mic source, e.g. `snd-aloop` loopback cards (build in `atv-runtime-modules-build.sh` if the K1 config lacks it) exposed through the existing `audio.usb`/primary HAL policy, or a small audio HAL. Choose after a live test.
+3. Verify USB first on the console: `/proc/asound/cards`, then a Telegram/Discord call (`SND_USB_AUDIO=y`, `HID_SONY=y`, Android ships `audio.usb.default.so`).
+4. Rules: universal for every Baikal console and pad, unified logger, unit tests, nothing in the overlay until proven on the console.
 
 ### 12.9 Build order after b290 (user priority, 2026-12-27)
 

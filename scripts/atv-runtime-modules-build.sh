@@ -9,6 +9,8 @@
 #                      soft-NACK TX (tx_mode=0 never touches TX registers)
 #   atv_wifi_netns.ko  sets WIPHY_FLAG_NETNS_OK on the Marvell radio (T15) so
 #                      it can move into Android's netns
+#   atv_wifi_stainfo.ko adds TX_FAILED to client station info so Android's
+#                      wificond accepts signal polls (signal bars, T15)
 #
 # Works because the running kernel has MODVERSIONS off, MODULE_SIG_FORCE off,
 # RC_CORE=y. Output: build/runtime-modules/*.ko (vermagic printed).
@@ -20,7 +22,7 @@ CEC="${ATV_PS4_CEC_SRC:-$LP/vendor/ps4-mn864729-cec/driver}"
 CFG="${ATV_RUNNING_CONFIG:-$ROOT/releases/release-1.0/kernel/baikal/config.k1-running-b281}"
 MODSRC="$ROOT/releases/release-1.0/kernel/modules"
 OUT="$ROOT/build/runtime-modules"
-for n in "$KSRC/Makefile" "$CEC/ps4_cec.c" "$CFG" "$MODSRC/atv_wifi_netns.c"; do
+for n in "$KSRC/Makefile" "$CEC/ps4_cec.c" "$CFG" "$MODSRC/atv_wifi_netns.c" "$MODSRC/atv_wifi_stainfo.c"; do
 	[[ -e "$n" ]] || { echo "missing $n" >&2; exit 1; }
 done
 mkdir -p "$OUT"; rm -f "$OUT"/*.ko
@@ -53,10 +55,11 @@ mkdir -p /tmp/cecdrv /tmp/wifi
 cp /work/cecsrc/ps4_cec.c /tmp/cecdrv/
 printf 'obj-m += ps4-cec.o\nps4-cec-objs := ps4_cec.o\n' > /tmp/cecdrv/Kbuild
 make -s M=/tmp/cecdrv modules KBUILD_MODPOST_WARN=1
-cp /work/modsrc/atv_wifi_netns.c /tmp/wifi/
-printf 'obj-m += atv_wifi_netns.o\n' > /tmp/wifi/Kbuild
+cp /work/modsrc/atv_wifi_netns.c /work/modsrc/atv_wifi_stainfo.c /tmp/wifi/
+# stainfo needs net/wireless/core.h (struct cfg80211_registered_device) of this exact tree
+printf 'obj-m += atv_wifi_netns.o atv_wifi_stainfo.o\nCFLAGS_atv_wifi_stainfo.o := -I$(srctree)/net/wireless\n' > /tmp/wifi/Kbuild
 make -s M=/tmp/wifi modules KBUILD_MODPOST_WARN=1
-cp drivers/media/cec/cec.ko /tmp/cecdrv/ps4-cec.ko /tmp/wifi/atv_wifi_netns.ko /work/out/
+cp drivers/media/cec/cec.ko /tmp/cecdrv/ps4-cec.ko /tmp/wifi/atv_wifi_netns.ko /tmp/wifi/atv_wifi_stainfo.ko /work/out/
 for m in /work/out/*.ko; do echo "$(basename "$m"): $(modinfo -F vermagic "$m")"; done
 INNER
 ls -la "$OUT"
