@@ -26,7 +26,9 @@ fi
 SIZE=$(wc -c < "$PKG" | tr -d ' ')
 # Progress: a plain line every 15 s for either route (scripts/atv-upload-progress.sh).
 progress() { ATV_UPLOAD_PID=$$ bash "$ROOT/scripts/atv-upload-progress.sh" "$PKG" "$VIA" 15 & PROGRESS=$!; }
-stop_progress() { [[ -n ${PROGRESS:-} ]] && { kill "$PROGRESS" 2>/dev/null; wait "$PROGRESS" 2>/dev/null; }; PROGRESS=; return 0; }  # wait: no "Terminated" job line
+# wait: no "Terminated" job line. "|| true": the stopped job's status (143) must not end
+# this set -e script right after the transfer, before the sha256 check (b308 upload).
+stop_progress() { if [[ -n ${PROGRESS:-} ]]; then kill "$PROGRESS" 2>/dev/null || true; wait "$PROGRESS" 2>/dev/null || true; fi; PROGRESS=; return 0; }
 trap stop_progress EXIT
 
 case "$VIA" in

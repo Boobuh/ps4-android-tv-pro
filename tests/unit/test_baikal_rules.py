@@ -1483,3 +1483,15 @@ def test_pad_audio_is_built_statically_with_its_codecs_and_not_shipped_yet():
     shipped = re.search(r'^SHIPPED="([^"]*)"', b, re.MULTILINE).group(1).split()
     assert "atv-pad-audio" not in shipped  # guardrail: nothing in the overlay until the console proves it
     assert not (OVERLAY_SYS / "bin" / "atv-pad-audio").exists()
+
+
+def test_upload_survives_stopping_its_progress_printer():
+    # b308: "wait" on the stopped progress job returned 143 inside "[[ ]] && { }", which
+    # ended the set -e upload script silently right after the transfer, before the
+    # sha256 check and the rename (the PKG stayed a .part).
+    s = (ROOT / "scripts" / "android-tv-upload-pkg.sh").read_text()
+    fn = next(l for l in s.splitlines() if l.startswith("stop_progress() {"))
+    script = f'set -euo pipefail\n{fn}\nsleep 30 & PROGRESS=$!\nstop_progress\necho survived\n'
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False, timeout=20)
+    assert r.returncode == 0 and r.stdout.strip() == "survived", (r.returncode, r.stdout, r.stderr)
+    assert "Terminated" not in r.stderr
