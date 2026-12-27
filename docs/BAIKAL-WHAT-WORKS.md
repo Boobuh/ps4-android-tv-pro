@@ -19,6 +19,9 @@ Details per build: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md
 | HDMI output via EDID from the ATV loader (`drm.edid_firmware=edid/my_edid.bin`) | b274 first success; b273 without it = black |
 | Ethernet (macvlan → Android `eth0`) | b281 |
 | Root over adb ("Rooted debugging") + dropbear SSH on demand (`scripts/ps4-android-ssh.sh`) | b281/b287/b289 |
+| Wi-Fi inside Android (no kernel rebuild): `atv_wifi_netns.ko` sets `WIPHY_FLAG_NETNS_OK` on the live mwifiex wiphy, then `nsenter --net=/dev/atv-host-netns iw phy#N set netns 1` + rename to `wlan0` → Android Wi-Fi on, scan sees 2.4 + 5 GHz networks. Overlay: `system/bin/atv-wifi-handoff.sh` + `atv-wifi-handoff.rc` (post-fs-data) | b295 live 2026-12-27; ships in b296 |
+| PKG upload while Android runs: root SSH mounts the open Orbis user partition (`/dev/block/dm-0`, UFS2) and writes `data/pkg` with sha256 verify — `scripts/android-tv-upload-pkg.sh` (auto: FTP if Orbis is up, else SSH) | b295 uploaded 2026-12-27 |
+| Reboot from Android back to Orbis: `adb root` then `adb shell reboot` (Android init shutdown) → Orbis + GoldHEN FTP up ~1 min later. `svc power reboot` over SSH is ignored. Unmount anything mounted from the Orbis drive first | b294, 2026-12-27 |
 | TV shortcut tiles for phone apps (`apps/tv-shims`, real icon/wordmark) | installed 2026-12-26/27 |
 | Phone apps upright + wide (`wm set-ignore-orientation-request true`, `set-letterbox-style --aspectRatio 1.01`) — live setting | 2026-12-26 |
 | Telegram tablet layout via global density 280 — live setting | 2026-12-27 |
@@ -35,8 +38,8 @@ Proven limits (sizes, stamp format, known-good kernel) live in one file: `script
 |---|---|---|
 | Build stamp longer than 15 chars (payload grows past 1,024,241 B) | b283–b286 die pre-/init; b287 same content with 15 chars boots | `atv_build_stamp_guard` + payload ceiling |
 | Initramfs larger than 10,204,968 B — even comment-only padding | b288 (10,205,144 B) and b290 (10,209,584 B) die pre-/init; boundary: loader `dest_end` between `0x91db798` (boots) and `0x91db848` (dies) | `atv_size_ceiling_guard` |
-| Wi-Fi inside Android | `iw phy set netns` → EOPNOTSUPP (mwifiex lacks `WIPHY_FLAG_NETNS_OK`) | kernel patch idea untested in isolation (b283/b284 also had other changes) |
-| Bluetooth | `btmrvl module_cfg_cmd(f1) failed` (Linux inherits Orbis's Marvell FW); driver rebinds don't help | loader `wlanbt` reset idea untested in isolation |
+| Bluetooth | `btmrvl module_cfg_cmd(f1)` times out (5 s, no answer): Linux inherits Orbis's running Marvell FW (15.130.11.p32). Driver rebinds and the mwifiex debugfs card reset (full SDIO re-enumeration, 2026-12-27 on b295) do **not** cut chip power — FW stays, same failure; 5.4 mwifiex has no FW-reset register for 88W8897 | only an EMC-side power reset before the jump (loader `wlanbt(0x2)`, as linux-pro) can help; never tested cleanly (b234/b235 and b283/b284 failed with and without it) |
+| TV remote over HDMI-CEC, receive-only (b295, 2026-12-27) | `cec.ko` + `ps4-cec.ko` load after boot, `/dev/cec0` appears; while the user pressed TV-remote buttons the MN864729 RX FIFO (SMBus 0x3d reg 0x62) stayed 0 and no ICC event arrived. linux-pro `ps4-cec` soft-NACK (`tx_mode=0`) calls `cec_transmit_attempt_done` inside `adap_transmit` → self-deadlock on `adap->lock` (claiming a logical address hangs in D state until reboot; ICC unaffected) | fix the driver (complete soft-NACK from a work item); RX path still unknown (EMC may drain the FIFO, or the TV needs our TX announce first) |
 | Rebuilt K1 kernel with mwifiex patch (b283/b284) | died pre-/init — but those builds also had long stamps (confounded) | retest only with 15-char stamp + size checks |
 | HDMI after switching the TV to another input | no signal; `input keyevent SLEEP/WAKEUP` and `stop; start` make it worse | recovery = full reboot (T18) |
 | Changed initramfs at 10,192,032 B (b291 trim + identity + zram scripts) | b292 (5/2 s countdown) **and b293 (12/8 s)** died pre-/init → countdown ruled out; a *smaller* initramfs also dies | size ceiling alone is not sufficient (see "Initramfs rule" below) |

@@ -42,7 +42,7 @@ Per-build details and evidence are in [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOO
 | **`mwifiex` namespace patch** | build script, b283 | Adds `WIPHY_FLAG_NETNS_OK` and drops `PS_ON_BY_DEFAULT`, so the Marvell Wi-Fi radio can move into Android's namespace and power-save no longer hangs the firmware. |
 | 6.15 Baikal patch stack (0002a–0002r) and config fragments | `releases/release-1.0/kernel/baikal/`, `kernel/*.fragment` | Display v60/ps4_bridge, xHCI, ICC, initrd high-mem and the EMC-calibration skip (0002r). Kept for reference; it did not boot on the Pro. |
 | Boot profile **android-pro-54** | `kernel/baikal/boot-profile.android-pro-54.json`, `bootargs.baikal-54.txt`, `vram.baikal-pro-54.txt` | The proven ATV-loader command line (**must keep** `drm.edid_firmware=edid/my_edid.bin`, because the loader injects the TV's real EDID there), VRAM 1024. The asserts block known-bad tokens. |
-| CEC modules (receive only) for TV-remote work | `scripts/android-tv-cec-modules-build.sh` | Builds the CEC core and the linux-pro `ps4-cec` driver as modules for the running kernel. In progress, see roadmap T1. |
+| Post-boot kernel modules (CEC receive-only, Wi-Fi netns flag) | `scripts/atv-runtime-modules-build.sh` | Builds `cec.ko`, linux-pro `ps4-cec.ko` and `atv_wifi_netns.ko` for the frozen K1 kernel; loaded after boot, no bzImage or initramfs change. See roadmap T1/T15. |
 
 ## 3. Loader (kexec payload)
 

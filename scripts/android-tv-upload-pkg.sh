@@ -1,13 +1,48 @@
 #!/usr/bin/env bash
-# Upload custom Android-TV PKG to PS4 /data/pkg/ via GoldHEN FTP.
+# Upload an Android-TV PKG to the PS4's Orbis /data/pkg/ (the one upload procedure).
+#   bash scripts/android-tv-upload-pkg.sh [PKG]          # auto: FTP if Orbis is up, else Android SSH
+#   ATV_UPLOAD_VIA=ftp|ssh bash scripts/android-tv-upload-pkg.sh [PKG]
+#
+# Routes:
+#  ftp — GoldHEN FTP (Orbis running). Orbis writes its own drive.
+#  ssh — Android running: root SSH into Android (scripts/ps4-android-ssh.sh),
+#        mount the already-open Orbis user partition (/dev/block/dm-0, UFS2) at
+#        /data/local/tmp/ps4u (same block device -> Linux reuses the host's
+#        superblock), stream to <name>.part, verify sha256, mv, sync, unmount.
+#        Proven with b295 (2026-12-27). The PKG is installed from Orbis either way.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="${1:-$ROOT/build/android-tv-dist/Android-TV-for-PS4.pkg}"
-HOST="${PS4_HOST:-10.0.1.23}"
+ORBIS_HOST="${PS4_HOST:-10.0.1.7}"
 PORT="${PS4_FTP_PORT:-2121}"
-DEST="${ATV_PKG_FTP_NAME:-Android-TV-baikal-kernel.pkg}"
+ANDROID_HOST="${PS4_ANDROID_HOST:-10.0.1.6}"
+DEST="${ATV_PKG_FTP_NAME:-$(basename "$PKG")}"
+VIA="${ATV_UPLOAD_VIA:-auto}"
+KEY="$ROOT/tools/ssh/ps4_android_ed25519"
+SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
+	-o UserKnownHostsFile="$ROOT/tools/ssh/known_hosts" -o ConnectTimeout=8 -o ServerAliveInterval=15)
+MNT=/data/local/tmp/ps4u
 
-[[ -f "$PKG" ]] || { echo "Missing $PKG — run scripts/android-tv-docker-release.sh"; exit 1; }
-echo "Uploading $(basename "$PKG") ($(wc -c < "$PKG") bytes) -> ftp://$HOST:$PORT/data/pkg/$DEST"
-curl -f --progress-bar -T "$PKG" "ftp://${HOST}:${PORT}/data/pkg/${DEST}"
-echo "Done. Required: GoldHEN Package Installer → install this PKG → open Android TV once (FTP alone does not refresh boot/)."
+[[ -f "$PKG" ]] || { echo "Missing $PKG — run scripts/atv-build-k1.sh"; exit 1; }
+if [[ "$VIA" == auto ]]; then
+	if nc -z -G 3 "$ORBIS_HOST" "$PORT" 2>/dev/null; then VIA=ftp; else VIA=ssh; fi
+fi
+SIZE=$(wc -c < "$PKG" | tr -d ' ')
+
+case "$VIA" in
+ftp)
+	echo "Uploading $(basename "$PKG") ($SIZE bytes) -> ftp://$ORBIS_HOST:$PORT/data/pkg/$DEST"
+	curl -f --progress-bar -T "$PKG" "ftp://${ORBIS_HOST}:${PORT}/data/pkg/${DEST}"
+	;;
+ssh)
+	SHA=$(shasum -a 256 "$PKG" | cut -d' ' -f1)
+	echo "Uploading $(basename "$PKG") ($SIZE bytes) -> Android root SSH $ANDROID_HOST -> Orbis /data/pkg/$DEST"
+	# Starts dropbear via adb root if needed, then mounts the Orbis user partition.
+	bash "$ROOT/scripts/ps4-android-ssh.sh" "set -e; mkdir -p $MNT; grep -q ' $MNT ' /proc/mounts || mount -t ufs -o ufstype=ufs2,noatime /dev/block/dm-0 $MNT; test -d $MNT/data/pkg"
+	ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "cat > '$MNT/data/pkg/$DEST.part'" < "$PKG"
+	ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "set -e; cd $MNT/data/pkg; s=\$(sha256sum '$DEST.part' | cut -d' ' -f1); echo remote=\$s; [ \"\$s\" = $SHA ] || { rm -f '$DEST.part'; echo 'sha256 mismatch; partial removed'; exit 1; }; chmod 777 '$DEST.part'; mv -f '$DEST.part' '$DEST'; sync; ls -la '$DEST'; cd /; umount $MNT"
+	echo "sha256 verified: $SHA"
+	;;
+*) echo "ATV_UPLOAD_VIA must be auto, ftp or ssh"; exit 1 ;;
+esac
+echo "Done. Required: GoldHEN Package Installer → install this PKG → open Android TV once (upload alone does not refresh boot/)."

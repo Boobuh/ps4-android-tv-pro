@@ -1,8 +1,11 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b295-frozen"
+#define ATV_BUILD_ID "1.1-b296-wifins"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.05"
-/* b295: FROZEN initramfs (b281/b287 bytes) + launcher notification + boot status on
+#define ATV_APP_VER "02.06"
+/* b296: b295 + HDD overlay Wi-Fi handoff (atv_wifi_netns.ko sets WIPHY_FLAG_NETNS_OK
+ * on the live wiphy; atv-wifi-handoff.rc moves the radio into Android at post-fs-data).
+ * Kernel, initramfs and payload byte-identical to b295 (live-proven on b295 2026-12-27).
+ * b295: FROZEN initramfs (b281/b287 bytes) + launcher notification + boot status on
  * last slide + installer syncs ndk-translation.tar.gz in MINIMAL mode; PS4 additions
  * (detected device name, zram) ship on the HDD via hdd-overlay. b294 initramfs changes dropped.
  * b294: b293 + launcher notification "PS4 Android TV Booting" + boot status drawn

@@ -55,7 +55,7 @@ def test_build_loop_reads_targets_on_fd3():
 
 def test_docker_heredoc_builders_are_noninteractive():
     for p in (SHIMS / "build.sh", SHIMS / "fetch-icons.sh",
-              ROOT / "scripts" / "android-tv-cec-modules-build.sh",
+              ROOT / "scripts" / "atv-runtime-modules-build.sh",
               ROOT / "scripts" / "android-tv-kernel-neocine-android-build.sh"):
         s = p.read_text()
         if "bash -s <<" in s:
