@@ -5,7 +5,6 @@ service atv-bt-status /system/bin/sh /system/bin/atv-bt-status.sh
     group root
     disabled
     oneshot
-    stdio_to_kmsg
 
 on property:sys.boot_completed=1
     start atv-bt-status

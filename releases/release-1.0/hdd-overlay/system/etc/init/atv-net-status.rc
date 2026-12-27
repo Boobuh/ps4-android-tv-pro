@@ -6,7 +6,6 @@ service atv-net-status /system/bin/sh /system/bin/atv-net-status.sh
     group root
     disabled
     oneshot
-    stdio_to_kmsg
 
 on property:sys.boot_completed=1
     start atv-net-status

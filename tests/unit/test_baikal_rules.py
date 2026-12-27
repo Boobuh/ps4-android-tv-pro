@@ -605,7 +605,8 @@ def _run_atv_log(tmp_path, args, stdin=""):
     fake.mkdir(exist_ok=True)
     (fake / "log").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOGCAT"\n')
     (fake / "log").chmod(0o755)
-    env = {"PATH": f"{fake}:/usr/bin:/bin", "LOGCAT": str(tmp_path / "logcat.txt")}
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "LOGCAT": str(tmp_path / "logcat.txt"),
+           "ATV_LOG_KMSG": str(tmp_path / "kmsg.txt")}  # never the host's kernel log
     r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-log"), *args],
                        input=stdin, capture_output=True, text=True, env=env, check=False)
     lc = (tmp_path / "logcat.txt").read_text() if (tmp_path / "logcat.txt").exists() else ""
@@ -624,6 +625,73 @@ def test_atv_log_stdin_mode_logs_every_line(tmp_path):
     lines = r.stdout.splitlines()
     assert len(lines) == 2 and lines[1].endswith(">>> atv-boot: two words")
     assert lc.count("-t atv-boot") == 2
+
+
+def test_atv_log_single_messages_reach_the_kernel_log_stdin_copies_do_not(tmp_path):
+    # b301: overlay lines were lost after a failed boot. stdio_to_kmsg is /dev/null
+    # on this user build and running.log keeps only Wi-Fi/network lines; kernel.log
+    # (the ring buffer) is what the frozen start script always saves.
+    _run_atv_log(tmp_path, ["atv-bt", "hci0", "ready"])
+    k = (tmp_path / "kmsg.txt").read_text()
+    assert re.fullmatch(r"<6>\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] >>> atv-bt: hci0 ready\n", k)
+    (tmp_path / "kmsg.txt").unlink()
+    _run_atv_log(tmp_path, ["-s", "atv-boot"], stdin="mwifiex: copied dmesg line\n")
+    assert not (tmp_path / "kmsg.txt").exists()  # dmesg text never goes back into dmesg
+    s = (OVERLAY_SYS / "bin" / "atv-log").read_text()
+    assert "K=${ATV_LOG_KMSG:-/dev/kmsg}" in s and '{ echo "<6>$m" > "$K"; } 2>/dev/null' in s
+
+
+def test_no_overlay_service_relies_on_stdio_to_kmsg():
+    for rc in [*(OVERLAY_SYS / "etc" / "init").glob("*.rc"), *(STAGING_SYS / "etc" / "init").glob("*.rc")]:
+        assert "stdio_to_kmsg" not in rc.read_text(), rc.name  # goes to /dev/null here; atv-log writes kmsg
+
+
+def test_console_quiet_runs_before_bpfloader_and_keeps_errors_on_screen():
+    # b301 rebooted (HDMI failsafe, 45 s): fbcon drew bpfloader's 4,174 verifier
+    # lines at ~3.6 ms each (15.7 s). Quiet the console at post-fs-data: init runs
+    # every post-fs-data action before load_bpf_programs.
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-console.rc").read_text()
+    assert rc.split("on post-fs-data", 1)[1].strip() == "exec_start atv-console"
+    s = (OVERLAY_SYS / "bin" / "atv-console.sh").read_text()
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert "P=/sys/module/printk/parameters/ignore_loglevel" in code and "{ echo N > $P; }" in code
+    assert "K=/proc/sys/kernel/printk" in code and "{ echo 4 > $K; }" in code  # warnings and errors still drawn
+    for bad in ("vtcon", "/bind", "fbcon", "echo 0 > $K", "echo 1 > $K", "printk_devkmsg"):
+        assert bad not in code, bad  # never unbinds the console or hides errors
+    assert "persist.atv.console_quiet" in s
+
+
+def _timing_logs(d, frame=None, bpf="15.722000", bt="5.674000"):
+    d.mkdir()
+    (d / "cmdline.txt").write_text("console=tty0 androidtv.hdmi_failsafe=45 androidtv.boot_id=1.1-b999-testing\n")
+    (d / "progress.log").write_text("[Android setup 41.47s] Starting Android graphics at up to 60 Hz; waiting\n")
+    (d / "dmesg.txt").write_text("[   13.4] Console: switching to colour frame buffer device 240x67\n")
+    (d / "kernel.log").write_text(
+        f"[   56.84] init: Service 'atv-bt-power' (pid 244) exited with status 0 waiting took {bt} seconds\n"
+        f"[   73.72] init: Service 'bpfloader' (pid 457) exited with status 0 waiting took {bpf} seconds\n"
+        "[   73.82] init: starting service 'zygote'...\n"
+        "[   74.09] init: starting service 'surfaceflinger'...\n")
+    if frame:
+        (d / "display-ready.log").write_text(f"[{frame} seconds] First Android scanout: crtc=40\n")
+    return d
+
+
+def _timing(d):
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "atv-boot-timing.sh"), str(d)],
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def test_boot_timing_reports_the_failsafe_margin(tmp_path):
+    out = _timing(_timing_logs(tmp_path / "late"))
+    assert "fbcon on HDMI:    yes" in out and "overlay blocking: atv-bt-power 5.674000 s" in out
+    assert "verdict:          NO FRAME (deadline was 86.47 s)" in out
+    assert "verdict:          TIGHT" in _timing(_timing_logs(tmp_path / "b280", frame="79.30"))
+    assert "verdict:          OK" in _timing(_timing_logs(tmp_path / "quiet", frame="62.00", bpf="0.300000"))
+    assert "verdict:          LATE" in _timing(_timing_logs(tmp_path / "over", frame="87.00"))
+    for addr in re.findall(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b", out):
+        raise AssertionError(addr)
 
 
 def test_overlay_and_staged_scripts_use_the_one_logger():

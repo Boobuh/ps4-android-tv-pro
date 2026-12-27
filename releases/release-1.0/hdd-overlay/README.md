@@ -17,4 +17,8 @@ Rules:
   `atv-wlanbt-power` and `atv-hci` (Bluetooth, proven on b299).
 - Boot order is strict: steps that must finish before the next one, or before the framework starts, run
   with `exec_start` from one ordered list (`atv-bt-power.rc`). No heal or fallback services.
-- Every script logs through `system/bin/atv-log` (the one format), never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).
+- Nothing before the first frame may cost more boot time than it must: the frozen start script reboots
+  when Android shows no frame 45 s after graphics start (b301). `scripts/atv-boot-timing.sh LOGDIR` shows
+  the margin; `atv-console` keeps slow HDMI console drawing out of it.
+- Every script logs through `system/bin/atv-log` (the one format; single messages also reach the kernel
+  log, so they survive a failed boot; `stdio_to_kmsg` goes to /dev/null on this build), never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).

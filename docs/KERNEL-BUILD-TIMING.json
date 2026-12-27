@@ -249,6 +249,19 @@
       "result": "ok",
       "bzImage_crc32": "0xffffffff",
       "bzImage_bytes": 9606656
+    },
+    {
+      "id": "kernel-20261227-164921",
+      "date": "2026-12-27",
+      "atv_kernel_fast": 1,
+      "note": "ATV_KERNEL_FAST=1",
+      "ended_at_utc": "2026-12-27T16:49:21.455Z",
+      "elapsed_ms": 187000,
+      "elapsed_s": 187.0,
+      "elapsed_human": "3m 7.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xffffffff",
+      "bzImage_bytes": 9606656
     }
   ],
   "predict": {
@@ -262,11 +275,11 @@
     },
     "incremental_fast1": {
       "description": "ATV_KERNEL_FAST=1 incremental (default; patch stamp hit)",
-      "baseline_ms": 194000,
-      "await_block_until_ms": 291000,
-      "await_human": "~4.8 min (baseline \u00d7 1.5)",
+      "baseline_ms": 187000,
+      "await_block_until_ms": 280500,
+      "await_human": "~4.7 min (baseline \u00d7 1.5)",
       "poll_pattern": "CRC32 0x|\u2713 Kernel:|Done\\. Tail logs|ERROR:|Error 1|exit_code:",
-      "from_sample": "kernel-20261227-151846"
+      "from_sample": "kernel-20261227-164921"
     }
   },
   "agent_rule": "Before awaiting a kernel Docker build, run: bash scripts/android-tv-kernel-build-wait-hint.sh [--fast0|--fast1]. Use printed block_until_ms (not a guess). After each successful kernel stage, timing is appended to this file via scripts/lib/atv-kernel-timing.sh."

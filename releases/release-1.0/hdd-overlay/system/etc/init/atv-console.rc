@@ -1,0 +1,13 @@
+# Kernel messages stay in the ring buffer (kernel.log) but only warnings and
+# errors are drawn on the HDMI text console while Android starts, so slow
+# console drawing no longer holds init (system/bin/atv-console.sh). init runs
+# every post-fs-data action before load_bpf_programs (bpfloader).
+service atv-console /system/bin/sh /system/bin/atv-console.sh
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+
+on post-fs-data
+    exec_start atv-console

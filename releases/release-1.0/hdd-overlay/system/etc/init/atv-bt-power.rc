@@ -6,7 +6,6 @@ service atv-bt-power /system/bin/sh /system/bin/atv-bt-power.sh
     group root
     disabled
     oneshot
-    stdio_to_kmsg
 
 # Strict order: init waits for each step (exec_start) before the next one and
 # before the framework starts, so Android's Bluetooth stack never starts on a

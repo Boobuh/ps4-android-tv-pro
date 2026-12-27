@@ -1,8 +1,13 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b301-btboot"
+#define ATV_BUILD_ID "1.1-b302-silent"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.10"
-/* b301: b299 boot files byte-for-byte + HDD overlay Bluetooth on every boot, strict
+#define ATV_APP_VER "02.11"
+/* b302: b301 boot files byte-for-byte + HDD overlay only. b301 rebooted on the HDMI
+ * failsafe (no frame 45 s after graphics start): fbcon drew bpfloader's 4,174 verifier
+ * lines (15.7 s) and atv-bt-power held init 5.7 s. atv-console draws only warnings and
+ * errors from post-fs-data on; atv-log writes single messages to the kernel log so overlay
+ * steps survive a failed boot; scripts/atv-boot-timing.sh reports the failsafe margin.
+ * b301: b299 boot files byte-for-byte + HDD overlay Bluetooth on every boot, strict
  * order (proven live on b299): atv-bt-power (exec_start at post-fs-data: EMC power-cycle
  * of the 88W8897 + card reset -> Linux firmware, controller power-save off so the
  * DualSense pairs), then the Wi-Fi handoff, then the framework. atv-bt-heal removed.

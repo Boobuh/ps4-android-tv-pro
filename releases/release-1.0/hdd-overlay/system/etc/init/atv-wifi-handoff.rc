@@ -6,6 +6,5 @@ service atv-wifi-handoff /system/bin/sh /system/bin/atv-wifi-handoff.sh
     group root
     disabled
     oneshot
-    stdio_to_kmsg
 
 # Started by atv-bt-power.rc right after the chip power-cycle (one ordered list).

@@ -6,7 +6,6 @@ service atv-audio-loopback /system/bin/sh /system/bin/atv-audio-loopback.sh
     group root
     disabled
     oneshot
-    stdio_to_kmsg
 
 on property:sys.boot_completed=1
     start atv-audio-loopback

@@ -6,7 +6,6 @@ service atv-wifi-powersave /system/bin/sh /system/bin/atv-wifi-powersave.sh
     group root
     disabled
     oneshot
-    stdio_to_kmsg
 
 on property:sys.boot_completed=1
     start atv-wifi-powersave
