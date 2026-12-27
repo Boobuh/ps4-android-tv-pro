@@ -2,8 +2,11 @@
 No PS4 or network is touched. Check the release is condition-based and errors
 never authorize handoff or return the user to the PS4 home screen.
 """
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
-import shutil,subprocess,tempfile
+
 root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp);shutil.copytree(root/'tests/stubs',d/'stubs');(d/'install').mkdir()

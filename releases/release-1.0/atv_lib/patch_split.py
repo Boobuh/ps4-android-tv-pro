@@ -10,13 +10,13 @@ def safe_name(path: str) -> str:
 
 
 def split_unified_patch(text: str) -> dict[str, str]:
-    chunks = re.split(r"(?=^diff --git )", text, flags=re.M)
+    chunks = re.split(r"(?=^diff --git )", text, flags=re.MULTILINE)
     out: dict[str, str] = {}
     for chunk in chunks:
         chunk = chunk.strip()
         if not chunk.startswith("diff --git"):
             continue
-        match = re.search(r"^diff --git a/(.+?) b/", chunk, re.M)
+        match = re.search(r"^diff --git a/(.+?) b/", chunk, re.MULTILINE)
         if not match:
             continue
         relpath = match.group(1)

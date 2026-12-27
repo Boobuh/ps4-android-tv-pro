@@ -36,7 +36,7 @@ install_via_brew() {
 
 install_official_binary() {
 	[[ "$(uname -s)" == Darwin ]] || return 1
-	local arch tag ver url tmp tarball dest
+	local arch tag ver url tmp dest
 	case "$(uname -m)" in
 	arm64 | aarch64) arch="arm64" ;;
 	x86_64) arch="amd64" ;;

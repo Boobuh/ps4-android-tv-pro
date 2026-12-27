@@ -1,6 +1,7 @@
+import base64
+import subprocess
 from pathlib import Path
-import base64,subprocess
-from PIL import Image
+
 root=Path(__file__).resolve().parents[1];a=root/'artwork';branding=a
 def url(path):return 'data:image/png;base64,'+base64.b64encode(Path(path).read_bytes()).decode()
 logo=url(branding/'android-tv-official.png')

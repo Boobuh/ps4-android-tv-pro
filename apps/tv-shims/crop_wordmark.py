@@ -3,7 +3,9 @@ usage: crop_wordmark.py SCREENSHOT OUT x0 y0 x1 y1 MODE
 MODE blue: keep saturated-blue pixels (Facebook header); white: keep bright pixels
 on a dark header (Instagram dark mode). Wordmarks are not committed (tools/ is gitignored)."""
 import sys
+
 from PIL import Image
+
 src, out, x0, y0, x1, y1, mode = sys.argv[1], sys.argv[2], *map(int, sys.argv[3:7]), sys.argv[7]
 im = Image.open(src).convert('RGB').crop((x0, y0, x1, y1))
 w, h = im.size

@@ -2,6 +2,7 @@
 # Known Android TV log paths on GoldHEN FTP (under /user/app/ps4-android/).
 PS4_ATV_LOG_ROOT="${PS4_ATV_LOG_ROOT:-user/app/ps4-android}"
 
+# shellcheck disable=SC2034  # read by android-tv-console-pull-deep.sh
 PS4_ATV_KNOWN_LOGS="$(cat <<'EOF'
 launcher.log|logs/launcher.log|Every app open (Orbis prep)
 kexec-prep.log|logs/kexec-prep.log|Pre-jump kexec diag (b154+, no UART)

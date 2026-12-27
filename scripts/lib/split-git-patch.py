@@ -7,7 +7,7 @@ from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "releases" / "release-1.0"))
-from atv_lib.patch_split import write_patch_slices  # noqa: E402
+from atv_lib.patch_split import write_patch_slices
 
 
 def main() -> int:

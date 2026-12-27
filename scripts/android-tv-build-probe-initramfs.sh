@@ -26,7 +26,7 @@ if [[ -f "$STAMP" ]] && [[ ! -f "$BACKUP" ]]; then
 fi
 if [[ ! -f "$BACKUP" ]]; then
 	# Refuse to snapshot an already-stripped tree as "full".
-	if ! xz -dc "$FULL" | cpio -t 2>/dev/null | grep -q '^usr/sbin/androidtv-ps4-start$'; then
+	if ! grep -q '^usr/sbin/androidtv-ps4-start$' < <(xz -dc "$FULL" | cpio -t 2>/dev/null); then
 		echo "Current initramfs looks stripped and no full backup exists." >&2
 		echo "Restore a known-good full cpio to $BACKUP first." >&2
 		exit 1
@@ -37,7 +37,7 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-if cpio --help 2>&1 | grep -q no-absolute-filenames; then
+if grep -q no-absolute-filenames <<<"$(cpio --help 2>&1)"; then
 	xz -dc "$BACKUP" | (cd "$WORK" && cpio -id --no-absolute-filenames)
 else
 	xz -dc "$BACKUP" | (cd "$WORK" && cpio -id)
@@ -46,8 +46,8 @@ fi
 install -m 0755 "$PROBE_INIT" "$WORK/init"
 
 rm -rf \
-	"$WORK/system" "$WORK/opt" "$WORK/vendor" "$WORK/data" \
-	"$WORK/etc" "$WORK/lib/modules" "$WORK/usr" 2>/dev/null || true
+	"${WORK:?}/system" "${WORK:?}/opt" "${WORK:?}/vendor" "${WORK:?}/data" \
+	"${WORK:?}/etc" "${WORK:?}/lib/modules" "${WORK:?}/usr" 2>/dev/null || true
 
 (
 	cd "$WORK"

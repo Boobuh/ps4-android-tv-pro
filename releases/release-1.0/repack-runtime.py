@@ -5,8 +5,20 @@ The Android system and hardware binaries remain pinned external inputs. This
 path lets contributors edit the published runtime snapshot without an older,
 unpublished base archive. Outputs go to a new directory; source assets survive.
 """
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import lzma
+import os
+import runpy
+import shutil
+import subprocess
+import tarfile
+import tempfile
 from pathlib import Path
-import argparse,gzip,hashlib,io,json,lzma,os,runpy,shutil,subprocess,tarfile,tempfile
+
 ROOT=Path(__file__).resolve().parent
 REPO_ROOT=Path(__file__).resolve().parents[2]
 CACHE_DIR=REPO_ROOT/'build/android-tv-cache'

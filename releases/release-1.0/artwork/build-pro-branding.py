@@ -69,7 +69,7 @@ def _thicken_pro_bottom_rim(im: Image.Image) -> None:
         return a > 40 and (r + g + b) / 3 > 80
 
     def outline_col(x: int) -> bool:
-        top = any(is_ink(x, y) for y in range(0, max(2, mh // 5)))
+        top = any(is_ink(x, y) for y in range(max(2, mh // 5)))
         bot = any(is_ink(x, y) for y in range(mh - max(2, mh // 5), mh))
         return top and bot
 
@@ -184,7 +184,7 @@ def _scrub_pro_pill_gutter(im: Image.Image) -> int:
     px = im.load()
 
     def outline_col(x: int) -> bool:
-        top = any(px[x, y][3] > 100 for y in range(0, max(2, mh // 5)))
+        top = any(px[x, y][3] > 100 for y in range(max(2, mh // 5)))
         bot = any(px[x, y][3] > 100 for y in range(mh - max(2, mh // 5), mh))
         return top and bot
 
@@ -284,7 +284,7 @@ def build_mark_from_example(*, force: bool = False) -> dict:
     mpx = mark.load()
 
     def outline_col(x: int) -> bool:
-        top = any(mpx[x, y][3] > 100 for y in range(0, max(2, mh // 5)))
+        top = any(mpx[x, y][3] > 100 for y in range(max(2, mh // 5)))
         bot = any(mpx[x, y][3] > 100 for y in range(mh - max(2, mh // 5), mh))
         return top and bot
 
@@ -313,12 +313,12 @@ def build_mark_from_example(*, force: bool = False) -> dict:
 def _scale_mark(mark: Image.Image, height: int) -> Image.Image:
     """Scale official mark to target height. Supersample when upscaling."""
     scale = height / mark.size[1]
-    new_w = max(1, int(round(mark.size[0] * scale)))
+    new_w = max(1, round(mark.size[0] * scale))
     new_h = max(1, height)
     if scale > 1.05:
         # Upscale via 2× intermediate for slightly cleaner LANCZOS on big splash.
         mid = mark.resize(
-            (max(1, int(round(mark.size[0] * scale * 2))), max(1, height * 2)),
+            (max(1, round(mark.size[0] * scale * 2)), max(1, height * 2)),
             Image.Resampling.LANCZOS,
         )
         scaled = mid.resize((new_w, new_h), Image.Resampling.LANCZOS)
@@ -328,7 +328,7 @@ def _scale_mark(mark: Image.Image, height: int) -> Image.Image:
         # Downscaling turns the 1-2 px Pro box rim into half-transparent pixels
         # that read as a broken bottom edge. Lift partial alpha (curve, not clip).
         r, g, b, a = scaled.split()
-        a = a.point(lambda v: int(round(255 * (v / 255) ** 0.7)))
+        a = a.point(lambda v: round(255 * (v / 255) ** 0.7))
         scaled = Image.merge("RGBA", (r, g, b, a))
     # Downscale invents a fake ® under Pro 'r' — scrub only then.
     # Upscale scrub was eating Pro 'o' feet + thinning the pill bottom rim.
@@ -381,7 +381,7 @@ def _erase_logo_pixels(im: Image.Image, box: tuple[int, int, int, int], pad: int
         for y in range(rh):
             if mp[x, y] > 0:
                 t = (y + 1) / (rh + 1)
-                rp[x, y] = tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3)) + (255,)
+                rp[x, y] = tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3)) + (255,)
     im.paste(region, (x0, y0))
 
 

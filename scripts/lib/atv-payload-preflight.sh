@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 atv_boot_inputs_sync_from_assets() {
 	local root="${1:?repo root}"
 	# Keep bootargs/vram on android-pro before CRC snapshot (idempotent).

@@ -1,6 +1,8 @@
 """Execute the real UI with host VideoOut stubs, including its image lifetime."""
+import subprocess
+import tempfile
 from pathlib import Path
-import subprocess,tempfile
+
 root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp);(d/'orbis').mkdir();(d/'images').mkdir()

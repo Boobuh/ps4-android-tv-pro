@@ -20,7 +20,7 @@ def parse_magic_defines(magic_h_text: str) -> list[str]:
     defines = re.findall(
         r"^#(?:if|elif) defined\s+(PS4_\d+_\d+)|^#ifdef\s+(PS4_\d+_\d+)",
         magic_h_text,
-        re.M,
+        re.MULTILINE,
     )
     names = [a or b for a, b in defines]
     if len(names) != len(set(names)):
@@ -50,9 +50,7 @@ def try_kexec_cache(
         old = json.loads(stamp.read_text())
     except json.JSONDecodeError:
         return False
-    if old.get("source_sha256") != loader_source_fingerprint(loader_root):
-        return False
-    return True
+    return old.get("source_sha256") == loader_source_fingerprint(loader_root)
 
 
 def kexec_confirmed_check(
@@ -117,15 +115,15 @@ def build_kexec_manifest(
 
 def render_kexec_images_h(images: list[tuple[int, bytes]]) -> str:
     data = b"".join(blob for _, blob in images)
-    rows = [",".join("0x%02x" % b for b in data[i : i + 16]) for i in range(0, len(data), 16)]
+    rows = [",".join(f"0x{b:02x}" for b in data[i : i + 16]) for i in range(0, len(data), 16)]
     table = []
     offset = 0
     for fw, blob in images:
-        table.append("{%d,%d,%d}" % (fw, offset, len(blob)))
+        table.append(f"{{{fw},{offset},{len(blob)}}}")
         offset += len(blob)
     return (
         "struct atv_kexec_image{unsigned short firmware;unsigned int offset,bytes;};\n"
-        "#define ATV_KEXEC_MAX_BYTES %d\n" % max(len(b) for _, b in images)
+        f"#define ATV_KEXEC_MAX_BYTES {max(len(b) for _, b in images)}\n"
         + "static const struct atv_kexec_image atv_kexec_images[]={"
         + ",".join(table)
         + "};\n"

@@ -1,0 +1,10 @@
+# The one Python lint config (run through scripts/atv-lint.sh, which pins the ruff image).
+target-version = "py310"
+line-length = 160
+
+[lint]
+# Ruff's default rule set at the pinned version, plus:
+# EXE001 off — the checkout lives on a shared macOS volume whose files belong to
+# another user, so the executable bit cannot be set here; every Python script is
+# run as `python3 file.py`, never executed directly.
+extend-ignore = ["EXE001"]

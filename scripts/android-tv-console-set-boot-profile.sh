@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Set boot/boot-profile.txt on the console (FTP). Use profile 0 before UART capture.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${PS4_HOST:-10.0.1.23}"
 PORT="${PS4_FTP_PORT:-2121}"
 PROFILE="${1:-}"

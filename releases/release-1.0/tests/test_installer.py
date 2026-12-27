@@ -1,5 +1,7 @@
+import subprocess
+import tempfile
 from pathlib import Path
-import tempfile,subprocess
+
 root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as t:
  d=Path(t);(d/'image-metadata.h').write_text('#define SYSTEM_BYTES 13ULL\n#define DATA_BYTES 34359738368ULL\n#define YOUTUBE_BYTES 13ULL\n')

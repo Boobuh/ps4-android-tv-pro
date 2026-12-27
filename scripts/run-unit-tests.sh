@@ -8,7 +8,7 @@ export PYTHONPATH="$REL${PYTHONPATH:+:$PYTHONPATH}"
 
 # Avoid tools/bin/git recursive wrapper (hangs pytest on kernel_patch_fingerprint).
 sanitize_path_for_unit_tests() {
-  local entry out= sep=
+  local entry out='' sep=''
   IFS=':' read -r -a parts <<<"${PATH:-}"
   for entry in "${parts[@]}"; do
     [[ -n "$entry" ]] || continue

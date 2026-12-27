@@ -1,6 +1,9 @@
 """Check connector filtering through real dynamic-symbol interposition."""
+import os
+import subprocess
+import tempfile
 from pathlib import Path
-import tempfile,subprocess,os
+
 root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp)

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by android-tv-kernel-baikal-build.sh — reuse cached crashniels git tree on disk.
 ATV_KERNEL_BRANCH="${ATV_KERNEL_BRANCH:-ps4-linux-6.15.y-baikal}"
 ATV_KERNEL_REMOTE="${ATV_KERNEL_REMOTE:-https://github.com/crashniels/linux.git}"
@@ -10,6 +11,7 @@ atv_kernel_tree_paths() {
 	PATCH_STAMP="${ARTIFACT_ROOT}/.patch-stamp"
 	# Out-of-tree build objects (incremental make between runs)
 	BUILD_ROOT="${ARTIFACT_ROOT}/build-out"
+	# shellcheck disable=SC2034  # read by the sourcing build script
 	OUT="${BUILD_ROOT}/arch/x86/boot/bzImage"
 	REPO_REL="${root}/releases/release-1.0"
 }
@@ -48,7 +50,7 @@ atv_kernel_assert_build_root_ok() {
 	# Refuse common wrong O= even outside the docker-tree flag.
 	case "$out" in
 	*/build/android-tv-kernel | */build/android-tv-kernel/ | \
-	*/build/android-tv-kernel/deps/* | /work/build/android-tv-kernel | \
+	*/build/android-tv-kernel/deps/* | \
 	/work/build/android-tv-kernel/*)
 		# Allow .../build/android-tv-kernel/build-out on native Linux only.
 		if [[ "$out" != */build/android-tv-kernel/build-out && "$out" != */build/android-tv-kernel/build-out/* ]]; then

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Runtime / initramfs manifest guards (avoid opaque repack-runtime failures).
 atv_runtime_detect_probe_initramfs() {
 	# Exit 0 if asset looks like probe (stripped Android text paths).

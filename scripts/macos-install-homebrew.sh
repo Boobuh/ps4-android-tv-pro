@@ -51,7 +51,7 @@ for pkg in "${BREW_PACKAGES[@]}"; do
 done
 
 # Optional: timidity for snd0.at9 menu encoding on Mac (Docker has apt packages).
-if brew search timidity 2>/dev/null | grep -qx timidity-plus; then
+if grep -qx timidity-plus <<<"$(brew search timidity 2>/dev/null)"; then
 	if brew list timidity-plus >/dev/null 2>&1; then
 		echo "  have: timidity-plus"
 	else

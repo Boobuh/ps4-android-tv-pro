@@ -2,8 +2,11 @@
 The visible boot stage must start after root restoration and package descriptor
 closure, while the display stays open. Failed elevation cannot send a payload.
 """
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
-import tempfile, subprocess, shutil
+
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
     d=Path(tmp)

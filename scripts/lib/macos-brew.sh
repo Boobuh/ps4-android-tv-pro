@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Locate Homebrew and put it on PATH. Safe to source from bash/zsh.
 # Prefer user-local ~/.homebrew (no sudo), then Apple Silicon / Intel defaults.
 

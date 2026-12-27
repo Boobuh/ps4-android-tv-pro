@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by android-tv-build-live.sh — progress polling while docker builds run.
 # Poll output goes to stderr; build log still tees to the file and stdout.
 ATV_LIVE_POLL_SEC="${ATV_LIVE_POLL_SEC:-5}"

@@ -4,7 +4,7 @@
 # Safe to call repeatedly (no-op when libssl.so.1.1 is already present).
 set -euo pipefail
 
-if ldconfig -p 2>/dev/null | grep -q 'libssl.so.1.1'; then
+if grep -q 'libssl.so.1.1' <<<"$(ldconfig -p 2>/dev/null)"; then
   exit 0
 fi
 

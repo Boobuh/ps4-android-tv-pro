@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by android-tv-kernel-baikal-build.sh — fail-safe git apply + Baikal markers.
 # Requires: DEPS, REL, ROOT; caller may set PATCH_SKIP=true on kernel fast path.
 

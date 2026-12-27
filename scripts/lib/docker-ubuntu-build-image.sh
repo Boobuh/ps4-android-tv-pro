@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Ensure local Ubuntu build image (apt-utils baked in). Source after docker-env.sh.
 # ATV_DOCKER_UBUNTU_IMAGE overrides the tag (default ps4-android-tv-pro/android-tv-build:24.04).
 

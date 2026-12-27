@@ -4,6 +4,7 @@ Pro files; the launcher picks per console (GPU Gladius 0x9924 = Pro).
 Run after build-pro-branding.py (needs ps4-pro-mark.png)."""
 import importlib.util
 from pathlib import Path
+
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
@@ -27,11 +28,11 @@ std.save(ROOT / "ps4-mark-std.png", optimize=True)
 print("std mark", std.size, "cut at", gap_start, "gap", gap_len)
 
 outs = {
-    "icon0-std.png": ("icon0-pristine.png", pro.ICON_LOGO, dict(align="center", clear_pad=8)),
-    "pkg-launch-backdrop-std.png": ("pkg-launch-backdrop-pristine.png", pro.SPLASH_LOGO, dict(align="center", as_rgb=True)),
+    "icon0-std.png": ("icon0-pristine.png", pro.ICON_LOGO, {"align": "center", "clear_pad": 8}),
+    "pkg-launch-backdrop-std.png": ("pkg-launch-backdrop-pristine.png", pro.SPLASH_LOGO, {"align": "center", "as_rgb": True}),
 }
 for i in range(4):
-    outs[f"slide-{i}-std.png"] = (f"slide-{i}-pristine.png", pro.SLIDE_LOGO, dict(align="top-right", right_margin=48, as_rgb=True, clear_pad=6))
+    outs[f"slide-{i}-std.png"] = (f"slide-{i}-pristine.png", pro.SLIDE_LOGO, {"align": "top-right", "right_margin": 48, "as_rgb": True, "clear_pad": 6})
 for dst, (src, box, kw) in outs.items():
     if (ROOT / src).is_file():
         pro.replace_logo(ROOT / src, ROOT / dst, box, mark=std, **kw)

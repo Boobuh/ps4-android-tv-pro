@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Patch the accepted runtime; preserve the kernel, graphics and boot protocol."""
-from pathlib import Path
 import argparse
 import hashlib
 import json
@@ -10,6 +9,7 @@ import re
 import runpy
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 BASE_SHA = 'b191d815dbbb322b4cedba7ffee89f10a25a8d3e66d2601fb4151bd9d3d52ecb'
@@ -102,7 +102,7 @@ def prepare(base, output, apps_dir):
         # Restore only the original base model. Keep genuine CPU ABI ordering,
         # existing fingerprint, the PS4 device name and the PS4 kernel identity.
         text = re.sub(r'^(ro\.product(?:\.[a-z_]+)?\.model)=PlayStation 4$',
-                      r'\1=Pixel 10 Pro XL', text, flags=re.M)
+                      r'\1=Pixel 10 Pro XL', text, flags=re.MULTILINE)
         text = text.replace('ro.build.display.id=Android TV for PS4 13 - v0.15',
                             'ro.build.display.id=Android TV for PS4 13 - 1.0')
         put(ASSETS+name, text.encode())

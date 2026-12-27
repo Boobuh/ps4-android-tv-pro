@@ -13,7 +13,6 @@ docker_ubuntu_build_image_ensure "$ROOT"
 LOG="${1:-$ROOT/tmp/android-tv-release-build.log}"
 SDK="${ROOT}/vendor/OpenOrbis/PS4Toolchain"
 ASSETS="${ROOT}/build/android-tv-assets"
-REL="${ROOT}/releases/release-1.0"
 
 [[ -x "$SDK/bin/linux/PkgTool.Core" ]] || { echo "Missing OpenOrbis at $SDK"; exit 1; }
 [[ -f "$ASSETS/linux.elf" ]] || { echo "Missing $ASSETS/linux.elf"; exit 1; }

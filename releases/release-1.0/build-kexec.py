@@ -2,8 +2,12 @@
 """Compile the pinned v25.1 source with bounded allocation/ownership handling,
 once per firmware in magic.h. The payload picks the blob for the running
 firmware, so one PKG covers every firmware the loader has offsets for."""
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
-import os, subprocess, sys, hashlib, json
+
 from atv_lib.kexec import (
     build_kexec_manifest,
     fw_code_from_define,
@@ -14,6 +18,7 @@ from atv_lib.kexec import (
     render_kexec_images_h,
     try_kexec_cache,
 )
+
 root=Path(__file__).resolve().parent
 loader_root=root/'loader-source'
 out=Path(sys.argv[1]).resolve();out.mkdir(parents=True,exist_ok=True)

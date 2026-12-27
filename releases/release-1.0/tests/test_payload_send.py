@@ -1,8 +1,15 @@
 """Real localhost transfer, refused connection and injected short/interrupted sends.
 No console connection or payload execution: receiver only records bytes.
 """
+import ctypes
+import errno
+import os
+import socket
+import subprocess
+import tempfile
+import threading
 from pathlib import Path
-import ctypes,errno,os,socket,subprocess,tempfile,threading
+
 root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp)

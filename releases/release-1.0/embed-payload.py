@@ -3,8 +3,12 @@
 Upstream distributes this payload as both ELF and flat BIN (objcopy of
 .text/.rodata/.data/.bss). Preserve section spacing and explicitly zero BSS.
 """
-import hashlib, struct, sys, subprocess
+import hashlib
+import struct
+import subprocess
+import sys
 from pathlib import Path
+
 EXPECTED='623c3b68592437b612ede22a4fc1a6f1eef6b17c4b16a1270100ece04cb3c98f'
 def flatten(blob):
     if hashlib.sha256(blob).hexdigest()!=EXPECTED:
@@ -28,7 +32,7 @@ def flatten(blob):
     return bytes(image)
 if __name__=='__main__':
     data=flatten(Path(sys.argv[1]).read_bytes())
-    rows=[','.join('0x%02x'%b for b in data[i:i+16]) for i in range(0,len(data),16)]
+    rows=[','.join(f'0x{b:02x}' for b in data[i:i+16]) for i in range(0,len(data),16)]
     Path(sys.argv[2]).write_text('/* Generated from pinned PS4 Linux loader; includes zero BSS. */\nstatic const unsigned char local_payload_image[]={\n'+',\n'.join(rows)+'\n};\n')
     required=['get_firmware','normalize_fw_ver','find_offsets_by_fw','get_kexec_blob','get_sb_id','kernel_main','kexec','kexec_load','pack_kexec_args','g_fw','g_kexec_s','g_kexec_e','errno','evf_open','evf_cancel','evf_close','kill']
     symbols={}

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build a static overlay. By default, the one that names new installations "PlayStation 4";
 --source screensaver-overlay --name AtvScreensaverOverlay.apk builds the screensaver defaults."""
+import argparse
+import subprocess
 from pathlib import Path
-import argparse,subprocess
+
 p=argparse.ArgumentParser();p.add_argument('--android-jar',type=Path,required=True);p.add_argument('--tools',type=Path,required=True);p.add_argument('--build',type=Path,required=True);p.add_argument('--key',type=Path,required=True);p.add_argument('--cert',type=Path,required=True)
 p.add_argument('--source',type=Path,default=Path(__file__).resolve().parent);p.add_argument('--name',default='AtvDeviceNameOverlay.apk');a=p.parse_args()
 s=a.source.resolve();b=a.build.resolve();b.mkdir(parents=True,exist_ok=True)

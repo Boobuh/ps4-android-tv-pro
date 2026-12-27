@@ -5,12 +5,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from atv_lib.kernel_stamp import kernel_patch_fingerprint
 from atv_lib.patch_split import safe_name, split_unified_patch, write_patch_slices
 from atv_lib.payload import resolve_kexec_expected, sha256_file
 from atv_lib.repack import digest_bytes, pick_compiler, supervisor_cache_valid
-
 
 PATCH_SAMPLE = """diff --git a/foo.c b/foo.c
 --- a/foo.c

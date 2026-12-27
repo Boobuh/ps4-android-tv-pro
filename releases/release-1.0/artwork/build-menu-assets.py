@@ -162,7 +162,7 @@ def render_midi_to_wav(midi: Path, wav: Path) -> str:
 
 def render_canon_ffmpeg(midi: Path, wav: Path) -> str:
     """Fallback: arpeggiated sine chords (no timidity). MIDI path is unused."""
-    (midi,)  # composition fixed in ffmpeg graph
+    del midi  # composition fixed in ffmpeg graph
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError(

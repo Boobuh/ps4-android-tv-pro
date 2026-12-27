@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Extra bind mounts when build/* are symlinks into ps4-linux-pro (Docker Desktop).
 atv_realpath() {
 	python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"

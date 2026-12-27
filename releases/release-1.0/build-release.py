@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Build the 32 GiB first-release candidate using explicit, operator-supplied toolchain inputs."""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
-import argparse,os,subprocess,shutil,hashlib,json
 
 from PIL import Image
+
 p=argparse.ArgumentParser()
 for arg in ['sdk','template','objects','runtime','assets','build','output','probe-build','probe-linker']:p.add_argument('--'+arg,type=Path,required=True)
 a=p.parse_args();root=Path(__file__).resolve().parent;b=a.build.resolve();b.mkdir(parents=True,exist_ok=True);out=a.output.resolve();out.mkdir(parents=True,exist_ok=True);sdk=a.sdk.resolve();tools=sdk/'bin/linux';src=root/'source';cid='IV0000-ATVX13001_00-PS4ANDROIDTV0000'
@@ -63,6 +69,7 @@ common=['clang-18','--target=x86_64-pc-freebsd12-elf','-O2','-fPIC','-funwind-ta
 subprocess.run(['python3',str(root/'embed-payload.py'),str(a.assets/'linux.elf'),str(b/'local-payload-image.h')],check=True)
 subprocess.run(['python3',str(root/'build-kexec.py'),str(b)],check=True)
 import zlib
+
 boot_inputs=[]
 # bzImage-baikal is the kernel the payload selects on Baikal southbridges.
 for prefix,name in [('KERNEL','bzImage'),('KERNEL_BAIKAL','bzImage-baikal'),('INITRD','initramfs.cpio.xz'),('BOOTARGS','bootargs.txt'),('VRAM','vram.txt'),('LINUX_ELF','linux.elf')]:
@@ -124,6 +131,7 @@ _title=('ATV '+_app_ver+' '+_atv_build)[:128]
 for key,value in [('CONTENT_ID',cid),('APP_VER',_app_ver),('VERSION',_app_ver),('TITLE',_title)]:run([tools/'PkgTool.Core','sfo_setentry','sce_sys/param.sfo',key,'--type','Utf8','--maxsize','48' if key=='CONTENT_ID' else '128' if key=='TITLE' else '8','--value',value])
 # Structural PKG validation does not enforce agreement with param.sfo.
 import struct
+
 sfo=(b/'sce_sys/param.sfo').read_bytes()
 magic,version,keyoff,dataoff,count=struct.unpack_from('<5I',sfo)
 fields={}
@@ -141,6 +149,7 @@ run([tools/'create-gp4','-out','pkg.gp4','--content-id='+cid,'--files',' '.join(
 # create-gp4 ships a fixed directory template. Add every actual parent so new
 # package assets are represented in the PFS directory tree as well as files.
 import xml.etree.ElementTree as ET
+
 tree=ET.parse(b/'pkg.gp4');dirs=tree.getroot().find('rootdir');assert dirs is not None
 for filename in files:
  parent=dirs

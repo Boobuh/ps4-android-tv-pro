@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
-
 from atv_lib.kexec import (
     build_kexec_manifest,
     fw_code_from_define,

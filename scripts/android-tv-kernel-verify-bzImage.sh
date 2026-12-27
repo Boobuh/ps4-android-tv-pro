@@ -33,7 +33,7 @@ fi
 
 echo "WARN: no atv-kernel-out volume — raw bzImage string search often false-negative (compressed vmlinux)."
 # b188: builtin earlycon string must be absent (x86 appends CONFIG_CMDLINE).
-if strings "$BZ" | grep -Eq 'earlycon=uart8250|C890E000'; then
+if grep -Eq 'earlycon=uart8250|C890E000' < <(strings "$BZ"); then
   echo "FAIL: bzImage still embeds earlycon/UART MMIO (b188)"
   exit 1
 fi

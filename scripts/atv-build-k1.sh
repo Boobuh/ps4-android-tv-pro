@@ -30,6 +30,25 @@ ATV_KERNEL_ART="$ROOT/$ATV_KNOWN_GOOD_KERNEL" ATV_BOOT_PROFILE=android-pro-54 AT
 grep -E 'stamp OK|size OK' tmp/android-tv-release-live.log
 echo "== diff vs known-good"
 bash scripts/atv-diff-vs-known-good.sh
+# Feature builds change only the HDD overlay (runs after /init, cannot break boot).
+# Boot files run before Linux: b297 (loader wlanbt reset) died twice pre-/init.
+# A boot-file change is a boot experiment: ATV_BOOT_EXPERIMENT=1, alone, said up front.
+echo "== boot files unchanged (feature build)"
+KG=build/known-good/package; NEW=build/android-tv-package; changed=""
+for f in assets/bzImage-baikal assets/bootargs.txt assets/vram.txt assets/linux.elf kexec/PS4_11_00/kexec.bin; do
+	cmp -s "$KG/$f" "$NEW/$f" || changed="$changed $f"
+done
+if [[ -n "$changed" ]]; then
+	if [[ "${ATV_BOOT_EXPERIMENT:-0}" != 1 ]]; then
+		rm -f build/android-tv-dist/Android-TV-for-PS4.pkg
+		echo "ERROR: boot files differ from known-good:$changed" >&2
+		echo "Feature builds may change only the HDD overlay. For a deliberate boot experiment: ATV_BOOT_EXPERIMENT=1 (one change, tell the user it may not boot)." >&2
+		exit 3
+	fi
+	echo "BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1): changed$changed — may not boot"
+else
+	echo "boot files identical to known-good"
+fi
 id=$(sed -n 's/^#define ATV_BUILD_ID "1\.1-\(.*\)"$/\1/p' releases/release-1.0/source/build-id.h)
 # The release step empties build/android-tv-dist on every run (b295's copy was lost
 # that way), so each named PKG is kept in build/pkg-archive (hard link, no extra space).

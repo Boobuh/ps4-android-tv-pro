@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Compile the launcher/payload helpers from pinned source and make a clean template."""
+import argparse
+import hashlib
+import json
+import shutil
+import struct
+import subprocess
 from pathlib import Path
-import argparse, hashlib, json, shutil, struct, subprocess
+
 ROOT=Path(__file__).resolve().parent
 PINS={'libjbc':'4dd18714fa7af7e15813d6a11537b60bb8c6f79c','payload_sdk':'b7326416c23ce14639e9180a24093bdc5eedb579'}
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()

@@ -20,7 +20,7 @@ for u in Apple oleh; do
 	h=$(dscl . -read "/Users/$u" NFSHomeDirectory 2>/dev/null | awk '{print $2}') || continue
 	[[ -d "$h" ]] || continue
 	for d in /Users/Shared/dev/ps4-android-tv-pro /Users/Shared/dev/ps4-linux-pro; do
-		sudo -u "$u" git config --global --get-all safe.directory 2>/dev/null | grep -qx "$d" ||
+		grep -qx "$d" <<<"$(sudo -u "$u" git config --global --get-all safe.directory 2>/dev/null)" ||
 			sudo -u "$u" git config --global --add safe.directory "$d"
 	done
 done

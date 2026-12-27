@@ -4,7 +4,10 @@ modules that cannot load on the K1 5.4 kernel) to make room under the initramfs
 size ceiling (docs/BAIKAL-WHAT-WORKS.md). Recompresses with the exact settings of
 repack-runtime.py and updates runtime-inputs.json.  usage: atv-initramfs-drop.py PREFIX...
 """
-import hashlib, json, lzma, sys
+import hashlib
+import json
+import lzma
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

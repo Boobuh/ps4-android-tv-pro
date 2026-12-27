@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source after docker-env.sh — Debian slim with apt-utils (no debconf delay warning).
 ATV_DOCKER_DEBIAN_IMAGE="${ATV_DOCKER_DEBIAN_IMAGE:-ps4-android-tv-pro/debian-bookworm-slim:quiet}"
 

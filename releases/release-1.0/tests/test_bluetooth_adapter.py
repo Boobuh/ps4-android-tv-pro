@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the actual HAL adapter with vectored HCI and unrelated writes."""
+import subprocess
+import tempfile
 from pathlib import Path
-import subprocess, tempfile
 
 root = Path(__file__).resolve().parents[1]
 test = r'''

@@ -1,5 +1,9 @@
+import ctypes
+import os
+import subprocess
+import tempfile
 from pathlib import Path
-import ctypes,os,subprocess,tempfile
+
 root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as temp:
  d=Path(temp);lib=d/'copy.so'

@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Build the previously successful GoldHEN runner for the bundled boot files."""
+import argparse
+import json
+import os
+import subprocess
 from pathlib import Path
-import argparse,hashlib,json,os,subprocess,struct,sys
+
 from atv_lib.payload import resolve_kexec_expected, sha256_file
+
 p=argparse.ArgumentParser()
 for n in ['build','probe-build','probe-linker']:p.add_argument('--'+n,type=Path,required=True)
 a=p.parse_args();b=a.build.resolve();probe=a.probe_build.resolve();root=Path(__file__).resolve().parent
@@ -27,7 +32,7 @@ run(['ld','-T',a.probe_linker,'--gc-sections','--build-id=none','-z','noexecstac
 run(['objcopy','-O','binary',b/'boot-payload.elf',b/'boot-payload.bin'])
 assert 'There are no relocations' in subprocess.check_output(['readelf','-r',b/'boot-payload.elf'],text=True)
 blob=(b/'boot-payload.bin').read_bytes();assert 0<len(blob)<1024*1024
-rows=[','.join('0x%02x'%v for v in blob[i:i+16]) for i in range(0,len(blob),16)]
+rows=[','.join(f'0x{v:02x}' for v in blob[i:i+16]) for i in range(0,len(blob),16)]
 (b/'bundled-payload.h').write_text('#define ATV_PAYLOAD_SHA256 "'+sha(b/'boot-payload.bin')+'"\nstatic const unsigned char atv_bundled_payload[]={\n'+',\n'.join(rows)+'\n};\n')
 m={'bytes':len(blob),'sha256':sha(b/'boot-payload.bin'),'kernel_loader_sha256':expected,
    'execution':'GoldHEN BinLoader, delivered by app to 127.0.0.1:9090',

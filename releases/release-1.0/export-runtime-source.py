@@ -4,8 +4,13 @@
 This does not rebuild the archive or copy console-generated state. Binary
 helpers remain externally supplied inputs, identified in runtime/manifest.json.
 """
+import argparse
+import hashlib
+import json
+import lzma
+import runpy
 from pathlib import Path
-import argparse, hashlib, json, lzma, runpy
+
 ROOT = Path(__file__).resolve().parent
 NAMES = ['init', 'usr/sbin/androidtv-ps4-start']
 NAMES += ['opt/androidtv-ps4/'+n for n in [
@@ -23,7 +28,7 @@ def main():
     entries=runpy.run_path(str(ROOT/'prepare-runtime.py'))['unpack'](lzma.decompress(raw))
     report={'initramfs_sha256':sha,'text_files':{},'binary_helpers':{}}
     for name in NAMES:
-        fields,data=entries[name];data.decode('utf-8')
+        _fields,data=entries[name];data.decode('utf-8')
         if b'\0' in data:raise ValueError('Binary in text export: '+name)
         dest=a.output/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)
         report['text_files'][name]=hashlib.sha256(data).hexdigest()

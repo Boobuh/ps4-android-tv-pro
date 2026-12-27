@@ -23,10 +23,11 @@ curl -sS --connect-timeout 8 -m 20 "${BASE}/${PREFIX}/boot/" -o "$OUT/_ftp_boot_
 pull_one() {
   local remote="$1"
   local note="${2:-}"
-  local local="$OUT/$(echo "$remote" | tr '/' '_')"
-  if curl -sf --connect-timeout 5 -m 300 -o "$local" "${BASE}/${remote}"; then
+  local dest
+  dest="$OUT/$(echo "$remote" | tr '/' '_')"
+  if curl -sf --connect-timeout 5 -m 300 -o "$dest" "${BASE}/${remote}"; then
     local bytes
-    bytes=$(wc -c <"$local" | tr -d ' ')
+    bytes=$(wc -c <"$dest" | tr -d ' ')
     echo "OK $remote ($bytes B)"
     printf "OK\t%s\t%s\t%s\n" "$bytes" "$remote" "$note" >>"$MANIFEST"
     return 0
@@ -40,7 +41,7 @@ pull_listing_files() {
   local listing="$1"
   local dir_remote="$2"
   [[ -f "$listing" ]] || return 0
-  while read -r _ perm _ _ size _ _ _ name; do
+  while read -r _ perm _ _ _ _ _ _ name; do
     [[ "$perm" == -* ]] || continue
     [[ -n "$name" ]] || continue
     [[ "$name" == "previous" ]] && continue

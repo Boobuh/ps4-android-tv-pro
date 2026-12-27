@@ -445,12 +445,12 @@ if ! grep -qE 'panic=(0|30)' "$REL/kernel/baikal-cmdline.fragment" || \
   exit 1
 fi
 # b188 postmortem: builtin CMDLINE must not enable UART earlycon (appended on x86).
-if grep '^CONFIG_CMDLINE=' "$REL/kernel/baikal-cmdline.fragment" "$BUILD_ROOT/.config" 2>/dev/null | grep -Eq 'earlycon=|earlyprintk|C890E000'; then
+if grep -Eq 'earlycon=|earlyprintk|C890E000' <<<"$(grep '^CONFIG_CMDLINE=' "$REL/kernel/baikal-cmdline.fragment" "$BUILD_ROOT/.config" 2>/dev/null)"; then
   echo "ERROR: CONFIG_CMDLINE must not contain earlycon/earlyprintk/C890E000 (b188 white-LED hang)"
   grep '^CONFIG_CMDLINE=' "$BUILD_ROOT/.config" || true
   exit 1
 fi
-if grep -E 'earlycon=|earlyprintk|C890E000' "$REL/kernel/baikal/bootargs.baikal.txt" 2>/dev/null | grep -v '^[[:space:]]*#' | grep -q .; then
+if grep -q . < <(grep -E 'earlycon=|earlyprintk|C890E000' "$REL/kernel/baikal/bootargs.baikal.txt" 2>/dev/null | grep -v '^[[:space:]]*#'); then
   echo "ERROR: bootargs.baikal.txt must not contain earlycon/earlyprintk/C890E000"
   exit 1
 fi

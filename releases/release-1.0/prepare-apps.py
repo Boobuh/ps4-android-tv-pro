@@ -5,8 +5,14 @@ Android does not extract native libraries for immutable system applications.
 Prepare the normal /system/app/<name>/lib/<isa> layout before packaging.
 No app data, accounts, save files or device state are input to this process.
 """
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import zipfile
 from pathlib import Path
-import argparse,hashlib,json,os,re,subprocess,zipfile
 
 ROOT=Path(__file__).resolve().parent
 def digest(p):

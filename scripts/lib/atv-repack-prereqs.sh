@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Ensure tools for android-tv-repack-initramfs.sh / repack-runtime.py (cc, busybox, cpio).
 atv_repack_have_cc() {
 	command -v cc >/dev/null 2>&1 \

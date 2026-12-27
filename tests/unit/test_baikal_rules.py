@@ -41,13 +41,13 @@ MAX_PAYLOAD = int(LIMITS["ATV_LIMIT_PAYLOAD_BYTES"])
 
 def _define(name: str, text: str | None = None) -> str:
     text = BUILD_ID.read_text() if text is None else text
-    m = re.search(rf'^#define {name} "([^"]*)"$', text, re.M)
+    m = re.search(rf'^#define {name} "([^"]*)"$', text, re.MULTILINE)
     assert m, f"{name} missing from build-id.h"
     return m.group(1)
 
 
 def _flag(name: str) -> int:
-    m = re.search(rf"^#define {name} (\d+)$", BUILD_ID.read_text(), re.M)
+    m = re.search(rf"^#define {name} (\d+)$", BUILD_ID.read_text(), re.MULTILINE)
     assert m, f"{name} missing from build-id.h"
     return int(m.group(1))
 
@@ -74,13 +74,12 @@ def test_known_good_b281_stamp_is_the_reference_length():
 
 def _run_guard(root: Path) -> subprocess.CompletedProcess:
     src = BUILD_LIVE.read_text()
-    m = re.search(r"^atv_build_stamp_guard\(\) \{.*?^\}$", src, re.M | re.S)
+    m = re.search(r"^atv_build_stamp_guard\(\) \{.*?^\}$", src, re.MULTILINE | re.DOTALL)
     assert m, "atv_build_stamp_guard missing from android-tv-build-live.sh"
     return subprocess.run(
         ["bash", "-c", LIMITS_ENV.read_text() + m.group(0) + "\natv_build_stamp_guard"],
         env={"ROOT": str(root), "PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20, check=False)
 
 
 def _fake_root(tmp_path: Path, bid: str, ver: str = "01.97") -> Path:
@@ -127,16 +126,18 @@ def test_guard_runs_at_start_of_release():
 
 # --- loader: the wlanbt reset under MINIMAL did not boot (b283) ---
 
-def test_wlanbt_reset_never_enabled_silently():
-    # b283/b284 blamed the reset, but long stamps killed them; b297 tests it alone.
-    # It may be on only when the current build's history entry says so.
-    v = _flag("ATV_WLANBT_RESET")
-    assert v in (0, 1)
-    if v:
-        s = BUILD_ID.read_text()
-        bid = re.search(r'ATV_BUILD_ID "1\.1-(b\d{3})-', s).group(1)
-        entry = s[s.index(f"/* {bid}:"):][:600]
-        assert "ATV_WLANBT_RESET 1" in entry
+def test_wlanbt_reset_stays_off():
+    # The loader wlanbt reset under MINIMAL killed boot pre-/init three times:
+    # b234, b283 and b297 (twice, 2nd from a full power-off, nothing else changed).
+    assert _flag("ATV_WLANBT_RESET") == 0
+
+
+def test_feature_builds_cannot_change_boot_files():
+    s = (ROOT / "scripts" / "atv-build-k1.sh").read_text()
+    for f in ("bzImage-baikal", "bootargs.txt", "vram.txt", "linux.elf", "kexec/PS4_11_00/kexec.bin"):
+        assert f in s
+    assert 'ATV_BOOT_EXPERIMENT:-0}" != 1' in s and "exit 3" in s
+    assert s.index("boot files unchanged") < s.index("build/pkg-archive")  # checked before the PKG is kept
 
 
 def test_wlanbt_flag_is_mirrored_into_kexec_cflags():
@@ -223,7 +224,7 @@ SHIPPED = [RUNTIME, REL / "runtime-probe", REL / "source",
            REL / "loader-source" / "linux" / "ps4-kexec-common", BAIKAL]
 PRIVATE_PATTERNS = {
     "LAN IP": re.compile(r"\b(10\.0\.1\.\d+|192\.168\.\d+\.\d+)\b"),
-    "MAC address": re.compile(r"\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b", re.I),
+    "MAC address": re.compile(r"\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b", re.IGNORECASE),
     "home path": re.compile(r"/Users/[A-Za-z]+/"),
     "SSH public key": re.compile(r"ssh-(ed25519|rsa) AAAA"),
     "private key": re.compile(r"BEGIN [A-Z ]*PRIVATE KEY"),
@@ -296,7 +297,7 @@ def test_edition_stays_32_gib():
 
 def _size_guard_src() -> str:
     src = BUILD_LIVE.read_text()
-    m = re.search(r"^atv_size_ceiling_guard\(\) \{.*?^\}$", src, re.M | re.S)
+    m = re.search(r"^atv_size_ceiling_guard\(\) \{.*?^\}$", src, re.MULTILINE | re.DOTALL)
     assert m, "atv_size_ceiling_guard missing"
     return m.group(0)
 
@@ -315,7 +316,7 @@ def _run_size_guard(tmp_path: Path, phase: str, initrd_bytes: int = 0, payload: 
     env = {"ROOT": str(tmp_path), "PKG": str(pkg), "PATH": "/usr/bin:/bin"}
     if allow:
         env["ATV_ALLOW_SIZE_GROWTH"] = "1"
-    return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+    return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=30, check=False)
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
@@ -354,7 +355,7 @@ START = RUNTIME / "usr" / "sbin" / "androidtv-ps4-start"
 
 def test_shipped_props_keep_fingerprint_for_play():
     p = (RUNTIME / "opt" / "androidtv-ps4" / "system-build.prop").read_text()
-    assert re.search(r"^ro\.build\.fingerprint=google/mustang/", p, re.M)
+    assert re.search(r"^ro\.build\.fingerprint=google/mustang/", p, re.MULTILINE)
 
 
 
@@ -529,7 +530,7 @@ def test_secret_scan_text_mode_and_positive_control():
 def test_secret_scan_catches_planted_hit(tmp_path):
     f = tmp_path / "blob.bin"
     f.write_bytes(b"\x00\x01binary ghp_" + b"A" * 24 + b"\x00")
-    r = subprocess.run(["bash", str(SCAN), str(f)], capture_output=True, text=True)
+    r = subprocess.run(["bash", str(SCAN), str(f)], capture_output=True, text=True, check=False)
     assert r.returncode == 1, r.stdout + r.stderr
 
 
@@ -553,7 +554,7 @@ def test_build_k1_keeps_every_pkg():
 
 def test_personal_scan_patterns_stay_local():
     # Name/email patterns must never be committed to the public repo.
-    r = subprocess.run(["git", "check-ignore", "-q", "tools/secret-scan.private"], cwd=ROOT)
+    r = subprocess.run(["git", "check-ignore", "-q", "tools/secret-scan.private"], cwd=ROOT, check=False)
     assert r.returncode == 0
     assert "tools/secret-scan.private" in SCAN.read_text()
 
@@ -561,7 +562,7 @@ def test_personal_scan_patterns_stay_local():
 def test_overlay_shell_loggers_never_shadow_log():
     # A shell function named `log` that calls Android's `log` binary recurses forever.
     for sh in (OVERLAY_SYS / "bin").glob("*.sh"):
-        assert not re.search(r"^\s*log\s*\(\)", sh.read_text(), re.M), sh.name
+        assert not re.search(r"^\s*log\s*\(\)", sh.read_text(), re.MULTILINE), sh.name
 
 
 def test_wifi_handoff_loads_stainfo_and_logs_to_logcat():
@@ -589,7 +590,7 @@ def _run_atv_log(tmp_path, args, stdin=""):
     (fake / "log").chmod(0o755)
     env = {"PATH": f"{fake}:/usr/bin:/bin", "LOGCAT": str(tmp_path / "logcat.txt")}
     r = subprocess.run(["sh", str(STAGING_SYS / "bin" / "atv-log"), *args],
-                       input=stdin, capture_output=True, text=True, env=env)
+                       input=stdin, capture_output=True, text=True, env=env, check=False)
     lc = (tmp_path / "logcat.txt").read_text() if (tmp_path / "logcat.txt").exists() else ""
     return r, lc
 
@@ -642,7 +643,7 @@ def test_cec_patch_never_completes_under_the_core_lock(tmp_path):
         pytest.skip("sibling ps4-linux-pro source not present")
     shutil.copy(src, tmp_path / "ps4_cec.c")
     r = subprocess.run(["patch", "-d", str(tmp_path), "-p1", "--forward", "-i", str(patch)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stdout + r.stderr
     c = (tmp_path / "ps4_cec.c").read_text()
     body = c[c.index("static int ps4_cec_adap_transmit"):c.index("static const struct cec_adap_ops")]
@@ -656,5 +657,43 @@ def test_stage_test_procedure_is_read_mostly():
     for bad in ("insmod", "remount", "/system/bin/atv-log#/system", "mount -o"):
         assert bad not in s, bad
     r = subprocess.run(["bash", str(ROOT / "scripts" / "atv-overlay-stage-test.sh"), "bogus"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, check=False)
     assert r.returncode == 2
+
+
+def test_dns_autofix_respects_user_and_undoes_itself():
+    s = (STAGING_SYS / "bin" / "atv-dns-autofix.sh").read_text()
+    assert "null|'') ;;" in s  # acts only when the user never chose a mode
+    assert "atv_dns_autofix" in s and "settings delete global private_dns_mode" in s
+    assert "/system/bin/atv-log" in s and s.rstrip().endswith("exit 0")
+    assert "on property:sys.boot_completed=1" in (STAGING_SYS / "etc" / "init" / "atv-dns-autofix.rc").read_text()
+
+
+def test_remote_and_google_check_tools():
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "atv-remote.sh"), "bogus"], capture_output=True, text=True, check=False)
+    assert r.returncode == 2
+    s = (ROOT / "scripts" / "atv-remote.sh").read_text()
+    assert "screencap -p /data/local/tmp/" in s  # exec-out screencap mixes Mesa warnings into the PNG
+    g = (ROOT / "scripts" / "atv-google-check.sh").read_text()
+    assert "google.com/android/uncertified" in g and "dnsresolver" in g
+    assert ">>" not in g.split("\n", 15)[-1]  # prints only; writes no log or file
+
+
+def test_mlbb_has_a_tv_home_tile():
+    rows = [l.split("\t") for l in (ROOT / "apps" / "tv-shims" / "targets.tsv").read_text().splitlines()
+            if l and not l.startswith("#")]
+    assert any(r[2] == "com.mobile.legends" for r in rows)
+    assert len({r[0] for r in rows}) == len(rows)  # unique shim packages
+
+
+def test_one_lint_gate_pinned_with_controls():
+    s = (ROOT / "scripts" / "atv-lint.sh").read_text()
+    assert re.search(r'SHELLCHECK_IMAGE="koalaman/shellcheck@sha256:[0-9a-f]{64}"', s)
+    assert re.search(r'RUFF_IMAGE="ghcr.io/astral-sh/ruff@sha256:[0-9a-f]{64}"', s)
+    assert "LINTER BROKEN" in s and "-S warning" in s
+    assert re.search(r"^FROZEN='\^releases/release-1\\\.0/runtime/'$", s, re.MULTILINE)  # only the frozen sources skip
+    assert "mapfile" not in s.replace("no mapfile", "")  # macOS bash 3.2
+    # one Python lint config, nowhere else
+    assert (ROOT / "ruff.toml").is_file()
+    for other in ("pyproject.toml", ".ruff.toml", "setup.cfg", ".flake8", "tox.ini"):
+        assert not (ROOT / other).exists(), other

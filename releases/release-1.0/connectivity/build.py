@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
+import argparse
+import subprocess
+import zipfile
 from pathlib import Path
-import argparse,subprocess,zipfile
+
 p=argparse.ArgumentParser();p.add_argument('--android-jar',type=Path,required=True);p.add_argument('--tools',type=Path,required=True);p.add_argument('--build',type=Path,required=True);p.add_argument('--keystore',type=Path,required=True);p.add_argument('--password-file',type=Path,required=True);a=p.parse_args()
 s=Path(__file__).resolve().parent;b=a.build.resolve();(b/'classes').mkdir(parents=True,exist_ok=True);(b/'dex').mkdir(exist_ok=True)
 def run(cmd):subprocess.run([str(x) for x in cmd],check=True)

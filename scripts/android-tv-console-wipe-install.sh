@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Remove HDD install state so the next app open runs a full Android TV setup.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${PS4_HOST:-10.0.1.23}"
 PORT="${PS4_FTP_PORT:-2121}"
 BASE="ftp://${HOST}:${PORT}"

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced inside Docker (-v repo:/work). apt-utils + quiet apt (no debconf spam).
 export DEBIAN_FRONTEND=noninteractive
 export DEBCONF_NONINTERACTIVE_SEEN=true
@@ -21,9 +22,8 @@ docker_apt_ensure() {
 	fi
 	# Seed apt-utils via .deb when possible (fewer debconf paths than full install transaction).
 	if command -v apt-get >/dev/null 2>&1; then
-		local debdir tmpdeb
+		local debdir
 		debdir="$(mktemp -d)"
-		tmpdeb="$(mktemp)"
 		if apt-get update -qq 2>&1 | _docker_apt_sink \
 			&& apt-get install -y -qq --download-only --no-install-recommends -o Dir::Cache::archives="$debdir" apt-utils 2>&1 | _docker_apt_sink; then
 			deb="$(find "$debdir" -maxdepth 1 -name 'apt-utils_*.deb' 2>/dev/null | head -1)"
@@ -40,7 +40,7 @@ docker_apt_ensure() {
 
 docker_apt_update() {
 	docker_apt_ensure
-	apt-get update -qq "$@" 2>&1 | _docker_apt_sink
+	apt-get update -qq 2>&1 | _docker_apt_sink
 }
 
 docker_apt_install() {
