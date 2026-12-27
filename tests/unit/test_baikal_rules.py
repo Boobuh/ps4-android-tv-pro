@@ -134,10 +134,11 @@ def test_wlanbt_reset_stays_off():
     assert _flag("ATV_WLANBT_RESET") == 0
 
 
-def test_stock_baikal_msi_step_is_plumbed_and_off():
+def test_stock_baikal_msi_step_is_plumbed_and_on():
     # Disassembly of linux-pro's linux-1024mb.elf (kexec_1100): IOMMU off, then
     # disableMSI on Baikal funcs 0-7, then VRAM + GPU reset; hook calls wlanbt(2).
-    assert _flag("ATV_STOCK_BAIKAL_MSI") == 0
+    # b306 boot experiment: on (deaths track Orbis memory state, not the payload size).
+    assert _flag("ATV_STOCK_BAIKAL_MSI") == 1
     src = (REL / "build-kexec.py").read_text()
     assert "'ATV_STOCK_BAIKAL_MSI'" in src and "-DATV_STOCK_BAIKAL_MSI=" in src
     c = (REL / "loader-source" / "linux" / "ps4-kexec-common" / "linux_boot.c").read_text()

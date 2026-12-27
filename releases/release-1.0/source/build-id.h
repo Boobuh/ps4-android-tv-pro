@@ -1,8 +1,16 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b305-logbox"
+#define ATV_BUILD_ID "1.1-b306-msioff"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.14"
-/* b305: announced launcher experiment (eboot UI only) on top of b304: the boot panel's
+#define ATV_APP_VER "02.15"
+/* b306: ANNOUNCED BOOT EXPERIMENT on b305: the stock linux-1024mb MSI-off step (Baikal
+ * funcs 0-7, between IOMMU off and the VRAM/GPU reset), ATV_STOCK_BAIKAL_MSI 1, nothing
+ * else. Why: 8 of 9 launches died pre-/init when Orbis had "no free block" at launch,
+ * including b302 itself (booted first try earlier from a "block free" state), so the
+ * console's state decides; the stock loader, which boots from dirty states, quiesces the
+ * southbridge devices and ours did not. The payload grows past 1,024,241 B; that limit
+ * came from b283-b286, whose deaths the state explains as well (size guard overridden).
+ * Read every launch together with its free-block line.
+ * b305: announced launcher experiment (eboot UI only) on top of b304: the boot panel's
  * on-screen log box has fixed slots from stage 1 on (status 1 line, detail 2 lines, log
  * 9 lines at 26 px), so it no longer moves or cuts the stage 7-9 text to 5 lines.
  * Linux boot files (kernel, initramfs, bootargs, payload, kexec) byte-identical to b302.
@@ -119,7 +127,7 @@
 /* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
 #define ATV_WLANBT_RESET 0
 /* Stock linux-1024mb Baikal step missing from ours: MSI off on funcs 0-7 (see linux_boot.c). */
-#define ATV_STOCK_BAIKAL_MSI 0
+#define ATV_STOCK_BAIKAL_MSI 1
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0
