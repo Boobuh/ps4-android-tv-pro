@@ -754,8 +754,10 @@ def test_boot_timing_spots_logs_left_over_from_an_earlier_boot(tmp_path):
     out = _timing(d)
     assert "launched:         1.1-b998-testing" in out and "1.1-b999-testing (left over" in out
     assert "verdict:          DIED BEFORE /init" in out and "first frame" not in out
-    (d / "launcher.log").write_text("Android TV for PS4 1.1-b999-testing\n")  # same launch: normal report
-    assert "first frame:      70.84 s" in _timing(d)
+    (d / "launcher.log").write_text("Android TV for PS4 1.1-b999-testing\n")  # same build relaunched (b302 retry)
+    assert "verdict:          DIED BEFORE /init" in _timing(d)
+    (d / "progress.log").write_text("[Android setup 41.47s] Starting Android graphics at up to 60 Hz; waiting\n")
+    assert "first frame:      70.84 s" in _timing(d)  # Linux wrote this launch's logs: normal report
 
 
 def test_boot_timing_reports_the_failsafe_margin(tmp_path):

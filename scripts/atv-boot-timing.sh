@@ -20,17 +20,21 @@ num() { [[ -f $2 ]] || return 0; sed -n "$1" "$2" | head -n 1; }
 
 build=$(num 's/.*androidtv\.boot_id=\([^ ]*\).*/\1/p' "$d/cmdline.txt")
 limit=$(num 's/.*androidtv\.hdmi_failsafe=\([0-9][0-9]*\).*/\1/p' "$d/cmdline.txt")
-# The launch these logs belong to (b303 try 1, 2026-12-27: Linux died before
-# /init, and the leftover files of the boot before looked like a good boot).
+# The launch these logs belong to. The launcher clears progress.log to
+# "orbis-pre-jump-cleared" before the jump; if Linux never wrote to it, Linux
+# died before /init and every other file is left over from an earlier boot
+# (b303 tries 1-3 and a b302 retry, 2026-12-27, read like good boots).
 launched=$(num 's/^Android TV for PS4 \([^ ]*\).*/\1/p' "$d/launcher.log")
+if grep -q 'orbis-pre-jump-cleared' "$d/progress.log" 2>/dev/null && ! grep -q 'Android setup' "$d/progress.log"; then
+ echo "launched:         ${launched:-?}"
+ echo "Linux logs from:  ${build:-none} (left over from an earlier boot)"
+ echo "verdict:          DIED BEFORE /init (launcher handed off; Linux wrote no logs for this launch)"
+ exit 0
+fi
 if [[ -n $launched && $launched != "${build:-}" ]]; then
  echo "launched:         $launched"
  echo "Linux logs from:  ${build:-none} (left over from an earlier boot)"
- if grep -q 'orbis-pre-jump-cleared' "$d/progress.log" 2>/dev/null && ! grep -q 'Android setup' "$d/progress.log"; then
-  echo "verdict:          DIED BEFORE /init (launcher handed off; Linux wrote no logs for this launch)"
- else
-  echo "verdict:          UNKNOWN (no Linux logs for this launch)"
- fi
+ echo "verdict:          UNKNOWN (no Linux logs for this launch)"
  exit 0
 fi
 gfx=$(num 's/^\[Android setup \([0-9.]*\)s\] Starting Android graphics.*/\1/p' "$d/progress.log")
