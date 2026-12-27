@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build every static helper in releases/release-1.0/tools/<name>/<name>.c (the
 # one procedure), x86_64, static, so they run on Android with no libraries.
+# A tool that needs libraries lists them in <name>/<name>.libs (linked statically
+# from Ubuntu's -dev packages, e.g. atv-pad-audio: libopus, libsbc).
 # Output: build/runtime-tools/<name>. The tools the HDD overlay ships (SHIPPED)
 # are also copied to releases/release-1.0/hdd-overlay/system/bin/, so the
 # committed binaries always come from the committed sources.
@@ -18,12 +20,15 @@ docker run -i --rm --platform=linux/amd64 -v "$SRC:/src:ro" -v "$OUT:/out" \
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get -qq update </dev/null >/dev/null
-apt-get -qq install -y gcc libc6-dev linux-libc-dev file </dev/null >/dev/null 2>&1
+apt-get -qq install -y gcc libc6-dev linux-libc-dev file libopus-dev libsbc-dev </dev/null >/dev/null 2>&1
 for d in /src/*/; do
 	n=$(basename "$d")
 	[ -f "$d/$n.c" ] || continue
 	rm -f "/out/$n"
-	gcc -static -O2 -Wall -Wextra -Werror -o "/out/$n" "$d/$n.c"
+	libs=""
+	[ -f "$d/$n.libs" ] && libs=$(cat "$d/$n.libs")
+	# shellcheck disable=SC2086  # one word per library
+	gcc -static -O2 -Wall -Wextra -Werror -o "/out/$n" "$d/$n.c" $libs
 	strip "/out/$n"
 	file "/out/$n"
 done

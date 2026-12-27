@@ -1,0 +1,514 @@
+/* atv-pad-audio: PlayStation pad speaker (DualSense, DualShock 4) and DualSense
+ * microphone over Bluetooth on Android (roadmap T24). A port of the protocol that
+ * ps4-linux-pro proved on this console's kernel (docs/PS4-DUALSENSE-AUDIO.md
+ * there, 2026-12-22: speaker heard, mic 30 s continuous): same report bytes, same
+ * Opus/SBC settings, same 512-frame pacing and preroll.
+ *
+ * Bluetooth has no A2DP or HFP on these pads. Audio travels inside vendor HID
+ * reports on the pad's hidraw node, which Android's Bluetooth stack creates
+ * through uhid; every Bluetooth output report ends in a CRC32 (LE) over 0xA2 +
+ * the report.
+ *   DualSense (054C:0CE6, Edge 0DF2): speaker = output 0x36 (398 B) with one 10 ms
+ *     stereo Opus frame (48 kHz, CBR 160 kbit/s = 200 B), one report per
+ *     512/48000 s; setup = output 0x31 (78 B). Mic = input 0x31 whose byte 1 has
+ *     low nibble 2: bytes 3..73 are one 10 ms mono Opus packet; it flows only
+ *     while each 0x36 carries config mask 0xFF.
+ *   DualShock 4 (054C:05C4, 09CC): speaker only = output 0x17 (462 B) with four
+ *     SBC frames (32 kHz, dual channel, 16 blocks, 8 subbands, loudness,
+ *     bitpool 25 = 112 B each) per 16 ms; armed and disarmed by output 0x11.
+ *
+ * Step 1 (this file): live proofs on the console, with nothing in the overlay
+ * until they pass (guardrail).
+ *   atv-pad-audio probe                        list Bluetooth PlayStation pads
+ *   atv-pad-audio tone [SECONDS] [hidrawN]     beeps on the pad's speaker
+ *   atv-pad-audio mic SECONDS OUT [hidrawN]    DualSense mic to OUT (s16le,
+ *                                              48 kHz, mono) + level summary
+ * During "mic" the pad's input node is grabbed (EVIOCGRAB): mic frames reuse
+ * report 0x31, which the kernel's generic HID driver would turn into phantom
+ * button presses in Android (ps4-linux-pro NEVER-AGAIN 2026-12-22, Wine/WoW).
+ * Plain lines on stdout; the overlay runs it through the one logger.
+ * Protocol facts from GeorgLegato/LinuxAudio4Dualsense5, lorek123/
+ * dualsense-linux-tools, eknowledger/padspeaker and theg4sh/dualshock-sound, as
+ * documented in ps4-linux-pro; this is an independent implementation. */
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <math.h>
+#include <opus/opus.h>
+#include <poll.h>
+#include <sbc/sbc.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
+
+enum pad_kind { PAD_NONE, PAD_DUALSENSE, PAD_DS4 };
+
+struct pad {
+	enum pad_kind kind;
+	char node[32];       /* hidrawN */
+	char path[48];       /* /dev/hidrawN */
+	int fd;
+	unsigned seq, counter;
+	long drops;
+};
+
+/* ------------------------------------------------------------------ CRC32 */
+static uint32_t crc_table[256];
+
+static void crc_init(void)
+{
+	for (uint32_t i = 0; i < 256; i++) {
+		uint32_t c = i;
+		for (int k = 0; k < 8; k++)
+			c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+		crc_table[i] = c;
+	}
+}
+
+/* Bluetooth output reports end in CRC32 (LE) over 0xA2 + the report bytes. */
+static void put_bt_crc(uint8_t *r, size_t len_before_crc)
+{
+	uint32_t c = 0xFFFFFFFFu;
+	c = crc_table[(c ^ 0xA2) & 0xFF] ^ (c >> 8);
+	for (size_t i = 0; i < len_before_crc; i++)
+		c = crc_table[(c ^ r[i]) & 0xFF] ^ (c >> 8);
+	c ^= 0xFFFFFFFFu;
+	for (int i = 0; i < 4; i++)
+		r[len_before_crc + i] = (uint8_t)(c >> (8 * i));
+}
+
+/* ------------------------------------------------------------------ pads */
+static enum pad_kind kind_of(const char *node)
+{
+	char p[128], line[160];
+	snprintf(p, sizeof(p), "/sys/class/hidraw/%s/device/uevent", node);
+	FILE *f = fopen(p, "r");
+	if (!f)
+		return PAD_NONE;
+	enum pad_kind k = PAD_NONE;
+	while (fgets(line, sizeof(line), f)) {
+		if (strncmp(line, "HID_ID=0005:", 12))  /* Bluetooth only: USB pads are audio cards */
+			continue;
+		for (char *c = line; *c; c++)
+			if (*c >= 'a' && *c <= 'f')
+				*c -= 32;
+		if (strstr(line, ":0000054C:00000CE6") || strstr(line, ":0000054C:00000DF2"))
+			k = PAD_DUALSENSE;
+		else if (strstr(line, ":0000054C:000005C4") || strstr(line, ":0000054C:000009CC"))
+			k = PAD_DS4;
+	}
+	fclose(f);
+	return k;
+}
+
+static const char *kind_name(enum pad_kind k)
+{
+	return k == PAD_DUALSENSE ? "DualSense" : k == PAD_DS4 ? "DualShock 4" : "none";
+}
+
+/* The given hidrawN, or the first Bluetooth PlayStation pad. */
+static int find_pad(struct pad *p, const char *want)
+{
+	memset(p, 0, sizeof(*p));
+	p->fd = -1;
+	DIR *d = opendir("/sys/class/hidraw");
+	if (!d)
+		return -1;
+	struct dirent *e;
+	while ((e = readdir(d))) {
+		if (strncmp(e->d_name, "hidraw", 6) || (want && strcmp(want, e->d_name)))
+			continue;
+		enum pad_kind k = kind_of(e->d_name);
+		if (k == PAD_NONE)
+			continue;
+		p->kind = k;
+		snprintf(p->node, sizeof(p->node), "%.31s", e->d_name);
+		snprintf(p->path, sizeof(p->path), "/dev/%s", p->node);
+		break;
+	}
+	closedir(d);
+	return p->kind == PAD_NONE ? -1 : 0;
+}
+
+static void pad_write(struct pad *p, const uint8_t *r, size_t n)
+{
+	if (write(p->fd, r, n) != (ssize_t)n)
+		p->drops++;  /* Bluetooth queue full for a moment: drop this report */
+}
+
+/* ------------------------------------------------------------------ DualSense */
+#define DS_REPORT 398
+#define OPUS_FRAMES 480   /* 10 ms at 48 kHz */
+#define OPUS_BYTES 200    /* CBR 160 kbit/s */
+#define BLOCK 512         /* stereo frames per report: sets the pace */
+#define DS_PREROLL 24     /* silent reports before audio (no start pop) */
+#define DS_MIC_VOLUME 40  /* 64 clipped normal speech at full scale (linux-pro) */
+
+/* DualSense common output state (63 B) carried in every 0x36, as sniffed. */
+static const uint8_t ds_snapshot_set[][2] = {
+	{0, 0xFD}, {1, 0xE3}, {4, 0x7F}, {5, 0x64}, {7, 0x09}, {9, 0x10},
+	{37, 0x0A}, {38, 0x04}, {42, 0x01}, {46, 0xFF},
+};
+
+static void ds_setup(struct pad *p)
+{
+	uint8_t r[78] = {0};
+	r[0] = 0x31;
+	r[1] = (uint8_t)((p->seq++ & 0x0F) << 4);
+	r[2] = 0x10;
+	r[3] = 0xA0;  /* valid: audio_control + speaker_volume */
+	r[4] = 0x80;  /* valid: audio_control2 */
+	r[8] = 0x64;  /* speaker volume */
+	r[10] = 0x30; /* path: speaker */
+	r[40] = 0x02; /* preamp (the speaker is quiet without it) */
+	put_bt_crc(r, 74);
+	pad_write(p, r, sizeof(r));
+}
+
+static void ds_send(struct pad *p, const uint8_t *opus, int n, int mic)
+{
+	uint8_t r[DS_REPORT] = {0};
+	r[0] = 0x36;
+	r[1] = (uint8_t)((p->seq++ & 0x0F) << 4);
+	r[2] = 0x91; r[3] = 7;                     /* config sub-packet */
+	r[4] = mic ? 0xFF : 0xFE;                  /* 0xFF: speaker + mic */
+	memset(r + 5, 0x40, 5);
+	r[10] = (uint8_t)p->counter++;
+	r[11] = 0x90; r[12] = 63;                  /* state sub-packet */
+	for (size_t i = 0; i < sizeof(ds_snapshot_set) / sizeof(ds_snapshot_set[0]); i++)
+		r[13 + ds_snapshot_set[i][0]] = ds_snapshot_set[i][1];
+	if (mic) {
+		r[13 + 6] = DS_MIC_VOLUME;
+		r[13 + 9] = 0x00;                  /* clear the mic-mute power-save bit */
+	}
+	r[76] = 0x92; r[77] = 64;                  /* haptics sub-packet: silent */
+	r[142] = 0x93; r[143] = OPUS_BYTES;        /* speaker sub-packet (0x96: headphone jack) */
+	if (n > 0)
+		memcpy(r + 144, opus, (size_t)(n > OPUS_BYTES ? OPUS_BYTES : n));
+	put_bt_crc(r, DS_REPORT - 4);
+	pad_write(p, r, sizeof(r));
+}
+
+static OpusEncoder *ds_encoder(void)
+{
+	int err = 0;
+	OpusEncoder *e = opus_encoder_create(48000, 2, OPUS_APPLICATION_AUDIO, &err);
+	if (!e || err != OPUS_OK)
+		return NULL;
+	opus_encoder_ctl(e, OPUS_SET_BITRATE(OPUS_BYTES * 8 * 100));
+	opus_encoder_ctl(e, OPUS_SET_VBR(0));
+	opus_encoder_ctl(e, OPUS_SET_COMPLEXITY(0));
+	opus_encoder_ctl(e, OPUS_SET_EXPERT_FRAME_DURATION(OPUS_FRAMESIZE_10_MS));
+	return e;
+}
+
+/* 512 stereo frames -> 480, downmixed to mono on both channels (one speaker). */
+static void ds_resample(const int16_t *in, int16_t *out)
+{
+	for (int i = 0; i < OPUS_FRAMES; i++) {
+		double x = i * 511.0 / 479.0;
+		int j = (int)x, k = j < 511 ? j + 1 : j;
+		double f = x - j;
+		double a = (in[2 * j] + in[2 * j + 1]) * 0.5, b = (in[2 * k] + in[2 * k + 1]) * 0.5;
+		out[2 * i] = out[2 * i + 1] = (int16_t)(a + (b - a) * f);
+	}
+}
+
+/* ------------------------------------------------------------------ DualShock 4 */
+#define DS4_REPORT 462
+#define DS4_RATE 32000
+#define DS4_PREROLL 4
+#define DS4_VOLUME 0x4F   /* hardware maximum */
+
+static void ds4_control(struct pad *p, int armed)
+{
+	uint8_t r[78] = {0};
+	r[0] = 0x11; r[1] = 0xC0;                  /* HID + CRC */
+	if (armed) {
+		r[2] = 0xA0; r[3] = 0xB0;          /* audio on; valid: headset L/R + speaker volume */
+		r[21] = r[22] = DS4_VOLUME;        /* headphone L/R */
+		r[24] = DS4_VOLUME;                /* speaker */
+	}
+	put_bt_crc(r, 74);
+	pad_write(p, r, sizeof(r));
+}
+
+static int ds4_send(struct pad *p, sbc_t *sbc, const int16_t *block)
+{
+	uint8_t r[DS4_REPORT] = {0};
+	r[0] = 0x17; r[1] = 0x40; r[2] = 0xA0;
+	r[3] = (uint8_t)p->counter; r[4] = (uint8_t)(p->counter >> 8);
+	r[5] = 0x02;                               /* speaker (0x24: headphone jack) */
+	size_t off = 6;
+	for (int f = 0; f < 4; f++) {
+		ssize_t written = 0;
+		ssize_t used = sbc_encode(sbc, block + f * 128 * 2, 128 * 2 * 2, r + off, sizeof(r) - off - 4, &written);
+		if (used <= 0 || written != 112)
+			return -1;
+		off += (size_t)written;
+	}
+	p->counter += 4;
+	put_bt_crc(r, DS4_REPORT - 4);
+	pad_write(p, r, sizeof(r));
+	return 0;
+}
+
+static void ds4_sbc(sbc_t *s)
+{
+	sbc_init(s, 0);
+	s->frequency = SBC_FREQ_32000;
+	s->blocks = SBC_BLK_16;
+	s->subbands = SBC_SB_8;
+	s->mode = SBC_MODE_DUAL_CHANNEL;
+	s->allocation = SBC_AM_LOUDNESS;
+	s->bitpool = 25;
+	s->endian = SBC_LE;
+}
+
+/* ------------------------------------------------------------------ pacing */
+static void add_ns(struct timespec *t, long ns)
+{
+	t->tv_nsec += ns;
+	while (t->tv_nsec >= 1000000000L) {
+		t->tv_nsec -= 1000000000L;
+		t->tv_sec++;
+	}
+}
+
+static long ms_until(const struct timespec *t)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	long ms = (t->tv_sec - now.tv_sec) * 1000 + (t->tv_nsec - now.tv_nsec) / 1000000;
+	return ms < 0 ? 0 : ms;
+}
+
+/* Beeps: 0.4 s of 660 Hz, 0.6 s of silence, at a modest level. */
+static void tone_block(int16_t *b, int rate, long *phase)
+{
+	for (int i = 0; i < BLOCK; i++, (*phase)++) {
+		long in_second = *phase % rate;
+		double v = in_second < rate * 4 / 10 ? 9000.0 * sin(2 * M_PI * 660.0 * (double)*phase / rate) : 0;
+		b[2 * i] = b[2 * i + 1] = (int16_t)v;
+	}
+}
+
+/* ------------------------------------------------------------------ commands */
+static int cmd_probe(void)
+{
+	DIR *d = opendir("/sys/class/hidraw");
+	int n = 0;
+	struct dirent *e;
+	while (d && (e = readdir(d))) {
+		if (strncmp(e->d_name, "hidraw", 6))
+			continue;
+		enum pad_kind k = kind_of(e->d_name);
+		if (k != PAD_NONE) {
+			printf("pad %s: %s over Bluetooth (speaker%s)\n", e->d_name, kind_name(k),
+			       k == PAD_DUALSENSE ? " + mic" : " only");
+			n++;
+		}
+	}
+	if (d)
+		closedir(d);
+	if (!n)
+		printf("no Bluetooth DualSense or DualShock 4 connected\n");
+	return n ? 0 : 1;
+}
+
+static int cmd_tone(struct pad *p, int seconds)
+{
+	int rate = p->kind == PAD_DUALSENSE ? 48000 : DS4_RATE;
+	long period = (long)(1e9 * BLOCK / rate);
+	long reports = (long)seconds * rate / BLOCK, phase = 0;
+	int16_t block[BLOCK * 2], frame[OPUS_FRAMES * 2] = {0};
+	uint8_t opus[OPUS_BYTES], silence[OPUS_BYTES];
+	OpusEncoder *enc = NULL;
+	sbc_t sbc;
+	int ns = 0;
+	if (p->kind == PAD_DUALSENSE) {
+		if (!(enc = ds_encoder()))
+			return printf("opus encoder failed\n"), 1;
+		ns = opus_encode(enc, frame, OPUS_FRAMES, silence, OPUS_BYTES);
+		ds_setup(p);
+	} else {
+		ds4_sbc(&sbc);
+		ds4_control(p, 1);
+	}
+	struct timespec next;
+	clock_gettime(CLOCK_MONOTONIC, &next);
+	int preroll = p->kind == PAD_DUALSENSE ? DS_PREROLL : DS4_PREROLL;
+	for (long i = 0; i < preroll + reports; i++) {
+		add_ns(&next, period);
+		if (p->kind == PAD_DUALSENSE) {
+			if (i < preroll) {
+				ds_send(p, silence, ns, 0);
+			} else {
+				tone_block(block, rate, &phase);
+				ds_resample(block, frame);
+				int n = opus_encode(enc, frame, OPUS_FRAMES, opus, OPUS_BYTES);
+				ds_send(p, n > 0 ? opus : silence, n > 0 ? n : ns, 0);
+			}
+		} else {
+			if (i < preroll)
+				memset(block, 0, sizeof(block));
+			else
+				tone_block(block, rate, &phase);
+			if (ds4_send(p, &sbc, block))
+				return printf("sbc encoder failed\n"), 1;
+		}
+		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+	}
+	if (p->kind == PAD_DS4) {
+		ds4_control(p, 0);
+		sbc_finish(&sbc);
+	} else {
+		opus_encoder_destroy(enc);
+	}
+	printf("tone: %s %s, %d s, %ld reports, %ld dropped\n", kind_name(p->kind), p->node, seconds,
+	       preroll + reports, p->drops);
+	return p->drops * 10 > reports ? 1 : 0;
+}
+
+/* The pad's evdev node, grabbed while mic frames flow (no phantom presses). */
+static int grab_input(const char *node)
+{
+	char dir[128], path[512];
+	snprintf(dir, sizeof(dir), "/sys/class/hidraw/%s/device/input", node);
+	DIR *d = opendir(dir);
+	struct dirent *e, *f;
+	while (d && (e = readdir(d))) {
+		if (strncmp(e->d_name, "input", 5))
+			continue;
+		snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+		DIR *d2 = opendir(path);
+		while (d2 && (f = readdir(d2))) {
+			if (strncmp(f->d_name, "event", 5))
+				continue;
+			snprintf(path, sizeof(path), "/dev/input/%s", f->d_name);
+			int fd = open(path, O_RDONLY | O_CLOEXEC);
+			if (fd >= 0 && ioctl(fd, EVIOCGRAB, 1) == 0) {
+				printf("mic: %s grabbed while the mic is on (no phantom presses)\n", path);
+				closedir(d2);
+				closedir(d);
+				return fd;
+			}
+			if (fd >= 0)
+				close(fd);
+		}
+		if (d2)
+			closedir(d2);
+	}
+	if (d)
+		closedir(d);
+	return -1;
+}
+
+static int cmd_mic(struct pad *p, int seconds, const char *out_path)
+{
+	if (p->kind != PAD_DUALSENSE)
+		return printf("mic: %s has no built-in mic\n", kind_name(p->kind)), 1;
+	int grab = grab_input(p->node);
+	if (grab < 0)
+		return printf("mic: could not grab the pad's input node; not starting (phantom presses)\n"), 1;
+	FILE *out = fopen(out_path, "wb");
+	if (!out)
+		return printf("mic: cannot write %s: %s\n", out_path, strerror(errno)), close(grab), 1;
+	int err = 0;
+	OpusEncoder *enc = ds_encoder();
+	OpusDecoder *dec = opus_decoder_create(48000, 1, &err);
+	if (!enc || !dec || err != OPUS_OK)
+		return printf("opus failed\n"), fclose(out), close(grab), 1;
+	int16_t zero[OPUS_FRAMES * 2] = {0}, pcm[OPUS_FRAMES];
+	uint8_t silence[OPUS_BYTES], in[600];
+	int ns = opus_encode(enc, zero, OPUS_FRAMES, silence, OPUS_BYTES);
+	long period = (long)(1e9 * BLOCK / 48000), reports = (long)seconds * 48000 / BLOCK;
+	long frames = 0, bad = 0, samples = 0;
+	double sum2 = 0;
+	int peak = 0;
+	ds_setup(p);
+	struct timespec next;
+	clock_gettime(CLOCK_MONOTONIC, &next);
+	for (long i = 0; i < reports; i++) {
+		add_ns(&next, period);
+		ds_send(p, silence, ns, 1);
+		for (;;) {  /* read whatever arrives until the next report is due */
+			struct pollfd pf = {.fd = p->fd, .events = POLLIN};
+			if (poll(&pf, 1, (int)ms_until(&next)) <= 0)
+				break;
+			ssize_t n = read(p->fd, in, sizeof(in));
+			if (n < 78 || in[0] != 0x31 || (in[1] & 0x0F) != 2)
+				continue;  /* gamepad state (type 1) or another report */
+			int got = opus_decode(dec, in + 3, 71, pcm, OPUS_FRAMES, 0);
+			if (got <= 0) {
+				bad++;
+				continue;
+			}
+			frames++;
+			for (int s = 0; s < got; s++) {
+				int a = pcm[s] < 0 ? -pcm[s] : pcm[s];
+				peak = a > peak ? a : peak;
+				sum2 += (double)pcm[s] * pcm[s];
+			}
+			samples += got;
+			fwrite(pcm, sizeof(int16_t), (size_t)got, out);
+		}
+	}
+	for (int i = 0; i < 4; i++)  /* speaker only again: the pad stops sending mic frames */
+		ds_send(p, silence, ns, 0);
+	fclose(out);
+	close(grab);
+	opus_encoder_destroy(enc);
+	opus_decoder_destroy(dec);
+	double rms = samples ? sqrt(sum2 / samples) : 0;
+	printf("mic: %ld frames in %d s (%.0f/s, expected ~100), %ld undecodable, peak %d, rms %.0f (%.1f dBFS), "
+	       "%ld reports dropped; audio in %s\n", frames, seconds, frames / (double)seconds, bad, peak, rms,
+	       rms > 0 ? 20 * log10(rms / 32768.0) : -99.0, p->drops, out_path);
+	return frames ? 0 : 1;
+}
+
+int main(int argc, char **argv)
+{
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	crc_init();
+	if (argc < 2) {
+		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN]\n", argv[0]);
+		return 2;
+	}
+	if (!strcmp(argv[1], "probe"))
+		return cmd_probe();
+	int is_tone = !strcmp(argv[1], "tone"), is_mic = !strcmp(argv[1], "mic");
+	if (!is_tone && !is_mic) {
+		fprintf(stderr, "unknown command %s\n", argv[1]);
+		return 2;
+	}
+	int seconds = argc > 2 ? atoi(argv[2]) : 3;
+	if (seconds < 1 || seconds > 60) {
+		fprintf(stderr, "SECONDS must be 1..60\n");
+		return 2;
+	}
+	if (is_mic && argc < 4) {
+		fprintf(stderr, "usage: %s mic SECONDS OUT [hidrawN]\n", argv[0]);
+		return 2;
+	}
+	const char *want = is_mic ? (argc > 4 ? argv[4] : NULL) : (argc > 3 ? argv[3] : NULL);
+	struct pad p;
+	if (find_pad(&p, want)) {
+		printf("no Bluetooth DualSense or DualShock 4%s%s\n", want ? " at " : "", want ? want : "");
+		return 1;
+	}
+	p.fd = open(p.path, (is_mic ? O_RDWR : O_WRONLY) | O_NONBLOCK | O_CLOEXEC);
+	if (p.fd < 0) {
+		printf("cannot open %s: %s\n", p.path, strerror(errno));
+		return 1;
+	}
+	int rc = is_tone ? cmd_tone(&p, seconds) : cmd_mic(&p, seconds, argv[3]);
+	close(p.fd);
+	return rc;
+}

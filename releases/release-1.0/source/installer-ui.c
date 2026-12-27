@@ -162,7 +162,7 @@ static void render(void){
     rectangle(PANEL_X,BOOT_BAR_Y,PANEL_W,7,0xff253951);
     rectangle(PANEL_X+pos,BOOT_BAR_Y,120,7,0xff75bdff);
     draw_wrapped(PANEL_X,BOOT_FOOT_ROW_Y,2,0xffffcc88,
-     "Black screen + white LED after this = Linux never started.",rx-PANEL_X-16,BOOT_FOOT_ROW_Y,28,1);
+     "Black screen + white LED after this = " ATV_OS_NAME " never started.",rx-PANEL_X-16,BOOT_FOOT_ROW_Y,28,1);
    }
    text(rx,BOOT_FOOT_ROW_Y,2,ATV_BUILD_ID,0xffa6bed9);
   }

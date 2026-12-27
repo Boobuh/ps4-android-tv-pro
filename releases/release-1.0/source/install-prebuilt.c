@@ -238,10 +238,10 @@ static void clear_boot_verified(void){
 static void pause_before_linux(void){
  int sec=(g_boot_files_updated||g_pkg_force_refresh)?5:2;
  char line[128];
- snprintf(line,sizeof(line),"Linux handoff in %d s. Black screen next is NOT Lineage yet.",sec);
+ snprintf(line,sizeof(line),ATV_OS_NAME " handoff in %d s. Black screen next is NOT Lineage yet.",sec);
  notice(line);
  for(int s=sec;s>0;s--){
-  snprintf(line,sizeof(line),"Starting Linux in %d… (Lineage animation only if kernel boots HDMI)",s);
+  snprintf(line,sizeof(line),"Starting " ATV_OS_FULL " in %d… (Lineage animation only if kernel boots HDMI)",s);
   notice(line);
   sceKernelUsleep(1000000);
  }
@@ -426,7 +426,7 @@ static void install_or_boot(void *unused){
   {char took[96];uint64_t ms=(sceKernelGetProcessTime()-check_start)/1000;
    snprintf(took,sizeof(took),"Boot sync in %llu.%01llu s",(unsigned long long)(ms/1000),(unsigned long long)(ms%1000/100));notice(took);}
   show_previous_failure();
-  notice("MINIMAL: Linux handoff — soft power after white LED for scratch/HDD logs");
+  notice("MINIMAL: " ATV_OS_NAME " handoff — soft power after white LED for scratch/HDD logs");
   if(atv_boot_path_preflight(BOOT_ROOT,notice)){
    boot_failure("Pre-load check: kernel/initrd missing under /user/app/ps4-android/boot");
    return;

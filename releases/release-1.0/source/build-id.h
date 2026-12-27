@@ -1,7 +1,22 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b307-vendor"
+#define ATV_BUILD_ID "1.1-b308-atvlog"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.16"
+#define ATV_APP_VER "02.17"
+/* The system the launcher starts, as every launcher screen and launcher log line names
+ * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
+ * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
+ * ("authorizing the prepared Linux handoff"), file names (linux.elf) and the frozen
+ * payload's own text (a boot file). */
+#define ATV_OS_NAME "Android TV"
+#define ATV_OS_FULL "Android TV 13"
+/* b308: b307 boot files byte-for-byte + a launcher text change + HDD overlay only.
+ * Launcher: every screen and log line says Android TV instead of Linux (ATV_OS_NAME).
+ * Overlay: the kernel log relay runs (atv-log -k ended under Android's mksh at the
+ * "shift" with no arguments left, so b306/b307 never relayed a line); kernel warnings
+ * and errors from before the relay starts are written to boot.log; read-ahead 128 KB on
+ * every block layer, set by atv-storage at post-fs-data (the base image's 512 KB loop in
+ * tweaks2.sh removed: a cold app start read 3x the data and took ~40 % longer, live A/B
+ * on b307). */
 /* b307: b305 boot files byte-for-byte (MSI-off back to 0: b306 died twice, both from
  * "no free block" launches) + a launcher UI change + HDD overlay only. Launcher: the boot
  * panel is the bottom band again (the TV picture stays visible) with one title and one

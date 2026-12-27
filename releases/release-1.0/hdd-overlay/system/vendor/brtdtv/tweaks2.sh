@@ -4,8 +4,8 @@
 # tweaks.sh while init waits (output to /dev/null): it must never exit, and its
 # one line goes through atv-log. Kept as the image had them: CPU governor and
 # zram/lowmemorykiller lines (no-ops on this kernel), swappiness, min_free_kbytes,
-# I/O scheduler + read-ahead, renices, entropy, TCP buffers, IPv6 off, tracing
-# off, render properties, max_cached_processes. Removed, with the reason:
+# renices, entropy, TCP buffers, IPv6 off, tracing off, render properties,
+# max_cached_processes. Removed, with the reason:
 #   - vm.dirty_ratio 80 / dirty_background_ratio 50: up to ~5 GB of unwritten
 #     data, so one fsync on the loop-mounted userdata waited many seconds (T13:
 #     692 % iowait, 2.5 s per key press; Bluetooth's Storage Module stop timed
@@ -18,6 +18,10 @@
 #   - persist.mac: no MAC address in persistent properties.
 #   - Intel GPU frequency lines (no Intel GPU) and the log files it wrote in
 #     /data/local/tmp (*_performance.log, *_boost.log, net_optimize.log).
+#   - read-ahead 512 KB on every block device (b308): a cold app start read 3x
+#     the data, ~40 % slower than 128 KB; atv-storage sets 128 KB at
+#     post-fs-data, the one place. Its "noop" scheduler line never applied
+#     (blk-mq calls it "none"), so the schedulers stay as the kernel sets them.
 
 for cpu in /sys/devices/system/cpu/cpu[0-9]*; do
     echo performance > $cpu/cpufreq/scaling_governor 2>/dev/null
@@ -34,13 +38,6 @@ fi
 if [ -e /sys/module/lowmemorykiller/parameters/minfree ]; then
     echo "15360,20480,30720,40960,51200,61440" > /sys/module/lowmemorykiller/parameters/minfree
 fi
-
-for blk in /sys/block/*; do
-    if [ -e "$blk/queue/scheduler" ]; then
-        echo "noop" > "$blk/queue/scheduler" 2>/dev/null
-        echo 512 > "$blk/queue/read_ahead_kb" 2>/dev/null
-    fi
-done
 
 # The image's two lines as they were (one PID each; unquoted on purpose).
 # shellcheck disable=SC2046

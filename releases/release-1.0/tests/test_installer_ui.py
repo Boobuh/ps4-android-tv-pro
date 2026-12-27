@@ -55,9 +55,9 @@ int main(void){
  /* Existing descriptors keep rendering after filesystem visibility changes. */
  assert(rename(ATV_ARTWORK_ROOT,ATV_ARTWORK_ROOT ".hidden")==0);
  installer_ui_progress(10,100);assert(buffers[buffer_index^1][0]==0xff030201);
- installer_ui_boot_status("Preparing Linux","Checking memory");
+ installer_ui_boot_status("Preparing Android TV memory","Checking memory");
  for(int i=0;i<4;i++)assert(slide_fds[i]==-1);
- for(int i=0;i<5;i++)installer_ui_boot_status("Preparing Linux","Checking memory");
+ for(int i=0;i<5;i++)installer_ui_boot_status("Preparing Android TV memory","Checking memory");
  assert(buffers[0][0]==0xff030201&&buffers[1][0]==0xff030201);
  /* b307: the boot panel is the bottom band (the TV picture above stays visible): title,
   * one row, bar, footer, all inside the setup panel's band and the overscan-safe area. */
@@ -69,20 +69,23 @@ int main(void){
   "handoff in 12 s | layout ok, VRAM 1024 MB, initrd CRC 29f58260 | logs saved to HDD first",
   "authorizing the handoff in 2 s | logs saved to HDD (handoff-armed.log)",
   "waiting for stage 9 | layout ok, VRAM 1024 MB, initrd CRC 29f58260 | payload rc -113",
-  "display closes now | black until Linux draws its first frame | payload rc -113",
+  "display closes now | black until Android TV draws its first frame | payload rc -113",
   "no stage 9 after 12 s | closing the display | see handoff-armed.log | payload rc -113",
-  "120 s | SFO 02.16 | profile 0 | last launch reached stage 10"};
+  "120 s | SFO 02.16 | profile 0 | last launch reached stage 10",
+  "0 s | SFO 02.16 | profile 0 | last launch: no Android TV logs"};
  for(unsigned i=0;i<sizeof(rows)/sizeof(rows[0]);i++)
   assert(text_width(2,rows[i],strlen(rows[i]))<=PANEL_W);
  const char *titles[]={"Stage 0: Sending the payload to GoldHEN","Stage 2: Reading the kernel and startup files",
-  "Stage 3: Preparing the console for Linux","Stage 7: Handoff timeout","Stage 8: Waiting for the handoff"};
+  "Stage 3: Preparing the console for Android TV","Stage 5: Verifying Android TV is ready",
+  "Stage 7: Android TV 13 ready","Stage 9: Jumping to Android TV 13","Stage 7: Handoff timeout",
+  "Stage 8: Waiting for the handoff"};
  for(unsigned i=0;i<sizeof(titles)/sizeof(titles[0]);i++)
   assert(text_width(3,titles[i],strlen(titles[i]))<=PANEL_W);
- const char *warn="Black screen + white LED after this = Linux never started.";
+ const char *warn="Black screen + white LED after this = Android TV never started.";
  assert(text_width(2,warn,strlen(warn))+16+text_width(2,ATV_BUILD_ID,strlen(ATV_BUILD_ID))<=PANEL_W);
  /* Nothing is drawn above the band once boot mode starts. */
  buffers[0][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]=0x12345678;buffers[1][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]=0x12345678;
- installer_ui_boot_status("Stage 7: Linux ready",rows[0]);installer_ui_boot_status("Stage 7: Linux ready",rows[0]);
+ installer_ui_boot_status("Stage 7: Android TV 13 ready",rows[0]);installer_ui_boot_status("Stage 7: Android TV 13 ready",rows[0]);
  assert(buffers[0][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]==0x12345678&&buffers[1][(BOOT_PANEL_Y-1)*WIDTH+PANEL_X]==0x12345678);
  assert(allocations==1&&installer_ui_close()==0&&frees==1);
  /* Failure reporting can reopen the display; missing artwork is harmless. */

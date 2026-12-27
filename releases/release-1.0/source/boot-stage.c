@@ -66,8 +66,8 @@ static void previous_start_note(void *unused){
  if(n<=0||ok)return;text[n]=0;
  if(!strstr(text,"authorizing the prepared Linux handoff"))return;
  if(stat(ROOT "/logs/progress.log",&linux_log)||linux_log.st_mtime<last.st_mtime)
-  marker("Previous start: handed over to Linux, but Linux never wrote its logs, so it stopped before its startup (kernel, southbridge or display).\n");
- else marker("Previous start: Linux ran; its logs are in this folder.\n");
+  marker("Previous start: handed over to " ATV_OS_NAME ", but it never wrote its logs, so it stopped before its startup (kernel, southbridge or display).\n");
+ else marker("Previous start: " ATV_OS_NAME " ran; its logs are in this folder.\n");
 }
 static int g_boot_verify_failed;
 static int g_package_stamp_stale;
@@ -165,7 +165,7 @@ static void fill_screen_extras(void *unused){
  /* b206: show SFO APP_VER on Orbis UI — Library "v 01.xx" is this field, not ATV_BUILD_ID. */
  {
   char last[48]="";
-  if(silent)snprintf(last,sizeof(last)," | last launch: no Linux logs");
+  if(silent)snprintf(last,sizeof(last)," | last launch: no " ATV_OS_NAME " logs");
   else if(prev_stage[0]){
    int ps=0,v;  /* highest stage the previous launch logged */
    for(const char *q=strstr(text,"Startup stage=");q;q=strstr(q+1,"Startup stage="))
@@ -176,7 +176,7 @@ static void fill_screen_extras(void *unused){
  }
  if(silent)
   snprintf(screen_extras,sizeof(screen_extras),
-   "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d | last: no Linux logs%s",profile,scratch_note);
+   "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d | last: no " ATV_OS_NAME " logs%s",profile,scratch_note);
  else if(prev_stage[0])
   snprintf(screen_extras,sizeof(screen_extras),
    "SFO " ATV_APP_VER " | " ATV_BUILD_ID "\nProfile %d\n%s%s",profile,prev_stage,scratch_note);
@@ -217,7 +217,7 @@ static int acknowledge_handoff_release(void){
 static void release_display_best_effort(void){
  int rc=installer_ui_close();
  if(rc){
-  marker("display close failed; retrying for Linux handoff\n");
+  marker("display close failed; retrying for " ATV_OS_NAME " handoff\n");
   for(int i=0;i<4;i++){
    sceKernelUsleep(100000);
    rc=installer_ui_close();
@@ -243,7 +243,7 @@ static int fail_with_detail(const char *message,const char *explanation,int code
  if(code==ENOMEM){
   /* Linux needs one large contiguous block; long PS4 sessions fragment memory. */
   message="Restart your PS4, then open Android TV again";
-  snprintf(detail,sizeof(detail),"There wasn't enough free memory to start Linux. This is common right after installing or updating. Nothing was changed. (code %d)",code);
+  snprintf(detail,sizeof(detail),"There wasn't enough free memory to start " ATV_OS_NAME ". This is common right after installing or updating. Nothing was changed. (code %d)",code);
  }
  /* Everything the PS4 side can stop on is explained here, so a report says
   * what happened rather than only a number. Nothing below changes the PS4. */
@@ -265,17 +265,17 @@ static int fail_with_detail(const char *message,const char *explanation,int code
   message="Couldn't identify this console's southbridge";
   advice="Nothing was changed. Please report your console model and firmware.";break;
  case -106:
-  message="Linux didn't pass its final check";
+  message=ATV_OS_NAME " didn't pass its final check";
   advice="Nothing was started. Restart the PS4 and try again; report it if it repeats.";break;
  case -107:
-  message="Linux couldn't be armed to start";
+  message=ATV_OS_NAME " couldn't be armed to start";
   advice="Nothing was started. Restart the PS4 and try again; report it if it repeats.";break;
  case EINVAL:
-  if(strcmp(message,"Linux preparation reported an error"))break;
-  message="The Linux loader couldn't prepare this console";
+  if(strcmp(message,ATV_OS_NAME " preparation reported an error"))break;
+  message="The " ATV_OS_NAME " loader couldn't prepare this console";
   advice="Its GPU firmware or kernel check failed. Nothing was changed. Please report your model.";break;
  case ETIMEDOUT:
-  message="GoldHEN didn't finish starting Linux";
+  message="GoldHEN didn't finish starting " ATV_OS_NAME;
   advice="Nothing was changed. Restart the PS4, load GoldHEN and try again.";break;
  }
  if(advice)snprintf(detail,sizeof(detail),"%s (code %d)",advice,code);
@@ -304,7 +304,7 @@ static void log_kexec_prepared(void){
   (unsigned long long)r.params_pa,(unsigned long long)r.hook_address);
  marker(line);
  snprintf(line,sizeof(line),
-  "Kexec CRC: image=0x%08x initrd=0x%08x (state=%u). If no bootstrap.log after this, fault is early Linux/kernel not handoff.\n",
+  "Kexec CRC: image=0x%08x initrd=0x%08x (state=%u). If no bootstrap.log after this, fault is the early " ATV_OS_NAME " kernel, not the handoff.\n",
   r.image_crc32,r.initrd_crc32,r.state);
  marker(line);
  snprintf(g_kexec_screen,sizeof(g_kexec_screen),
@@ -402,7 +402,7 @@ static const char *southbridge_name(int sb){
 static int unsupported_firmware(const struct atv_launch_status *s){
  char message[96];
  snprintf(message,sizeof(message),"Firmware %u.%02u isn't supported yet",s->firmware/100,s->firmware%100);
- return fail_with_detail(message,"The Linux loader has no kernel offsets for this firmware. Nothing was changed.",s->rc);
+ return fail_with_detail(message,"The " ATV_OS_NAME " loader has no kernel offsets for this firmware. Nothing was changed.",s->rc);
 }
 /* b307: one normalized title per stage, shown as "Stage N: ..." on the boot panel. */
 static const char *stage_message(int stage){
@@ -410,13 +410,13 @@ static const char *stage_message(int stage){
  case 0:return "Sending the payload to GoldHEN";
  case 1:return "Checking the console";
  case 2:return "Reading the kernel and startup files";
- case 3:return "Preparing the console for Linux";
- case 4:return "Preparing Linux memory";
- case 5:case 6:return "Verifying Linux is ready";
- case 7:return "Linux ready";
+ case 3:return "Preparing the console for " ATV_OS_NAME;
+ case 4:return "Preparing " ATV_OS_NAME " memory";
+ case 5:case 6:return "Verifying " ATV_OS_NAME " is ready";
+ case 7:return ATV_OS_FULL " ready";
  case 8:return "Handoff armed";
- case 9:return "Jumping to Linux";
- default:return "Starting Linux";
+ case 9:return "Jumping to " ATV_OS_FULL;
+ default:return "Starting " ATV_OS_FULL;
  }
 }
 /* Boot panel: "Stage N: title" and one row. The multi-line detail goes to the logs. */
@@ -458,7 +458,7 @@ int atv_launch_with_progress(void){
   boot_screen(0,NULL,row);
  }
  size_t sent=0;int rc=atv_send_payload(atv_bundled_payload,sizeof(atv_bundled_payload),&sent),saved=errno;
- char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm Linux boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
+ char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm the " ATV_OS_NAME " boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
  if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
  unsigned long long started=sceKernelGetProcessTime(),last_draw=0,handoff_auth_at=0;
  int last_stage=0,handoff_authorized=0,display_closed=0,console_logged=0,memory_logged=0,kexec_logged=0;
@@ -475,7 +475,7 @@ int atv_launch_with_progress(void){
    if(status.rc==ATV_RC_UNSUPPORTED_FIRMWARE)return unsupported_firmware(&status);
    if(status.stage>=5&&!memory_logged){log_memory();memory_logged=1;}
    if(status.stage>=6&&!kexec_logged){log_kexec_prepared();kexec_logged=1;}
-   if(status.rc&&status.stage<8)return fail("Linux preparation reported an error",status.rc);
+   if(status.rc&&status.stage<8)return fail(ATV_OS_NAME " preparation reported an error",status.rc);
    if(status.stage>=2&&!console_logged){
     snprintf(line,sizeof(line),"Console firmware=%u base=%u southbridge=%s (0x%x)\n",status.firmware,status.firmware_base,southbridge_name(status.southbridge),(unsigned)status.southbridge);marker(line);
     console_logged=1;
@@ -487,7 +487,7 @@ int atv_launch_with_progress(void){
    if(last_stage>=7&&!handoff_authorized){
     int countdown=handoff_countdown_seconds();
     char line_note[160];
-    snprintf(line_note,sizeof(line_note),"Linux stage 7: handoff in %d s (HDMI+HDD log BEFORE authorize)\n",countdown);
+    snprintf(line_note,sizeof(line_note),ATV_OS_NAME " stage 7: handoff in %d s (HDMI+HDD log BEFORE authorize)\n",countdown);
     marker(line_note);
     write_pre_jump_summary(NULL);
     for(;countdown>0;countdown--){
@@ -516,7 +516,7 @@ int atv_launch_with_progress(void){
        char clr[320];
        int cn=snprintf(clr,sizeof(clr),
         "build=%s\nphase=orbis-pre-jump-cleared\n"
-        "note=awaiting Linux /init rewrite; if this remains after hard power, "
+        "note=awaiting " ATV_OS_NAME " /init rewrite; if this remains after hard power, "
         "/init never remounted HDD logs\n",
         ATV_BUILD_ID);
        if(cn>0){
@@ -524,7 +524,7 @@ int atv_launch_with_progress(void){
         (void)atv_hdd_write_file(ROOT "/logs/kernel.log",clr,(size_t)cn);
         (void)atv_hdd_write_file(ROOT "/logs/kernel-tail.log",clr,(size_t)cn);
         (void)atv_hdd_write_text(ROOT "/logs/progress.log","phase=orbis-pre-jump-cleared");
-        marker("Cleared Linux bootstrap/kernel/progress markers before authorize\n");
+        marker("Cleared " ATV_OS_NAME " bootstrap/kernel/progress markers before authorize\n");
        }
       }
       if(!atv_hdd_write_file(ROOT "/logs/handoff-armed.log",armed,(size_t)an))
@@ -537,7 +537,7 @@ int atv_launch_with_progress(void){
       char l1[512];
       int ln=snprintf(l1,sizeof(l1),
        "build=%s\napp_ver=%s\nphase=l1-dry-run-armed\n"
-       "note=loader skips lretq after ATV4; expect Orbis return or hlt (no Linux)\n"
+       "note=loader skips lretq after ATV4; expect Orbis return or hlt (no " ATV_OS_NAME ")\n"
        "look_for=white LED vs soft-recoverable Orbis; scratch may stay garbage\n",
        ATV_BUILD_ID,ATV_APP_VER);
       if(ln>0&&!atv_hdd_write_file(ROOT "/logs/l1-dry-run-armed.log",l1,(size_t)ln))
@@ -590,7 +590,7 @@ int atv_launch_with_progress(void){
      char armed[640];
      int an=snprintf(armed,sizeof(armed),
       "build=%s\napp_ver=%s\nphase=stage9-seen-late\norbis_stage=%d\nrc=%d\ncancel_rc=%d\n"
-      "kexec=%s\nnote=stage 9 polled after display close; Linux still needs /init for HDMI\n",
+      "kexec=%s\nnote=stage 9 polled after display close; " ATV_OS_NAME " still needs /init for HDMI\n",
       ATV_BUILD_ID,ATV_APP_VER,status.stage,status.rc,status.cancel_rc,
       g_kexec_screen[0]?g_kexec_screen:"(none)");
      if(an>0){
@@ -607,14 +607,14 @@ int atv_launch_with_progress(void){
     if(status.rc)snprintf(rc_note,sizeof(rc_note)," | payload rc %d",status.rc);
     if(stage_now>=9){
      char row[200];
-     snprintf(row,sizeof(row),"display closes now | black until Linux draws its first frame%s",rc_note);
+     snprintf(row,sizeof(row),"display closes now | black until " ATV_OS_NAME " draws its first frame%s",rc_note);
      boot_screen(9,NULL,row);
      installer_ui_boot_refresh();
      {
       char armed[640];
       int an=snprintf(armed,sizeof(armed),
        "build=%s\napp_ver=%s\nphase=stage9-seen\norbis_stage=%d\nrc=%d\ncancel_rc=%d\n"
-       "kexec=%s\nnote=Orbis saw payload stage 9; closing VideoOut; Linux tty0 needs /init\n",
+       "kexec=%s\nnote=Orbis saw payload stage 9; closing VideoOut; " ATV_OS_NAME " tty0 needs /init\n",
        ATV_BUILD_ID,ATV_APP_VER,stage_now,status.rc,status.cancel_rc,
        g_kexec_screen[0]?g_kexec_screen:"(none)");
       if(an>0){

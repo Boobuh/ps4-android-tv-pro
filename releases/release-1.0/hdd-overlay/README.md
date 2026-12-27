@@ -28,11 +28,13 @@ Rules:
   build). Every service runs as `/system/bin/sh /system/bin/atv-run NAME`: stray output becomes
   warnings and the step's result line (ok / failed / signal, seconds) is logged. From atv-console until the
   boot animation, `atv-kmsg` keeps the raw console quiet and draws the error-level kernel lines through the
-  same emitter (`atv-log -k`). Before post-fs-data the kernel and the frozen start script still draw raw
+  same emitter (`atv-log -k`); warning- and error-level lines, the earlier ones still in the kernel buffer
+  first, also go to boot.log (b308). Overlay scripts are tested under dash, which, like Android's mksh, ends a
+  script at a special builtin's error (b306/b307's relay died at a bare `shift`). Before post-fs-data the kernel and the frozen start script still draw raw
   (boot files: a separate boot experiment). Each script never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).
 - `system/vendor/brtdtv/` (b307) holds PS4 copies of the base image's `tweaks.sh`, `tweaks2.sh` and `mount.sh`,
   which `/system/etc/init.sh bootcomplete` sources as root while init waits. They are sourced, not run:
   no `exit`, no shebang, one line each through `atv-log` (tag `atv-vendor`). Each file's header lists what was
   removed and why (the Bluetooth disable/enable, writeback ratios 80/50, cache drop, MTU, IGMP, thermal and MAC
-  changes, USB mounting); everything else stays as the image had it. `atv-storage` is the one place that sets
-  writeback limits.
+  changes, USB mounting, read-ahead 512 KB); everything else stays as the image had it. `atv-storage` is the
+  one place that sets writeback limits and read-ahead (128 KB on every block layer, b308).

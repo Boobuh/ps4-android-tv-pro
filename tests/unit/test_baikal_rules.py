@@ -611,6 +611,11 @@ def test_stainfo_module_only_adds_missing_tx_failed_and_never_unloads():
 
 
 STAGING_SYS = REL / "hdd-overlay-staging" / "system"
+# Android's shell is mksh: a special builtin's error ("shift" with no arguments
+# left) ends the whole script, as in dash; the Mac's /bin/sh only returns an
+# error. Overlay shell scripts are tested under dash so that such a bug fails
+# here and not on the console (b306/b307's relay died that way).
+ANDROID_SH = shutil.which("dash") or "/bin/dash"
 
 
 def _run_atv_log(tmp_path, args, stdin=""):
@@ -622,10 +627,24 @@ def _run_atv_log(tmp_path, args, stdin=""):
            "ATV_LOG_KMSG": str(tmp_path / "kmsg.txt"),  # never the host's kernel log
            "ATV_LOG_DIR": str(tmp_path / "sot"), "ATV_LOG_RUN": str(tmp_path / "run"),
            "ATV_LOG_TTY": "/dev/null"}
-    r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-log"), *args],
+    r = subprocess.run([ANDROID_SH, str(OVERLAY_SYS / "bin" / "atv-log"), *args],
                        input=stdin, capture_output=True, text=True, env=env, check=False)
     lc = (tmp_path / "logcat.txt").read_text() if (tmp_path / "logcat.txt").exists() else ""
     return r, lc
+
+
+def test_overlay_shell_tests_run_under_an_android_like_shell():
+    # The guard itself: dash must be there and must end a script at a bare "shift".
+    r = subprocess.run([ANDROID_SH, "-c", "shift; echo survived"], capture_output=True, text=True, check=False)
+    assert "survived" not in r.stdout, "the test shell must behave like mksh (no dash found?)"
+
+
+def test_atv_log_never_shifts_past_its_last_argument():
+    s = (OVERLAY_SYS / "bin" / "atv-log").read_text()
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert "shift 2" not in code and "shift 2>/dev/null" not in code
+    assert "-k) relay=${2:-0}; shift; [ $# -gt 0 ] && shift ;;" in code
+    assert "tag=${1:-atv}; [ $# -gt 0 ] && shift" in code
 
 
 def test_atv_log_unified_format_to_stdout_and_logcat(tmp_path):
@@ -1032,15 +1051,22 @@ def test_kmsg_relay_formats_only_new_error_lines(tmp_path):
     env = {"PATH": "/usr/bin:/bin", "ATV_LOG_KMSG": str(tmp_path / "kmsg"), "ATV_LOG_DIR": str(tmp_path),
            "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": str(tmp_path / "tty")}
     (tmp_path / "tty").write_text("")  # stands in for /dev/tty0
-    r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-log"), "-k", "50000000"], input="\n".join(recs) + "\n",
+    # Under dash: b306/b307's "shift" past the last argument ended the relay here.
+    r = subprocess.run([ANDROID_SH, str(OVERLAY_SYS / "bin" / "atv-log"), "-k", "50000000"], input="\n".join(recs) + "\n",
                        capture_output=True, text=True, env=env, check=False)
     assert r.returncode == 0, r.stderr
     sot = (tmp_path / "boot.log").read_text().splitlines()
-    assert sot[0].endswith(">>> kmsg: kernel log relay on (error lines on HDMI and here; every line stays in kernel.log)")
-    assert sot[1:] == ["[T+58s] >>> kmsg: LibBpfLoader: non-optional program failed to load.",
+    assert sot[0].endswith(">>> kmsg: kernel log relay on (errors on HDMI; warnings and errors here, the earlier "
+                           "ones still in the kernel buffer first; every line stays in kernel.log)")
+    # b308: warnings and errors from before the relay (still in the kernel buffer) and
+    # warnings after it reach boot.log; only new errors are drawn on HDMI.
+    assert sot[1:] == ["[T+2s] >>> kmsg: old error",
+                       "[T+58s] >>> kmsg: LibBpfLoader: non-optional program failed to load.",
+                       "[T+58s] >>> kmsg: LibBpfLoader: verifier warning",
                        "[T+68s] >>> kmsg: [drm:edid_load] *ERROR* EDID failed"]
     tty = (tmp_path / "tty").read_text()
-    assert "\033[1;30m>\033[0;31m>\033[1;31m> kmsg: [drm:edid_load]" in tty and "verifier" not in tty
+    assert "\033[1;30m>\033[0;31m>\033[1;31m> kmsg: [drm:edid_load]" in tty and "non-optional program" in tty
+    assert "verifier" not in tty and "old error" not in tty  # drawn raw already / warnings never drawn
     assert (tmp_path / "kmsg").read_text().count("\n") == 1  # only the relay's own line enters the kernel log
 
 
@@ -1251,10 +1277,10 @@ def test_vendor_tweaks2_drops_the_harmful_settings_only():
     t = (VENDOR / "tweaks2.sh").read_text()
     code = "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#"))
     for bad in ("dirty_ratio", "dirty_background", "drop_caches", "sync\n", "mtu", "igmp", "trip_point",
-                "persist.mac", "gt_min_freq_mhz", "/sys/class/net/wlan0/address"):
-        assert bad not in code, bad
+                "persist.mac", "gt_min_freq_mhz", "/sys/class/net/wlan0/address", "read_ahead_kb", "noop"):
+        assert bad not in code, bad  # b308: read-ahead is atv-storage's alone
     for kept in ("echo 10 > /proc/sys/vm/swappiness", "echo 32768 > /proc/sys/vm/min_free_kbytes",
-                 "echo 512 > \"$blk/queue/read_ahead_kb\"", "renice -n -10 `pidof surfaceflinger`",
+                 "renice -n -10 `pidof surfaceflinger`",
                  "echo westwood > /proc/sys/net/ipv4/tcp_congestion_control",
                  "echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6", "setprop debug.mesa.glthread 1",
                  'settings put global activity_manager_constants "max_cached_processes=4"'):
@@ -1265,7 +1291,12 @@ def test_vendor_tweaks2_drops_the_harmful_settings_only():
         assert bad not in mcode, bad  # no USB auto-mount, no lazy unmounts, no 2 s wait
 
 
-def _run_storage(tmp_path, booted, writeback="", stat2=None):
+def _run_storage(tmp_path, booted, writeback="", stat2=None, readahead=""):
+    blk = tmp_path / "block"
+    for d in ("loop0", "loop1", "sda", "dm-0", "zram0"):
+        (blk / d / "queue").mkdir(parents=True, exist_ok=True)
+        if not (blk / d / "queue" / "read_ahead_kb").exists():
+            (blk / d / "queue" / "read_ahead_kb").write_text("512\n")
     vm = tmp_path / "vm"
     vm.mkdir(exist_ok=True)
     for f, v in (("dirty_background_bytes", "0"), ("dirty_background_ratio", "10"),
@@ -1279,7 +1310,7 @@ def _run_storage(tmp_path, booted, writeback="", stat2=None):
     fake = tmp_path / "bin"
     fake.mkdir(exist_ok=True)
     (fake / "getprop").write_text('#!/bin/sh\ncase "$1" in sys.boot_completed) echo "$BOOTED";; '
-                                  'persist.atv.writeback) echo "$WB";; esac\n')
+                                  'persist.atv.writeback) echo "$WB";; persist.atv.readahead) echo "$RA";; esac\n')
     (fake / "sleep").write_text(f'#!/bin/sh\nprintf "%s\\n" "{stat2 or "cpu  100 0 100 700 100 0 0 0 0 0"}" > "{proc}/stat"\n')
     (fake / "log").write_text("#!/bin/sh\nexit 0\n")
     for f in ("getprop", "sleep", "log"):
@@ -1288,10 +1319,11 @@ def _run_storage(tmp_path, booted, writeback="", stat2=None):
         "/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log"))
     run = tmp_path / "atv-storage.sh"
     run.write_text(src)
-    env = {"PATH": f"{fake}:/usr/bin:/bin", "BOOTED": "1" if booted else "", "WB": writeback,
-           "ATV_VM_DIR": str(vm), "ATV_PROC_DIR": str(proc), "ATV_LOG_KMSG": str(tmp_path / "k"),
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "BOOTED": "1" if booted else "", "WB": writeback, "RA": readahead,
+           "ATV_VM_DIR": str(vm), "ATV_PROC_DIR": str(proc), "ATV_BLOCK_DIR": str(blk),
+           "ATV_LOG_KMSG": str(tmp_path / "k"),
            "ATV_LOG_DIR": str(tmp_path / "sot"), "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": "/dev/null"}
-    r = subprocess.run(["sh", str(run)], capture_output=True, text=True, env=env, check=False)
+    r = subprocess.run([ANDROID_SH, str(run)], capture_output=True, text=True, env=env, check=False)
     assert r.returncode == 0, r.stderr
     return vm, (tmp_path / "k").read_text()
 
@@ -1305,6 +1337,34 @@ def test_storage_bounds_writeback_at_post_fs_data(tmp_path):
     assert "on post-fs-data\n    start atv-storage" in rc and "class core" in rc  # before the framework
     assert "on property:sys.boot_completed=1\n    start atv-storage" in rc
     assert "dirty" not in (VENDOR / "tweaks2.sh").read_text().split("\n#", 1)[0]  # one place sets it
+
+
+def _ra(tmp_path):
+    return {d: (tmp_path / "block" / d / "queue" / "read_ahead_kb").read_text().strip()
+            for d in ("loop0", "loop1", "sda", "dm-0", "zram0")}
+
+
+def test_storage_sets_read_ahead_128_on_every_layer_at_post_fs_data(tmp_path):
+    # b308 (live A/B on b307): 512 KB on the stacked loop/dm-crypt/HDD layers made a cold
+    # app start read 3x the data and take ~40 % longer than 128 KB.
+    _, k = _run_storage(tmp_path, booted=False)
+    assert _ra(tmp_path) == {"loop0": "128", "loop1": "128", "sda": "128", "dm-0": "128", "zram0": "512"}
+    assert ">>> atv-storage: read-ahead 128 KB on every block layer (was: loop0=512 loop1=512 sda=512 dm-0=512)" in k
+    s = (OVERLAY_SYS / "bin" / "atv-storage.sh").read_text()
+    assert s.index("read-ahead $kb KB") < s.index('persist.atv.writeback)" = 0')  # not behind the writeback switch
+
+
+def test_storage_read_ahead_knob_takes_kilobytes_only(tmp_path):
+    _run_storage(tmp_path, booted=False, readahead="256")
+    assert _ra(tmp_path)["dm-0"] == "256"
+    _run_storage(tmp_path, booted=False, readahead="12; reboot")
+    assert _ra(tmp_path)["dm-0"] == "128"  # anything but digits means the default
+
+
+def test_storage_after_boot_reports_read_ahead_and_changes_nothing(tmp_path):
+    _, k = _run_storage(tmp_path, booted=True)
+    assert "; read-ahead KB loop0=512 loop1=512 sda=512 dm-0=512" in k  # read-only after boot
+    assert _ra(tmp_path)["sda"] == "512"
 
 
 def test_storage_kill_switch_leaves_the_kernel_values(tmp_path):
@@ -1349,8 +1409,77 @@ def test_launcher_boot_screen_is_one_normalized_row_per_stage():
         REL / "source" / "installer-ui.h").read_text()
     calls = re.findall(r"installer_ui_boot_status\(", b)
     assert len(calls) == 1  # only boot_screen(): "Stage N: title" + one row
-    for st in ("Linux ready", "Handoff armed", "Jumping to Linux"):
-        assert f'return "{st}";' in b
+    for st in ('ATV_OS_FULL " ready"', '"Handoff armed"', '"Jumping to " ATV_OS_FULL'):
+        assert f"return {st};" in b, st
     for kept in ("phase=pre-authorize", "phase=stage9-seen", "screen_extras=\\n%s\\n", "Startup stage=%d"):
         assert kept in b, kept  # the HDD logs read as before
 
+
+LAUNCHER_LEGACY_MARKER = "authorizing the prepared Linux handoff"  # searched for in old logs, never written
+
+
+def _launcher_sources():
+    # The one list of launcher sources: the release builder's link line.
+    m = re.search(r"link\('launcher\.elf',\[([^\]]+)\]", (REL / "build-release.py").read_text())
+    names = re.findall(r"'([^']+\.c)'", m.group(1))
+    assert "boot-stage.c" in names and "boot-payload.c" not in names
+    src = REL / "source"
+    headers = {h for n in names for h in re.findall(r'#include "([^"/]+\.h)"', (src / n).read_text())}
+    # Generated headers (boot-inputs.h, bundled-payload.h) live in the build folder.
+    return [src / n for n in names] + [src / h for h in sorted(headers) if (src / h).is_file()]
+
+
+def test_launcher_logs_and_screens_say_android_tv_never_linux():
+    # User 2026-12-27: "replace all linux mentions in app launcher logs to Android TV 13
+    # or Android TV". The name comes from one place (build-id.h).
+    b = BUILD_ID.read_text()
+    assert '#define ATV_OS_NAME "Android TV"' in b and '#define ATV_OS_FULL "Android TV 13"' in b
+    bad = []
+    for f in _launcher_sources():
+        for no, line in enumerate(f.read_text().splitlines(), 1):
+            if line.lstrip().startswith(("/*", "*", "//")):
+                continue
+            for lit in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
+                if "Linux" in lit and lit != LAUNCHER_LEGACY_MARKER:
+                    bad.append(f"{f.name}:{no}: {lit}")
+    assert not bad, bad
+    # The frozen payload keeps its own text (a boot file); the launcher only searches old logs
+    # for the legacy marker, it never writes it.
+    stage = (REL / "source" / "boot-stage.c").read_text()
+    assert stage.count(LAUNCHER_LEGACY_MARKER) == 2 and "marker(\"" + LAUNCHER_LEGACY_MARKER not in stage
+
+
+PAD_AUDIO = REL / "tools" / "atv-pad-audio" / "atv-pad-audio.c"
+
+
+def test_pad_audio_ports_the_proven_linux_protocol():
+    # T24: same bytes as ps4-linux-pro's proven daemon (docs/PS4-DUALSENSE-AUDIO.md there).
+    c = PAD_AUDIO.read_text()
+    for need in ("#define DS_REPORT 398", "#define OPUS_BYTES 200", "#define OPUS_FRAMES 480", "#define BLOCK 512",
+                 "#define DS_PREROLL 24", "#define DS4_REPORT 462", "#define DS4_RATE 32000", "#define DS4_PREROLL 4",
+                 "r[4] = mic ? 0xFF : 0xFE;", "r[142] = 0x93; r[143] = OPUS_BYTES;", "r[40] = 0x02;",
+                 "r[10] = 0x30;", "r[0] = 0x11; r[1] = 0xC0;", "r[0] = 0x17; r[1] = 0x40; r[2] = 0xA0;",
+                 "s->bitpool = 25;", "OPUS_SET_VBR(0)", "OPUS_SET_COMPLEXITY(0)",
+                 "OPUS_SET_EXPERT_FRAME_DURATION(OPUS_FRAMESIZE_10_MS)", "c = crc_table[(c ^ 0xA2) & 0xFF] ^ (c >> 8);",
+                 "(in[1] & 0x0F) != 2", "opus_decode(dec, in + 3, 71,", 'strncmp(line, "HID_ID=0005:", 12)'):
+        assert need in c, need
+    for pid in ("00000CE6", "00000DF2", "000005C4", "000009CC"):
+        assert pid in c
+
+
+def test_pad_audio_mic_never_runs_without_grabbing_the_pad_input():
+    # Mic frames reuse report 0x31; hid-generic would turn them into phantom presses in Android.
+    c = PAD_AUDIO.read_text()
+    mic = c[c.index("static int cmd_mic("):c.index("int main(")]
+    assert mic.index("grab_input(p->node)") < mic.index("ds_send(p, silence, ns, 1)")
+    assert "if (grab < 0)" in mic and "not starting (phantom presses)" in mic
+    assert "EVIOCGRAB, 1" in c
+
+
+def test_pad_audio_is_built_statically_with_its_codecs_and_not_shipped_yet():
+    b = (ROOT / "scripts" / "atv-runtime-tools-build.sh").read_text()
+    assert "libopus-dev libsbc-dev" in b and '[ -f "$d/$n.libs" ] && libs=$(cat "$d/$n.libs")' in b
+    assert (PAD_AUDIO.parent / "atv-pad-audio.libs").read_text().split() == ["-lopus", "-lsbc", "-lm"]
+    shipped = re.search(r'^SHIPPED="([^"]*)"', b, re.MULTILINE).group(1).split()
+    assert "atv-pad-audio" not in shipped  # guardrail: nothing in the overlay until the console proves it
+    assert not (OVERLAY_SYS / "bin" / "atv-pad-audio").exists()

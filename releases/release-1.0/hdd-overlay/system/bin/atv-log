@@ -6,10 +6,12 @@
 #   cmd | sh /system/bin/atv-log [-w|-e] [-c] -s TAG one line per stdin line
 #   -c  copy of text already in the kernel log (atv-boot-report): no kmsg
 #   sh /system/bin/atv-log -k FROM_US < /dev/kmsg   kernel log relay (b306,
-#       system/bin/atv-kmsg.sh): records newer than FROM_US (kernel time, us)
-#       at error level (0-3, what the console drew raw at printk 4) go to the
-#       HDMI console and boot.log in this format, tag kmsg; our own ">>>" lines
-#       and continuation lines are skipped (they are already in the logs).
+#       system/bin/atv-kmsg.sh), tag kmsg, in this format: records newer than
+#       FROM_US (kernel time, us) at error level (0-3, what the console drew raw
+#       at printk 4) go to the HDMI console; every record at warning or error
+#       level (0-4), the earlier ones still in the kernel's buffer first (b308),
+#       goes to boot.log. Our own ">>>" lines and continuation lines are skipped
+#       (they are already in the logs).
 # Every line goes to:
 #   stdout (adb runs); logcat (-p i/w/e); the kernel log (/dev/kmsg, <6>/<4>/<3>;
 #   the frozen start script saves it as kernel.log even when Android never shows
@@ -34,11 +36,13 @@ while :; do
   -e) lvl=e; shift ;;
   -c) copy=1; shift ;;
   -s) stdin=1; shift ;;
-  -k) relay=${2:-0}; shift 2 2>/dev/null || shift ;;
+  -k) relay=${2:-0}; shift; [ $# -gt 0 ] && shift ;;
   *) break ;;
  esac
 done
-tag=${1:-atv}; shift 2>/dev/null
+# Never "shift" with no arguments left: in Android's mksh that ends the whole script
+# (a special builtin's error), so b306/b307's relay ("-k FROM", no tag) never ran.
+tag=${1:-atv}; [ $# -gt 0 ] && shift
 case $lvl in w) kl=4; mark=$MW ;; e) kl=3; mark=$ME ;; *) kl=6; mark=$MI ;; esac
 stamp() {
  y=$(date +%Y 2>/dev/null)
@@ -73,16 +77,16 @@ emit() {
  fi
 }
 if [ -n "$relay" ]; then
- emit kmsg 'kernel log relay on (error lines on HDMI and here; every line stays in kernel.log)'
+ emit kmsg 'kernel log relay on (errors on HDMI; warnings and errors here, the earlier ones still in the kernel buffer first; every line stays in kernel.log)'
  out=/dev/null; screen && out=$T
  exec awk -v from="$relay" -v tty="$out" -v sot="$F/boot.log" -v me="$ME" '
   /^ / {next}
   {
    i = index($0, ";"); if (!i) next
-   split(substr($0, 1, i - 1), h, ","); msg = substr($0, i + 1)
-   if (h[3] + 0 < from + 0 || h[1] % 8 > 3 || index(msg, " >>> ") || msg !~ /[^[:space:]]/) next
+   split(substr($0, 1, i - 1), h, ","); msg = substr($0, i + 1); lv = h[1] % 8
+   if (lv > 4 || index(msg, " >>> ") || msg !~ /[^[:space:]]/) next
    s = "[T+" int(h[3] / 1000000) "s]"
-   printf "%s %s kmsg: %s\033[0m\n", s, me, msg > tty; fflush(tty)
+   if (lv <= 3 && h[3] + 0 >= from + 0) { printf "%s %s kmsg: %s\033[0m\n", s, me, msg > tty; fflush(tty) }
    print s " >>> kmsg: " msg >> sot; fflush(sot)
   }' 2>/dev/null
 elif [ $stdin = 1 ]; then
