@@ -1,11 +1,18 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b298-wifisg"
+#define ATV_BUILD_ID "1.1-b299-btheal"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.08"
-/* b298: b296 boot files byte-for-byte (ATV_WLANBT_RESET back to 0) + HDD overlay
+#define ATV_APP_VER "02.09"
+/* b299: b298 boot files byte-for-byte + HDD overlay Bluetooth focus: atv-bt-heal
+ * (rebind only SDIO fn2 when btmrvl's first start failed, ported from linux-pro),
+ * atv-wifi-powersave (power-save off protects the shared BT firmware), atv-boot-report
+ * (BT/SDIO boot lines), the one logger atv-log.
+ * b298: DIED pre-/init once with boot files byte-identical to b296 (which booted on
+ * try 2): pre-/init deaths happen with unchanged boot files, so b297's verdict on the
+ * wlanbt reset is unproven (kept off).
+ * b298 was: b296 boot files byte-for-byte (ATV_WLANBT_RESET back to 0) + HDD overlay
  * atv_wifi_stainfo.ko (Wi-Fi signal bars, proven live on b296) + handoff logs to logcat.
  * b297: DIED pre-/init twice (2nd from a full power-off): no HDMI, no logs, no network.
- * Third death with the wlanbt reset under MINIMAL (b234, b283, b297) -> ruled out.
+ * (b298 later died with unchanged boot files: this alone does not prove the reset.)
  * b297 was: b296 + loader kern.wlanbt(0x2) under MINIMAL (ATV_WLANBT_RESET 1) so Linux
  * loads fresh 88W8897 FW and Bluetooth can start (only payload change; never tested
  * cleanly: b234 died of another cause, b283/b284 of long stamps). HDD overlay:

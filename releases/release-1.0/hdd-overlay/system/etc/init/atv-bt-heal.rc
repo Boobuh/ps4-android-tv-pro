@@ -1,0 +1,16 @@
+# Bluetooth self-heal: rebind only the Bluetooth SDIO function when btmrvl's
+# first start failed, then switch Bluetooth on (system/bin/atv-bt-heal.sh).
+service atv-bt-heal /system/bin/sh /system/bin/atv-bt-heal.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:init.svc.atv-wifi-handoff=stopped
+    start atv-bt-heal
+
+# Fallback if the handoff never ran (no Wi-Fi card); the script runs once per boot.
+on property:sys.boot_completed=1
+    start atv-bt-heal

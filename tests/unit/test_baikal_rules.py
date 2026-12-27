@@ -569,7 +569,7 @@ def test_wifi_handoff_loads_stainfo_and_logs_to_logcat():
     s = (OVERLAY_SYS / "bin" / "atv-wifi-handoff.sh").read_text()
     assert "insmod /system/lib/modules/atv/atv_wifi_stainfo.ko" in s
     assert "rmmod atv_wifi_stainfo" not in s  # permanent module
-    assert "log -t atv-wifi" in s and ">>> atv-wifi:" in s
+    assert 'sh /system/bin/atv-log atv-wifi' in s and ">>>" not in s  # the one logger
 
 
 def test_stainfo_module_only_adds_missing_tx_failed_and_never_unloads():
@@ -589,7 +589,7 @@ def _run_atv_log(tmp_path, args, stdin=""):
     (fake / "log").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOGCAT"\n')
     (fake / "log").chmod(0o755)
     env = {"PATH": f"{fake}:/usr/bin:/bin", "LOGCAT": str(tmp_path / "logcat.txt")}
-    r = subprocess.run(["sh", str(STAGING_SYS / "bin" / "atv-log"), *args],
+    r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-log"), *args],
                        input=stdin, capture_output=True, text=True, env=env, check=False)
     lc = (tmp_path / "logcat.txt").read_text() if (tmp_path / "logcat.txt").exists() else ""
     return r, lc
@@ -609,26 +609,18 @@ def test_atv_log_stdin_mode_logs_every_line(tmp_path):
     assert lc.count("-t atv-boot") == 2
 
 
-def test_staged_scripts_use_the_one_logger():
-    for sh in (STAGING_SYS / "bin").glob("*.sh"):
+def test_overlay_and_staged_scripts_use_the_one_logger():
+    for sh in [*(STAGING_SYS / "bin").glob("*.sh"), *(OVERLAY_SYS / "bin").glob("*.sh")]:
         s = sh.read_text()
         assert "/system/bin/atv-log" in s, sh.name
         assert ">>>" not in s, f"{sh.name} formats its own log lines"
 
 
-def test_bt_recover_is_bounded_respects_user_and_never_fails():
-    s = (STAGING_SYS / "bin" / "atv-bt-recover.sh").read_text()
-    assert "bluetooth_on" in s and "-ge 120" in s and "for try in 1 2 3" in s
-    assert "cmd bluetooth_manager enable" in s
-    assert s.rstrip().endswith("exit 0") and "set -e" not in s
-    rc = (STAGING_SYS / "etc" / "init" / "atv-bt-recover.rc").read_text()
-    assert "on property:sys.boot_completed=1" in rc
-
-
 def test_boot_report_runs_early_and_is_capped():
-    s = (STAGING_SYS / "bin" / "atv-boot-report.sh").read_text()
+    s = (OVERLAY_SYS / "bin" / "atv-boot-report.sh").read_text()
     assert "head -n 200" in s and "atv-log -s atv-boot" in s
-    rc = (STAGING_SYS / "etc" / "init" / "atv-boot-report.rc").read_text()
+    assert "/sys/bus/sdio/devices/" in s  # which driver owns fn1 (Wi-Fi) / fn2 (Bluetooth)
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-boot-report.rc").read_text()
     assert "on post-fs-data" in rc
 
 
@@ -697,3 +689,57 @@ def test_one_lint_gate_pinned_with_controls():
     assert (ROOT / "ruff.toml").is_file()
     for other in ("pyproject.toml", ".ruff.toml", "setup.cfg", ".flake8", "tox.ini"):
         assert not (ROOT / other).exists(), other
+
+
+# --- b299: Bluetooth focus (ported from ps4-linux-pro's proven heal, 2026-12-22) ---
+
+def test_every_overlay_script_is_bounded_never_fails_and_has_a_kill_switch():
+    for sh in (OVERLAY_SYS / "bin").glob("*.sh"):
+        s = sh.read_text()
+        assert s.rstrip().endswith("exit 0") and "set -e" not in s, sh.name
+        assert re.search(r'getprop persist\.atv\.[a-z_]+\)" = 0 \]', s), f"{sh.name}: no persist.atv.* kill switch"
+        assert "while true" not in s and "until false" not in s, sh.name
+
+
+def test_every_overlay_service_matches_its_script():
+    for rc in (OVERLAY_SYS / "etc" / "init").glob("*.rc"):
+        name = rc.stem
+        s = rc.read_text()
+        assert f"service {name} /system/bin/sh /system/bin/{name}.sh" in s, rc.name
+        assert (OVERLAY_SYS / "bin" / f"{name}.sh").is_file(), rc.name
+        assert "oneshot" in s and "disabled" in s, rc.name
+
+
+def test_bt_heal_rebinds_only_the_bluetooth_function():
+    s = (OVERLAY_SYS / "bin" / "atv-bt-heal.sh").read_text()
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    # linux-pro NEVER-AGAIN: unbinding the SD host (sdhci-pci) oopses 5.4 neocine.
+    for bad in ("sdhci", "0000:00:14", "mwifiex_sdio/unbind", "mmc*:*:1"):
+        assert bad not in code, bad
+    assert "DRV=/sys/bus/sdio/drivers/btmrvl_sdio" in s and "mmc*:*:2" in s
+    assert "for try in 1 2 3" in s and "wait_ready 20" in s and "-ge 300" in s  # bounded
+    assert 'settings get global bluetooth_on' in s  # respects a user who turned it off
+    assert s.index("init.svc.atv-wifi-handoff") < s.index("$DRV/unbind")  # one card: Wi-Fi first
+    assert "setprop ctl.restart vendor.bluetooth-1-1" in s  # the HAL the start script installs
+    assert 'getprop atv.bt_heal.ran' in s  # two triggers, one run per boot
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-bt-heal.rc").read_text()
+    assert "on property:init.svc.atv-wifi-handoff=stopped" in rc and "on property:sys.boot_completed=1" in rc
+
+
+def test_bt_hal_name_matches_the_frozen_start_script():
+    hal = (RUNTIME / "opt" / "androidtv-ps4" / "bluetooth.rc").read_text()
+    assert "service vendor.bluetooth-1-1 " in hal
+
+
+def test_wifi_powersave_off_protects_bluetooth():
+    s = (OVERLAY_SYS / "bin" / "atv-wifi-powersave.sh").read_text()
+    assert "cmd wifi force-hi-perf-mode enabled" in s
+    assert "iw dev wlan0 set power_save off" in s and "command -v iw" in s
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-wifi-powersave.rc").read_text()
+    assert "on property:sys.boot_completed=1" in rc
+
+
+def test_staging_holds_no_copy_of_a_shipped_file():
+    shipped = {p.relative_to(OVERLAY_SYS) for p in OVERLAY_SYS.rglob("*") if p.is_file()}
+    staged = {p.relative_to(STAGING_SYS) for p in STAGING_SYS.rglob("*") if p.is_file()}
+    assert not shipped & staged, shipped & staged  # one source of truth

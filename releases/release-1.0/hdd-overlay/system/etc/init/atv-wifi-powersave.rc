@@ -1,0 +1,12 @@
+# Keep Wi-Fi power-save off so the shared Wi-Fi/Bluetooth firmware does not
+# hang and take Bluetooth down (system/bin/atv-wifi-powersave.sh).
+service atv-wifi-powersave /system/bin/sh /system/bin/atv-wifi-powersave.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:sys.boot_completed=1
+    start atv-wifi-powersave

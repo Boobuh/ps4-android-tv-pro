@@ -5,11 +5,8 @@
 # the live wiphy, then the radio moves from the host namespace
 # (/dev/atv-host-netns, as the Bluetooth HAL uses) into Android init's namespace.
 # Universal: picks whatever Wi-Fi interface the host namespace has. Non-fatal.
-# Unified format; also to logcat (stdio_to_kmsg lines get lost in the audit flood).
-say() {
- m="[$(date '+%Y-%m-%d %H:%M:%S')] >>> atv-wifi: $*"
- echo "$m"; log -t atv-wifi "$m" 2>/dev/null
-}
+say() { sh /system/bin/atv-log atv-wifi "$@"; }  # the one overlay logger
+[ "$(getprop persist.atv.wifi_handoff)" = 0 ] && { say 'Wi-Fi handoff disabled (persist.atv.wifi_handoff=0)'; exit 0; }
 # Signal bars: wificond needs TX_FAILED, which mwifiex leaves out for a client.
 # Permanent module (hooks new radios itself); already loaded is fine.
 grep -q '^atv_wifi_stainfo ' /proc/modules ||

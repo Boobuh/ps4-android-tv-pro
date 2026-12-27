@@ -3,11 +3,15 @@
 # push the kernel's boot messages out of the ring buffer, so at post-fs-data,
 # while they are still there, the Bluetooth / Wi-Fi / SDIO / firmware lines go
 # to logcat (copied to the HDD as running.log) and /data/local/tmp. Non-fatal.
+[ "$(getprop persist.atv.boot_report)" = 0 ] && exit 0  # kill switch
 R=/data/local/tmp/atv-boot-report.txt
 {
  echo "kernel $(uname -r), boot id $(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
  dmesg 2>/dev/null | grep -v 'audit:' | grep -iE 'btmrvl|bluetooth|hci[0-9]|mwifiex|mmc[0-9]|sdio|wlan|firmware|wlanbt|atv_wifi' | head -n 200
  grep -E '^(atv_|btmrvl|mwifiex)' /proc/modules 2>/dev/null
+ for d in /sys/bus/sdio/devices/*; do
+  [ -e "$d/vendor" ] && echo "sdio $(basename "$d") $(cat "$d/vendor"):$(cat "$d/device") driver=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)"
+ done
 } > $R 2>&1
 sh /system/bin/atv-log -s atv-boot < $R
 exit 0
