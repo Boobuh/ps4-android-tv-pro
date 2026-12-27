@@ -35,12 +35,18 @@ ensure secure screensaver_enabled 1
 ensure secure screensaver_activate_on_sleep 1
 ensure secure sleep_timeout -1
 
-# Name the device "PlayStation 4" without altering Build.MODEL. The overlay
-# makes it the setup default; this also renames a 1.0 install once. A name
-# chosen later in Settings is kept.
-if [ "$(getprop persist.vendor.androidtv.named)" != 1 ]; then
-    if ensure global device_name 'PlayStation 4'; then
-        setprop persist.vendor.androidtv.named 1 || note "could not record that the name was set"
-    fi
+# Name the device after the console the start script detected (Build.MODEL,
+# for example "PS4 Pro Baikal"). Older builds named it "PlayStation 4" or
+# left the Pixel name; those are renamed once. A name chosen later in Settings
+# is kept.
+model=$(getprop ro.product.model)
+case "$model" in PS4*) name="$model";; *) name='PlayStation 4';; esac
+if [ "$(getprop persist.vendor.androidtv.named)" != 2 ]; then
+    case "$(settings get global device_name 2>&1)" in
+        ''|null|'PlayStation 4'|Pixel*)
+            ensure global device_name "$name" && setprop persist.vendor.androidtv.named 2 || note "could not record that the name was set" ;;
+        *)
+            setprop persist.vendor.androidtv.named 2 || note "could not record that the name was kept" ;;
+    esac
 fi
 note "done"

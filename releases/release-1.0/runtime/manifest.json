@@ -1,10 +1,10 @@
 {
-  "initramfs_sha256": "b6c6cf64bc66f5ccf55c73a7063795130f342254efde9d6966e1c98e452f7752",
+  "initramfs_sha256": "4d51e2c4195be5950f4670a65d50a96cd2ca6232702057b3558dbf37dd03863f",
   "text_files": {
     "init": "234980e0f176b034ee38fd3a5082dac3748ba7ec87ac48eead2792150001e477",
-    "usr/sbin/androidtv-ps4-start": "e520d8a7dfd76bcc0a4babbbb2b9d77e12b73f75a39d0491c792429e2af15b8b",
+    "usr/sbin/androidtv-ps4-start": "9d1296c1e4333f697c007b8b5d22a571d5db51fd45159cb783dc742589af9d7b",
     "opt/androidtv-ps4/android-child.sh": "813e9293129861e85c3455023c0c54b5d788d9ed62f714e22e480b1886dd38c0",
-    "opt/androidtv-ps4/autoboot.sh": "e520d8a7dfd76bcc0a4babbbb2b9d77e12b73f75a39d0491c792429e2af15b8b",
+    "opt/androidtv-ps4/autoboot.sh": "9d1296c1e4333f697c007b8b5d22a571d5db51fd45159cb783dc742589af9d7b",
     "opt/androidtv-ps4/androidtv-ps4.rc": "bd50600a0616cedcb48a2a6189a45fe25a7d14c6ebf52ced33c7524d2e44dd15",
     "opt/androidtv-ps4/bpfloader.rc": "aef3af91463902a43d4c00c6e8ed641f35e66db69ba04f3ee533c6a4246d0670",
     "opt/androidtv-ps4/init.rc": "a6ab53bde38ceb183068e48ccade1c8aafe68c4b14e904c875c2857d608cc672",
@@ -20,7 +20,7 @@
     "opt/androidtv-ps4/bluetooth-scheduling.rc": "06ea81d9afd5f5826a4ca796c268d192f3dd841904a3089c6b6bdcf69446a249",
     "opt/androidtv-ps4/mediaextractor.policy": "cf890f5248c9d1018462cf9c5564ead759d54ad2d1dec79eb377007baae18efb",
     "opt/androidtv-ps4/androidtv-logging.rc": "b6c8f78fe1c51f39bd34e33a9e5c3f1a72749f03fb1e748afe400445cb369542",
-    "opt/androidtv-ps4/device-name.sh": "7ea7908f15786475259ff6d8ba6d0ba3ad882590507cc73db898e88769f6c3e1",
+    "opt/androidtv-ps4/device-name.sh": "d9c8859335cf7b612eda42cb2aacbf027b3018d7eb86fd77f64208c93187e53d",
     "opt/androidtv-ps4/device-name.rc": "576910758804bde69955a61db96ab48697c38de3f93438d7417a7aa6234b5147",
     "opt/androidtv-ps4/bundled-apps.txt": "95dcae5d42efa88c8788603cf4d94cb474b4f3cb48c6357761784657327fba27"
   },
@@ -32,5 +32,5 @@
     "opt/androidtv-ps4/binder-devices": "d0d03af6c0abc406787633c18f867b6f4c86056d6e796d5b808c93a01e206e0a",
     "opt/androidtv-ps4/AtvConnectivity.apk": "65ee91c6d5a7a6c48f2256c8e57fe8281d34f325ac7654d70d158fe2cecdce2b"
   },
-  "initramfs_bytes": 10204968
+  "initramfs_bytes": 10191400
 }

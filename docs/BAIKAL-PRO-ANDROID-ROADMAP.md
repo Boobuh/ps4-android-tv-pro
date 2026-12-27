@@ -393,7 +393,7 @@ The user wants HDMI initialised first. Baikal has no pixels before amdgpu → fb
 
 **Rule change (user, 2026-12-27): at least 3 to-do items per build** ("we waste too much time"). Byte checks stay mandatory on every build: 15-char stamp, size ceilings, `atv-diff-vs-known-good.sh`. If a batched build fails to boot, split it in halves.
 
-**b293 also died** (12/8 s, same initramfs) → countdown ruled out; the changed initramfs itself is the problem (see BAIKAL-WHAT-WORKS.md "Initramfs rule"). **Next: T23 frozen initramfs + HDD runtime, then T22 HDMI first.** **b294 BOOTS** (identity + zram + module paths, a changed initramfs). Candidate to become the frozen image instead of b281.
+**b293 also died** (12/8 s, same initramfs) → countdown ruled out; the changed initramfs itself is the problem (see BAIKAL-WHAT-WORKS.md "Initramfs rule"). **Next: T23 frozen initramfs + HDD runtime, then T22 HDMI first.** **b294 BOOTS** (identity + zram + module paths, a changed initramfs). **Frozen image since b295** (regenerates byte-for-byte; T23 hook no longer needed for the model).
 
 **b292 (batch 1) — did NOT boot** (died after the jump, before /init; the 5/2 s countdown is the only pre-/init change). **b293** = b292 with 12/8 s restored, same initramfs. b292 contents: b291 trim (dead 6.15 modules) + T19 launcher countdown 12/8 → 5/2 s (pre-b213 values) + T10 detected identity (`Sony PS4 Pro Baikal` / `PS4 <southbridge>`; model+manufacturer only, fingerprint kept for Play) + T2 1 GiB zram swap from the start script (non-fatal).
 

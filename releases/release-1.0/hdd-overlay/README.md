@@ -1,0 +1,14 @@
+# HDD overlay (Android /system additions without touching the initramfs)
+
+The boot initramfs is frozen (`scripts/atv-boot-limits.env`). Put new Android-side
+files under `system/` here, using Android `/system` paths, for example
+`system/etc/init/<name>.rc` and `system/bin/<name>.sh`.
+
+`scripts/atv-hdd-overlay.py` appends them to `ndk-translation.tar.gz`. The PKG
+installs that archive on the HDD (also in MINIMAL mode), and the frozen start script
+unpacks it into Android's `/system` after the HDD unlocks.
+
+Rules:
+- Never use a file name the start script copies afterwards (a test checks this).
+- Never duplicate something the frozen start script already does (one source of truth).
+- Empty is fine: with no files the archive ships unchanged.

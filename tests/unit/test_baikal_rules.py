@@ -412,8 +412,8 @@ def test_single_build_procedure_uses_known_good_kernel():
 OVERLAY = REL / "hdd-overlay" / "system"
 
 
-def test_frozen_initramfs_pin_is_the_booting_b281_image():
-    assert LIMITS["ATV_FROZEN_INITRD_SHA256"].startswith("b6c6cf64bc66")
+def test_frozen_initramfs_pin_is_the_booting_b294_image():
+    assert LIMITS["ATV_FROZEN_INITRD_SHA256"].startswith("4d51e2c4195b")  # b294, boots
     assert int(LIMITS["ATV_FROZEN_INITRD_BYTES"]) <= MAX_INITRD
 
 
@@ -428,17 +428,6 @@ def test_build_refuses_any_other_initramfs():
     assert '"$ATV_FROZEN_INITRD_SHA256"' in s and "exit 3" in s
 
 
-def test_hdd_overlay_detects_console_universally():
-    sh = (OVERLAY / "bin" / "androidtv-ps4-hdd.sh").read_text()
-    assert '0x9924 ] && pro=1' in sh and "0x90d7) sb=Baikal" in sh and "0x90c8) sb=Belize" in sh
-    assert "''|null|'PlayStation 4'|Pixel*)" in sh, "rename only from defaults; keep custom names"
-    assert "zram swap unavailable; continuing without swap" in sh
-    assert "ro.product" not in sh and "fingerprint" not in sh, "Play identity untouched"
-
-
-def test_hdd_overlay_service_runs_after_boot_as_root():
-    rc = (OVERLAY / "etc" / "init" / "androidtv-ps4-hdd.rc").read_text()
-    assert "on property:sys.boot_completed=1" in rc and "user root" in rc and "disabled" in rc
 
 
 def test_overlay_names_never_collide_with_start_script_copies():
@@ -455,3 +444,33 @@ def test_installer_updates_translation_archive_in_minimal_mode():
     fn = src[src.index("static int install_translation(void){"):]
     fn = fn[:fn.index("\n}\n")]
     assert "errno=EIO" not in fn, "a new package must be able to replace the archive"
+
+
+# --- frozen b294 start script: identity + zram (proven on the console) ---
+
+def test_identity_is_detected_and_keeps_play_fingerprint():
+    s = START.read_text()
+    assert 'case "$gpu" in 0x9924) model=\'PS4 Pro\';; *) model=\'PS4\';; esac' in s
+    assert "baikal) model=\"$model Baikal\"" in s
+    i = s.index("Device identity")
+    assert "fingerprint" not in s[s.index("sed -i -E", i - 900):i], "never rewrite ro.build.fingerprint"
+    assert s.index('cp "$assets/system-build.prop"') < i
+
+
+def test_zram_swap_cannot_abort_start():
+    s = START.read_text()
+    assert "zram swap unavailable; continuing without swap" in s
+    assert "if echo 1073741824 > /sys/block/zram0/disksize && mkswap" in s
+
+
+def test_device_name_follows_model_and_keeps_custom_names():
+    s = (RUNTIME / "opt" / "androidtv-ps4" / "device-name.sh").read_text()
+    assert "model=$(getprop ro.product.model)" in s and "''|null|'PlayStation 4'|Pixel*)" in s
+
+
+def test_modules_load_from_running_kernel():
+    assert "6.15.4-androidtv" not in START.read_text()
+
+
+def test_empty_overlay_ships_base_archive_unchanged():
+    assert "unchanged base archive" in (ROOT / "scripts" / "atv-hdd-overlay.py").read_text()

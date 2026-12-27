@@ -233,14 +233,22 @@ def _scrub_pro_pill_gutter(im: Image.Image) -> int:
 
     if letter_ymax < mh // 5:
         return 0
+    # The rim can be several rows thick after scaling; stop above its top row.
+    rim_top = rim_y
+    while rim_top - 1 > letter_ymax and sum(
+            1 for x in range(left, right + 1) if is_ink(x, rim_top - 1)) >= width * 0.55:
+        rim_top -= 1
     y0 = letter_ymax + 1
-    y1 = rim_y - 2
+    y1 = rim_top - 1
     if y1 < y0:
         return 0
 
+    # Stay clear of the rounded bottom corners: their arcs rise above the flat
+    # rim, and wiping them cut the Pro box corners square.
+    corner = max(4, int(mh * 0.14) + 2)
     cleared = 0
     for y in range(y0, y1 + 1):
-        for x in range(left + 4, right - 3):
+        for x in range(left + corner, right - corner + 1):
             if is_ink(x, y):
                 px[x, y] = (0, 0, 0, 0)
                 cleared += 1
@@ -316,6 +324,12 @@ def _scale_mark(mark: Image.Image, height: int) -> Image.Image:
         scaled = mid.resize((new_w, new_h), Image.Resampling.LANCZOS)
     else:
         scaled = mark.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    if scale < 0.98:
+        # Downscaling turns the 1-2 px Pro box rim into half-transparent pixels
+        # that read as a broken bottom edge. Lift partial alpha (curve, not clip).
+        r, g, b, a = scaled.split()
+        a = a.point(lambda v: int(round(255 * (v / 255) ** 0.7)))
+        scaled = Image.merge("RGBA", (r, g, b, a))
     # Downscale invents a fake ® under Pro 'r' — scrub only then.
     # Upscale scrub was eating Pro 'o' feet + thinning the pill bottom rim.
     if scale < 0.98:
@@ -356,10 +370,18 @@ def _erase_logo_pixels(im: Image.Image, box: tuple[int, int, int, int], pad: int
                 mp[x, y] = 255
     mask = mask.filter(ImageFilter.MaxFilter(5))
     mp = mask.load()
-    for y in range(rh):
-        for x in range(rw):
+    # Fill each column by blending the background just above and just below the
+    # box. Backdrops are gradients: one flat colour left a visible silhouette of
+    # the old PlayStation logo behind the new mark.
+    top_y = max(0, y0 - 1)
+    bot_y = min(im.size[1] - 1, y1 + 1)
+    for x in range(rw):
+        a = im.getpixel((x0 + x, top_y))
+        b = im.getpixel((x0 + x, bot_y))
+        for y in range(rh):
             if mp[x, y] > 0:
-                rp[x, y] = (bg[0], bg[1], bg[2], 255)
+                t = (y + 1) / (rh + 1)
+                rp[x, y] = tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3)) + (255,)
     im.paste(region, (x0, y0))
 
 

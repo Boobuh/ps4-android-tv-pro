@@ -6,7 +6,7 @@
     "pic1_orbis_menu_sha256": "935f6f52216541a443f615ce0c12c327b28c061e1b11a4f7a4172d6ebf022e91"
   },
   "launch_pic0": {
-    "pic0_sha256": "e05e42f5d0ddb0f97822935a4cbf0bead45730523e3c4d559e3ceff37bad4521",
+    "pic0_sha256": "f98bfd9306b90dd00afe317ea339e03f4c961b4fe3a3b7d9cbf646301cd37b7c",
     "size": "1920x1080",
     "source": "pkg-launch-backdrop.png"
   },
@@ -30,7 +30,7 @@
     "icon0": {
       "source": "icon0-pristine.png",
       "size": "512x512",
-      "sha256": "1266bdb7c4bc67fcdbab5a1b7596392182b4adff0eb8d784f0b1b098a5bed2a2",
+      "sha256": "9ac1368f19fe49741a1b0b5e64c5c3ea2dce884079793fc3376bebc674c2fc6b",
       "old_logo_bbox": [
         101,
         305,
@@ -48,7 +48,7 @@
     "pkg_launch_backdrop": {
       "source": "pkg-launch-backdrop-pristine.png",
       "size": "1920x1080",
-      "sha256": "36f5f4a47cd7645cefdc2e8f0e15f73f5fdaa1a39796ab569aabec0b9bd7befe",
+      "sha256": "4e96fd2113ccb434c3cd04f1065698aae9da3771b604495688e2c5e0fdc19f21",
       "old_logo_bbox": [
         582,
         698,
@@ -64,7 +64,7 @@
       "align": "center"
     },
     "launch_pic0": {
-      "pic0_sha256": "e05e42f5d0ddb0f97822935a4cbf0bead45730523e3c4d559e3ceff37bad4521",
+      "pic0_sha256": "f98bfd9306b90dd00afe317ea339e03f4c961b4fe3a3b7d9cbf646301cd37b7c",
       "size": "1920x1080",
       "source": "pkg-launch-backdrop.png"
     },
@@ -72,7 +72,7 @@
       "slide-0": {
         "source": "slide-0-pristine.png",
         "size": "1280x720",
-        "sha256": "fa8f6dbd66456f05950dfb167c3c5c0dc2499f24435668abd0cfac47babba0c8",
+        "sha256": "265af37d033690c83d5a0b97cc3d4000ef340bfb64b671914f10ff5d8ffe3e35",
         "old_logo_bbox": [
           1042,
           57,
@@ -90,7 +90,7 @@
       "slide-1": {
         "source": "slide-1-pristine.png",
         "size": "1280x720",
-        "sha256": "19ec3d5e5b1418ccaa7772bd05543a13b6661f1ac57022693f14645c63a490bf",
+        "sha256": "069d5c907bc5532f85ccecee2b4972fb686a35af29ca3e8b7f7aba4f0e69303a",
         "old_logo_bbox": [
           1042,
           57,
@@ -108,7 +108,7 @@
       "slide-2": {
         "source": "slide-2-pristine.png",
         "size": "1280x720",
-        "sha256": "3950c2b421f8381a638b67cbca8aea5597b1c7129736e82ff86139f5fe3cad4d",
+        "sha256": "93e4ecb657067680db0949722a83e89a9c0e965f1f77987882867e85e5047d39",
         "old_logo_bbox": [
           1042,
           57,
@@ -126,7 +126,7 @@
       "slide-3": {
         "source": "slide-3-pristine.png",
         "size": "1280x720",
-        "sha256": "4f73d9524f26eee7999920f6f57958353843d83458e18254482a494109dab636",
+        "sha256": "f02b75b72b8a5a08377f790d26782e61e149ccead5016746597014b5360d8cf4",
         "old_logo_bbox": [
           1042,
           57,

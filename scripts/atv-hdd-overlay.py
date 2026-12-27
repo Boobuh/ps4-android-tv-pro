@@ -27,6 +27,10 @@ def main() -> None:
             if MARK in t.getnames():
                 raise SystemExit(f"{OUT} already has the overlay and {BASE} is missing; re-fetch assets")
         shutil.copyfile(OUT, BASE)
+    if not any(f.is_file() for f in OVERLAY.rglob("*")) if OVERLAY.exists() else True:
+        shutil.copyfile(BASE, OUT)
+        print(f"overlay: empty -> {OUT.name} is the unchanged base archive")
+        return
     with tarfile.open(BASE) as base:
         members = [(m, base.extractfile(m).read() if m.isfile() else None) for m in base.getmembers()]
     names = {m.name for m, _ in members}

@@ -484,7 +484,7 @@
       "label": "Rule: initramfs = frozen boot code; Android runtime belongs on the HDD (T23)",
       "date": "2026-12-27",
       "status": "implemented-b295",
-      "summary": "ps4-linux-pro keeps its initramfs as RAM-only boot code and the system on the HDD. Ours packs the changing Android runtime inside the initramfs (opt/androidtv-ps4: 32 files, 3.4 MB; start script), so every tweak re-rolls the byte-exact boot layout. Plan: one last stage-2 hook (exec $installation/runtime/androidtv-ps4-start when present), PKG installs runtime/ on the HDD, build refuses any initramfs sha other than the frozen one. b295: frozen at the b281 sha (atv-boot-limits.env), and additions go through releases/release-1.0/hdd-overlay via scripts/atv-hdd-overlay.py into ndk-translation.tar.gz (the installer syncs it in MINIMAL mode).",
+      "summary": "ps4-linux-pro keeps its initramfs as RAM-only boot code and the system on the HDD. Ours packs the changing Android runtime inside the initramfs (opt/androidtv-ps4: 32 files, 3.4 MB; start script), so every tweak re-rolls the byte-exact boot layout. Plan: one last stage-2 hook (exec $installation/runtime/androidtv-ps4-start when present), PKG installs runtime/ on the HDD, build refuses any initramfs sha other than the frozen one. b295: frozen at b294's bytes (sha 4d51e2c4…, regenerates byte-for-byte from runtime/), pinned in atv-boot-limits.env and enforced by atv-build-k1.sh; the HDD overlay mechanism ships empty.",
       "files": [
         "docs/BAIKAL-WHAT-WORKS.md",
         "docs/BAIKAL-PRO-ANDROID-ROADMAP.md",
@@ -492,8 +492,8 @@
         "releases/release-1.0/runtime/init",
         "scripts/atv-hdd-overlay.py",
         "scripts/atv-build-k1.sh",
-        "releases/release-1.0/hdd-overlay/system/bin/androidtv-ps4-hdd.sh",
-        "releases/release-1.0/source/install-prebuilt.c"
+        "releases/release-1.0/source/install-prebuilt.c",
+        "releases/release-1.0/hdd-overlay/README.md"
       ],
       "follows": [
         "b293-countdown-ruled-out"
@@ -522,13 +522,26 @@
       "files": [
         "releases/release-1.0/source/boot-stage.c",
         "releases/release-1.0/source/installer-ui.c",
-        "docs/patches/t23-start-script-identity-zram.patch",
-        "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+        "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start"
       ],
       "follows": [
         "b293-countdown-ruled-out",
         "initramfs-rule-frozen"
       ]
+    },
+    {
+      "id": "splash-pro-lockup-fixed",
+      "label": "Splash/icon PS4 Pro lockup: ghost + clipped Pro box fixed",
+      "date": "2026-12-27",
+      "status": "fixed",
+      "summary": "build-pro-branding.py erased the old PS logo with one flat colour on a gradient backdrop, which left a silhouette (ghost). The downscale scrub wiped the Pro box's rim top row and its rounded bottom corners. Fixed with a gradient-matched (vertical blend) fill, an alpha lift for thin strokes after downscale, and a scrub that keeps the rim thickness and corner radius.",
+      "files": [
+        "releases/release-1.0/artwork/build-pro-branding.py",
+        "releases/release-1.0/artwork/pic0.png",
+        "releases/release-1.0/artwork/icon0.png"
+      ],
+      "follows": []
     }
   ]
 }
