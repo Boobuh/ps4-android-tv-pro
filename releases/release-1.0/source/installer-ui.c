@@ -26,7 +26,16 @@
 #define PANEL_X 64
 #define PANEL_W 1152
 #define BOOT_FOOT_Y 680
-#define BOOT_PANEL_Y 300
+/* Boot panel (stage 1 on): fixed slots, so the on-screen log box never moves or
+ * shrinks between stages. Status 1 line, detail 2 lines, then the log box: 9
+ * lines 26 px apart (the small font's ink is 25 px), enough for the longest
+ * stage 7-9 text (8 lines). */
+#define BOOT_PANEL_Y 240
+#define BOOT_DETAIL_Y (BOOT_PANEL_Y+66)
+#define BOOT_LOG_Y (BOOT_DETAIL_Y+64)
+#define BOOT_LOG_DY 26
+#define BOOT_LOG_LINES 9
+#define BOOT_LOG_MAX_Y (BOOT_LOG_Y+(BOOT_LOG_LINES-1)*BOOT_LOG_DY)
 #define BOOT_BAR_Y 612
 #ifndef ATV_ARTWORK_ROOT
 #define ATV_ARTWORK_ROOT "/app0/artwork"
@@ -145,9 +154,9 @@ static void render(void){
    * no artwork is read or allocated during Linux preparation. */
   rectangle(0,BOOT_PANEL_Y,WIDTH,HEIGHT-BOOT_PANEL_Y,0xff080f1d);
   rectangle(0,BOOT_PANEL_Y,WIDTH,1,0xff3a5274);
-  int y=draw_wrapped(PANEL_X,BOOT_PANEL_Y+14,3,0xffffffff,status,PANEL_W,BOOT_PANEL_Y+70,52,1);
-  y=draw_wrapped(PANEL_X,y,2,0xffe8f4ff,boot_detail,PANEL_W,y+64,32,2);
-  if(boot_extra[0])draw_wrapped(PANEL_X,y+4,2,0xffa6c8e8,boot_extra,PANEL_W,BOOT_BAR_Y-30,30,5);
+  draw_wrapped(PANEL_X,BOOT_PANEL_Y+14,3,0xffffffff,status,PANEL_W,BOOT_PANEL_Y+14,52,1);
+  draw_wrapped(PANEL_X,BOOT_DETAIL_Y,2,0xffe8f4ff,boot_detail,PANEL_W,BOOT_DETAIL_Y+30,30,2);
+  if(boot_extra[0])draw_wrapped(PANEL_X,BOOT_LOG_Y,2,0xffa6c8e8,boot_extra,PANEL_W,BOOT_LOG_MAX_Y,BOOT_LOG_DY,BOOT_LOG_LINES);
   rectangle(PANEL_X,BOOT_BAR_Y,PANEL_W,7,0xff253951);
   if(!failed){int pos=(int)((seconds()-opened)*45)%1032;rectangle(PANEL_X+pos,BOOT_BAR_Y,120,7,0xff75bdff);}
   draw_wrapped(PANEL_X,BOOT_BAR_Y+20,2,0xffffcc88,

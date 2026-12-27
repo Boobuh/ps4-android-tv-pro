@@ -59,6 +59,10 @@ int main(void){
  for(int i=0;i<4;i++)assert(slide_fds[i]==-1);
  for(int i=0;i<5;i++)installer_ui_boot_status("Preparing Linux","Checking memory");
  assert(buffers[0][0]==0xff030201&&buffers[1][0]==0xff030201);
+ /* The stage 7-9 log box is fixed: the longest text (8 lines) fits whole, above the bar. */
+ assert(BOOT_LOG_MAX_Y+BOOT_LOG_DY<=BOOT_BAR_Y-6&&BOOT_LOG_DY>=25&&BOOT_DETAIL_Y+2*30<=BOOT_LOG_Y);
+ assert(draw_wrapped(PANEL_X,BOOT_LOG_Y,2,0xffffffff,"Handoff in 5 s\nCRC img=0x1 initrd=0x2 st=3\ninitrd_pa=0x4 layout_ok=1 vram=1024\nSFO 02.13 | 1.1-b305-ui-box\nProfile 0\nStartup stage=11 elapsed_us=1 prepare_us=2\nscratch 7\nHDD: pre-jump-summary boot-screen handoff-armed",
+  PANEL_W,BOOT_LOG_MAX_Y,BOOT_LOG_DY,BOOT_LOG_LINES)==BOOT_LOG_Y+8*BOOT_LOG_DY);
  assert(allocations==1&&installer_ui_close()==0&&frees==1);
  /* Failure reporting can reopen the display; missing artwork is harmless. */
  assert(installer_ui_init()==0);assert(!boot_mode&&buffers[buffer_index^1][0]==0xff071327);
@@ -69,7 +73,7 @@ int main(void){
  assert(atv_read_slide(fd,pixel,sizeof(pixel))==-1);assert(ftruncate(fd,4)==0);
  assert(atv_read_slide(fd,pixel,sizeof(pixel))==0&&pixel[0]==1);
  assert(atv_read_slide(-1,pixel,sizeof(pixel))==-1);close(fd);
- puts("PASS: artwork uses existing display buffers; descriptors survive installer elevation and close before PREP; no further image reads or allocations; display reopens on failure; invalid image sizes rejected");
+ puts("PASS: fixed boot log box fits stage 7-9 text; artwork uses existing display buffers; descriptors survive installer elevation and close before PREP; no further image reads or allocations; display reopens on failure; invalid image sizes rejected");
 }
 ''')
  subprocess.run(['cc','-O2','-DEDITION_GIB=32','-DATV_ARTWORK_ROOT="'+str(d/'images')+'"',

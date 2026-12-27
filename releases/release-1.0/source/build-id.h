@@ -1,8 +1,12 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b304-emitr1"
+#define ATV_BUILD_ID "1.1-b305-logbox"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.13"
-/* b304: b302 boot files byte-for-byte + HDD overlay only. The one emitter ported from
+#define ATV_APP_VER "02.14"
+/* b305: announced launcher experiment (eboot UI only) on top of b304: the boot panel's
+ * on-screen log box has fixed slots from stage 1 on (status 1 line, detail 2 lines, log
+ * 9 lines at 26 px), so it no longer moves or cuts the stage 7-9 text to 5 lines.
+ * Linux boot files (kernel, initramfs, bootargs, payload, kexec) byte-identical to b302.
+ * b304: b302 boot files byte-for-byte + HDD overlay only. The one emitter ported from
  * ps4-linux-pro: atv-log stamps every line ([date time], or [T+Ns] before the clock is
  * set), gives it a level (info/warn/error, Nazky marks on HDMI before the UI starts),
  * never logs an empty line, writes kernel log + logcat + /data/misc/atv/boot.log (one

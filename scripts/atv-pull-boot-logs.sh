@@ -16,7 +16,8 @@ ANDROID_HOST="${PS4_ANDROID_HOST:-10.0.1.6}"
 OUT="${1:-$ROOT/tmp/boot-logs/$(date +%Y%m%d-%H%M%S)}"
 LOGS=app/ps4-android/logs
 MNT=/data/local/tmp/ps4u
-FILES="cmdline.txt progress.log display-ready.log setup.log android-stages.log launcher.log running.log animation-display.log dmesg.txt kernel.log"
+# early-boot-scratch.log and handoff-armed.log are all a death before /init leaves.
+FILES="cmdline.txt progress.log display-ready.log setup.log android-stages.log launcher.log running.log animation-display.log dmesg.txt kernel.log early-boot-scratch.log handoff-armed.log pre-jump-summary.log"
 mkdir -p "$OUT"
 if nc -z -G 3 "$ORBIS_HOST" "$PORT" 2>/dev/null; then
 	echo "Orbis FTP $ORBIS_HOST:$PORT -> $OUT"

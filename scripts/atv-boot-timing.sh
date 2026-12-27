@@ -20,6 +20,19 @@ num() { [[ -f $2 ]] || return 0; sed -n "$1" "$2" | head -n 1; }
 
 build=$(num 's/.*androidtv\.boot_id=\([^ ]*\).*/\1/p' "$d/cmdline.txt")
 limit=$(num 's/.*androidtv\.hdmi_failsafe=\([0-9][0-9]*\).*/\1/p' "$d/cmdline.txt")
+# The launch these logs belong to (b303 try 1, 2026-12-27: Linux died before
+# /init, and the leftover files of the boot before looked like a good boot).
+launched=$(num 's/^Android TV for PS4 \([^ ]*\).*/\1/p' "$d/launcher.log")
+if [[ -n $launched && $launched != "${build:-}" ]]; then
+ echo "launched:         $launched"
+ echo "Linux logs from:  ${build:-none} (left over from an earlier boot)"
+ if grep -q 'orbis-pre-jump-cleared' "$d/progress.log" 2>/dev/null && ! grep -q 'Android setup' "$d/progress.log"; then
+  echo "verdict:          DIED BEFORE /init (launcher handed off; Linux wrote no logs for this launch)"
+ else
+  echo "verdict:          UNKNOWN (no Linux logs for this launch)"
+ fi
+ exit 0
+fi
 gfx=$(num 's/^\[Android setup \([0-9.]*\)s\] Starting Android graphics.*/\1/p' "$d/progress.log")
 frame=$(num 's/^\[\([0-9.]*\) seconds\] First Android scanout.*/\1/p' "$d/display-ready.log")
 fbcon=no
