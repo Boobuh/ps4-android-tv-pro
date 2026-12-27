@@ -13,5 +13,9 @@ R=/data/local/tmp/atv-boot-report.txt
   [ -e "$d/vendor" ] && echo "sdio $(basename "$d") $(cat "$d/vendor"):$(cat "$d/device") driver=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)"
  done
 } > $R 2>&1
-sh /system/bin/atv-log -s atv-boot < $R
+sh /system/bin/atv-log -c -s atv-boot < $R
+# Android's saved package state as it booted (b304), a plain copy: atv-bt-status
+# decodes and compares it after boot (system/bin/atv-bt-components).
+mkdir -p /data/misc/atv 2>/dev/null
+cp -f /data/system/users/0/package-restrictions.xml /data/misc/atv/package-restrictions.boot 2>/dev/null
 exit 0

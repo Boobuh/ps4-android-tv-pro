@@ -1,27 +1,68 @@
 #!/system/bin/sh
-# The one logger for every HDD-overlay script (single source of the format).
-#   sh /system/bin/atv-log TAG message...     one line
-#   cmd | sh /system/bin/atv-log -s TAG       one line per stdin line
-# Format: [YYYY-MM-DD HH:MM:SS] >>> TAG: message. Goes to stdout (for adb runs),
-# to logcat, and, for a single message, to the kernel log (/dev/kmsg): the frozen
-# start script saves that as kernel.log even when Android never shows a frame,
-# so overlay steps are visible after a failed boot (b301's were not: init's
-# stdio_to_kmsg writes to /dev/null on this user build, and running.log keeps
-# only Wi-Fi/network logcat lines). Stdin mode copies text that is already
-# elsewhere (atv-boot-report's dmesg lines), so it goes to logcat only, never
-# back into the kernel log. Never fails.
+# The one logger/emitter for every HDD-overlay line (ps4-linux-pro ps4_blog_emit
+# style, b304). Single source of the format: [YYYY-MM-DD HH:MM:SS] >>> TAG: message
+# (or [T+Ns] while the clock still reads 1970, as early in boot).
+#   sh /system/bin/atv-log [-w|-e] TAG message...    one line (info, warn, err)
+#   cmd | sh /system/bin/atv-log [-w|-e] [-c] -s TAG one line per stdin line
+#   -c  copy of text already in the kernel log (atv-boot-report): no kmsg
+# Every line goes to:
+#   stdout (adb runs); logcat (-p i/w/e); the kernel log (/dev/kmsg, <6>/<4>/<3>;
+#   the frozen start script saves it as kernel.log even when Android never shows
+#   a frame); the source-of-truth file /data/misc/atv/boot.log (one per boot,
+#   the previous boot kept as boot.previous.log); and, until Android's graphics
+#   start, the HDMI text console with Nazky >>> colours (cyan, yellow, red).
+# Empty lines are never emitted. Never fails, never blocks the caller.
 K=${ATV_LOG_KMSG:-/dev/kmsg}
-emit() {
- m="[$(date '+%Y-%m-%d %H:%M:%S')] >>> $1: $2"
- echo "$m"
- log -t "$1" "$m" 2>/dev/null
- [ "$3" = kmsg ] && { echo "<6>$m" > "$K"; } 2>/dev/null
+F=${ATV_LOG_DIR:-/data/misc/atv}
+T=${ATV_LOG_TTY:-/dev/tty0}
+R=${ATV_LOG_RUN:-/dev/.atv-log}  # per-boot marker (tmpfs /dev is new each boot)
+lvl=i; copy=0; stdin=0
+while :; do
+ case "$1" in
+  -w) lvl=w; shift ;;
+  -e) lvl=e; shift ;;
+  -c) copy=1; shift ;;
+  -s) stdin=1; shift ;;
+  *) break ;;
+ esac
+done
+tag=${1:-atv}; shift 2>/dev/null
+case $lvl in w) kl=4; mark='\033[1;30m>\033[0;33m>\033[1;33m>' ;; e) kl=3; mark='\033[1;30m>\033[0;31m>\033[1;31m>' ;; *) kl=6; mark='\033[1;30m>\033[0;36m>\033[1;36m>' ;; esac
+stamp() {
+ y=$(date +%Y 2>/dev/null)
+ if [ -n "$y" ] && [ "$y" -ge 2020 ] 2>/dev/null; then date '+[%Y-%m-%d %H:%M:%S]'; else echo "[T+$(cut -d. -f1 /proc/uptime)s]"; fi
 }
-if [ "$1" = "-s" ]; then
- t=${2:-atv}
- while IFS= read -r l; do emit "$t" "$l"; done
+# One file per boot: the first writer of a boot moves the last boot's file aside.
+sot() {
+ [ -d "$F" ] || { mkdir -p "$F" && chmod 0770 "$F"; } 2>/dev/null
+ [ -d "$F" ] || return 0
+ if mkdir "$R" 2>/dev/null; then
+  { [ -f "$F/boot.log" ] && mv -f "$F/boot.log" "$F/boot.previous.log"; } 2>/dev/null
+  : > "$R/rotated"
+ else
+  n=0; while [ ! -e "$R/rotated" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n+1)); done
+ fi
+ { echo "$1" >> "$F/boot.log"; } 2>/dev/null
+}
+emit() {
+ case "$2" in *[![:space:]]*) ;; *) return 0 ;; esac
+ s=$(stamp)
+ m="$s >>> $1: $2"
+ echo "$m"
+ log -p "$lvl" -t "$1" "$m" 2>/dev/null
+ [ $copy = 1 ] || { echo "<$kl>$m" >> "$K"; } 2>/dev/null
+ sot "$m"
+ if [ -c "$T" ] && [ "$(getprop init.svc.surfaceflinger 2>/dev/null)" != running ]; then
+  if [ $lvl = e ]; then
+   { printf '%s %b %s\033[0m\n' "$s" "$mark" "$1: $2" > "$T"; } 2>/dev/null
+  else
+   { printf '%s %b\033[0m %s\n' "$s" "$mark" "$1: $2" > "$T"; } 2>/dev/null
+  fi
+ fi
+}
+if [ $stdin = 1 ]; then
+ while IFS= read -r l; do emit "$tag" "$l"; done
 else
- t=${1:-atv}; shift 2>/dev/null
- emit "$t" "$*" kmsg
+ emit "$tag" "$*"
 fi
 exit 0

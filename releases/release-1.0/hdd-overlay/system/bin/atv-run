@@ -1,0 +1,27 @@
+#!/system/bin/sh
+# Runs one overlay step so that everything it says goes through the one emitter,
+# even when something goes wrong (ps4-linux-pro style, b304). Every init service
+# of the overlay is "service NAME /system/bin/sh /system/bin/atv-run NAME":
+#   - the step's own lines come from atv-log as before;
+#   - anything a command writes to stderr (raw errors, which init would send to
+#     /dev/null on this user build) becomes a formatted warning;
+#   - the step ends with one line: ok and how long it took, or an error with the
+#     exit status or the signal that stopped it.
+# Never fails; adds only a few milliseconds.
+L=/system/bin/atv-log
+n=${1:?usage: atv-run NAME}
+s=/system/bin/$n.sh
+t0=$(cut -d' ' -f1 /proc/uptime)
+[ -f "$s" ] || { sh $L -e "$n" "step script $s is missing"; exit 0; }
+set -o pipefail 2>/dev/null
+sh "$s" 2>&1 >/dev/null | sh $L -w -s "$n"
+rc=$?
+dt=$(awk -v a="$t0" -v b="$(cut -d' ' -f1 /proc/uptime)" 'BEGIN {printf "%.2f", b - a}')
+if [ $rc = 0 ]; then
+ sh $L "$n" "step ok in $dt s"
+elif [ $rc -gt 128 ]; then
+ sh $L -e "$n" "step stopped by signal $((rc - 128)) after $dt s"
+else
+ sh $L -e "$n" "step failed (exit $rc) after $dt s"
+fi
+exit 0

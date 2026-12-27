@@ -1,8 +1,16 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b303-logbuf"
+#define ATV_BUILD_ID "1.1-b304-emitr1"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.12"
-/* b303: b302 boot files byte-for-byte + HDD overlay only (b302 BOOTS, margin 15.8 s,
+#define ATV_APP_VER "02.13"
+/* b304: b302 boot files byte-for-byte + HDD overlay only. The one emitter ported from
+ * ps4-linux-pro: atv-log stamps every line ([date time], or [T+Ns] before the clock is
+ * set), gives it a level (info/warn/error, Nazky marks on HDMI before the UI starts),
+ * never logs an empty line, writes kernel log + logcat + /data/misc/atv/boot.log (one
+ * file per boot, the previous one kept). Every overlay step runs through atv-run, so
+ * its stray output becomes warnings and its result (ok / failed / signal + seconds) is
+ * logged. Bluetooth: atv-bt-status logs what changed in the Bluetooth app's saved
+ * components since boot (Android killed the stack for a "package change"), read-only.
+ * b303: b302 boot files byte-for-byte + HDD overlay only (b302 BOOTS, margin 15.8 s,
  * bpfloader 0.25 s). Bluetooth still ended OFF: Android killed the stack ~120 ms after
  * user 0 unlocked ("change com.android.bluetooth") and every restart aborted stopping the
  * Storage Module. Diagnostics for the real fix: atv-logbuf (4 MiB log buffers from

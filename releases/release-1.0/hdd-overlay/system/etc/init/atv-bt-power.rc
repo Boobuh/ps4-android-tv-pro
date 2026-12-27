@@ -1,6 +1,6 @@
 # Fresh Wi-Fi/Bluetooth firmware every boot: power-cycle the Marvell chip and
 # reset the card before the Wi-Fi handoff (system/bin/atv-bt-power.sh).
-service atv-bt-power /system/bin/sh /system/bin/atv-bt-power.sh
+service atv-bt-power /system/bin/sh /system/bin/atv-run atv-bt-power
     class core
     user root
     group root

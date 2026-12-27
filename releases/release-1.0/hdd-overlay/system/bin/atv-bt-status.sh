@@ -22,6 +22,17 @@ v=PROBLEM
 case "$state/$ps/$hci" in ON/0/*' ready '*) v=OK ;; esac
 [ "$(settings get global bluetooth_on 2>/dev/null)" = 0 ] && v='OFF (switched off by the user)'
 L "boot check $v: state=${state:-unknown}, $hci, power-save=${ps:-unknown} (0 = off), firmware ${fw:-unknown}, paired=$paired, connected HID=$hid"
+# What changed in the Bluetooth app's saved components since boot (b304):
+# Android killed the stack for a "package change" on b301 and b302.
+b=/data/misc/atv/bt-components.boot.txt
+sh /system/bin/atv-bt-components /data/misc/atv/package-restrictions.boot > $b
+if [ -s $b ]; then
+ ch=$(sh /system/bin/atv-bt-components | awk -v f=$b 'BEGIN {while ((getline l < f) > 0) old[l] = 1}
+  {new[$0] = 1; if (!($0 in old)) a = a " now(" $0 ")"} END {for (l in old) if (!(l in new)) r = r " was(" l ")"; print a r}' | sed 's/com\.android\.bluetooth\.//g')
+ L "Bluetooth app components since boot:${ch:- unchanged}"
+else
+ L 'Bluetooth app components since boot: no boot snapshot'
+fi
 # On a problem, say why in a second line (b303; b301 and b302 ended OFF after
 # Android killed the stack for a "package change" and every restart aborted).
 if [ "$v" = PROBLEM ]; then

@@ -1,0 +1,18 @@
+#!/system/bin/sh
+# Prints the Bluetooth app's saved state from Android's package restrictions,
+# one sorted line each (read-only, b304): "app enabled=N", "+ component" (enabled
+# at runtime), "- component" (disabled at runtime). Optional argument: another
+# copy of the file. atv-boot-report copies the raw file at post-fs-data (the
+# state Android booted with; abx2xml starts a Java VM, ~5 s, too heavy before
+# the first frame); atv-bt-status decodes both after boot, to find what changed
+# when Android killed the stack for a "package change" (b301, b302). Component
+# names only, never addresses. Never fails.
+f=${1:-/data/system/users/0/package-restrictions.xml}
+[ -r $f ] || exit 0
+timeout 20 abx2xml "$f" - 2>/dev/null | tr '>' '\n' | awk '
+ /<pkg name="com.android.bluetooth"/ {b=1; if (match($0, /enabled="[0-9]"/)) print "app " substr($0, RSTART, RLENGTH); if ($0 ~ /\/$/) exit; next}
+ b && /<\/pkg/ {exit}
+ b && /<enabled-components/ {k="+"}
+ b && /<disabled-components/ {k="-"}
+ b && /<item name=/ {sub(/.*name="/, ""); sub(/".*/, ""); print k " " $0}' | sort
+exit 0

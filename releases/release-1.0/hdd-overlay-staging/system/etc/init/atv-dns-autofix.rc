@@ -1,6 +1,6 @@
 # Use dns.google (DNS-over-TLS) when the user has no Private DNS setting and it
 # is reachable (system/bin/atv-dns-autofix.sh).
-service atv-dns-autofix /system/bin/sh /system/bin/atv-dns-autofix.sh
+service atv-dns-autofix /system/bin/sh /system/bin/atv-run atv-dns-autofix
     class late_start
     user root
     group root

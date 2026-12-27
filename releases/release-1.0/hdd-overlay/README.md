@@ -22,5 +22,8 @@ Rules:
   the margin (`scripts/atv-pull-boot-logs.sh` pulls the logs first); `atv-console` keeps slow HDMI
   console drawing out of it. `atv-boot-times` logs service start times on every boot; `atv-logbuf`
   keeps 4 MiB log buffers so boot-time errors survive.
-- Every script logs through `system/bin/atv-log` (the one format; single messages also reach the kernel
-  log, so they survive a failed boot; `stdio_to_kmsg` goes to /dev/null on this build), never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).
+- Every script logs through `system/bin/atv-log`, the one emitter (ported from ps4-linux-pro: `[date time]`
+  or `[T+Ns]` stamp, `-w`/`-e` levels, no empty lines; kernel log + logcat + per-boot
+  `/data/misc/atv/boot.log`, so lines survive a failed boot; `stdio_to_kmsg` goes to /dev/null on this
+  build). Every service runs as `/system/bin/sh /system/bin/atv-run NAME`: stray output becomes
+  warnings and the step's result line (ok / failed / signal, seconds) is logged. Each script never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).

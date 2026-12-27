@@ -551,6 +551,17 @@ def test_secret_scan_catches_planted_hit(tmp_path):
     assert r.returncode == 1, r.stdout + r.stderr
 
 
+def test_secret_scan_flags_home_paths_but_not_android_user_dirs(tmp_path):
+    def scan(text):
+        f = tmp_path / "t.txt"
+        f.write_text(text)
+        return subprocess.run(["bash", str(SCAN), str(f)], capture_output=True, text=True, check=False).returncode
+    h = "/" + "Users/someone"  # built here, so this file holds no home path itself
+    for home in (h + "/x", "cd " + h, f'p="{h}"', "=" + h):
+        assert scan(home) == 1, home
+    assert scan("cp /data/system/users/0/package-restrictions.xml /data/misc/atv/\n") == 0
+
+
 def test_overlay_ships_no_experimental_drivers():
     # CEC receive is unproven and the linux-pro ps4-cec soft-NACK path deadlocks:
     # nothing CEC/ICC-experimental may load at boot.
@@ -606,7 +617,9 @@ def _run_atv_log(tmp_path, args, stdin=""):
     (fake / "log").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOGCAT"\n')
     (fake / "log").chmod(0o755)
     env = {"PATH": f"{fake}:/usr/bin:/bin", "LOGCAT": str(tmp_path / "logcat.txt"),
-           "ATV_LOG_KMSG": str(tmp_path / "kmsg.txt")}  # never the host's kernel log
+           "ATV_LOG_KMSG": str(tmp_path / "kmsg.txt"),  # never the host's kernel log
+           "ATV_LOG_DIR": str(tmp_path / "sot"), "ATV_LOG_RUN": str(tmp_path / "run"),
+           "ATV_LOG_TTY": "/dev/null"}
     r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-log"), *args],
                        input=stdin, capture_output=True, text=True, env=env, check=False)
     lc = (tmp_path / "logcat.txt").read_text() if (tmp_path / "logcat.txt").exists() else ""
@@ -617,7 +630,7 @@ def test_atv_log_unified_format_to_stdout_and_logcat(tmp_path):
     r, lc = _run_atv_log(tmp_path, ["atv-bt", "hci0", "ready"])
     assert r.returncode == 0
     assert re.fullmatch(r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] >>> atv-bt: hci0 ready\n", r.stdout)
-    assert lc.startswith("-t atv-bt [") and lc.rstrip().endswith(">>> atv-bt: hci0 ready")
+    assert lc.startswith("-p i -t atv-bt [") and lc.rstrip().endswith(">>> atv-bt: hci0 ready")
 
 
 def test_atv_log_stdin_mode_logs_every_line(tmp_path):
@@ -627,18 +640,67 @@ def test_atv_log_stdin_mode_logs_every_line(tmp_path):
     assert lc.count("-t atv-boot") == 2
 
 
-def test_atv_log_single_messages_reach_the_kernel_log_stdin_copies_do_not(tmp_path):
+def test_atv_log_lines_reach_the_kernel_log_copies_of_dmesg_do_not(tmp_path):
     # b301: overlay lines were lost after a failed boot. stdio_to_kmsg is /dev/null
     # on this user build and running.log keeps only Wi-Fi/network lines; kernel.log
     # (the ring buffer) is what the frozen start script always saves.
     _run_atv_log(tmp_path, ["atv-bt", "hci0", "ready"])
-    k = (tmp_path / "kmsg.txt").read_text()
-    assert re.fullmatch(r"<6>\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] >>> atv-bt: hci0 ready\n", k)
+    _run_atv_log(tmp_path, ["-e", "atv-bt", "broken"])
+    _run_atv_log(tmp_path, ["-w", "-s", "atv-bt-power"], stdin="mknod: Permission denied\n")
+    k = (tmp_path / "kmsg.txt").read_text().splitlines()
+    assert re.fullmatch(r"<6>\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] >>> atv-bt: hci0 ready", k[0])
+    assert k[1].startswith("<3>[") and k[1].endswith(">>> atv-bt: broken")
+    assert k[2].startswith("<4>[") and k[2].endswith(">>> atv-bt-power: mknod: Permission denied")
     (tmp_path / "kmsg.txt").unlink()
-    _run_atv_log(tmp_path, ["-s", "atv-boot"], stdin="mwifiex: copied dmesg line\n")
+    _run_atv_log(tmp_path, ["-c", "-s", "atv-boot"], stdin="mwifiex: copied dmesg line\n")
     assert not (tmp_path / "kmsg.txt").exists()  # dmesg text never goes back into dmesg
+
+
+def test_atv_log_writes_one_source_of_truth_file_per_boot(tmp_path):
+    _run_atv_log(tmp_path, ["atv-boot", "first boot line"])
+    _run_atv_log(tmp_path, ["atv-boot", "second line"])
+    sot = tmp_path / "sot"
+    assert [l.split(">>> ")[1] for l in (sot / "boot.log").read_text().splitlines()] == \
+        ["atv-boot: first boot line", "atv-boot: second line"]
+    shutil.rmtree(tmp_path / "run")  # a new boot: /dev is a fresh tmpfs
+    _run_atv_log(tmp_path, ["atv-boot", "next boot"])
+    assert (sot / "boot.log").read_text().count("\n") == 1
+    assert "second line" in (sot / "boot.previous.log").read_text()
+
+
+def test_atv_log_never_emits_empty_lines_and_falls_back_to_uptime_stamps(tmp_path):
+    r, lc = _run_atv_log(tmp_path, ["-s", "atv-boot"], stdin="\n   \nreal\n")
+    assert r.stdout.count(">>>") == 1 and lc.count("-t atv-boot") == 1
     s = (OVERLAY_SYS / "bin" / "atv-log").read_text()
-    assert "K=${ATV_LOG_KMSG:-/dev/kmsg}" in s and '{ echo "<6>$m" > "$K"; } 2>/dev/null' in s
+    assert '[ "$y" -ge 2020 ]' in s and 'echo "[T+$(cut -d. -f1 /proc/uptime)s]"' in s  # 1970 early in boot
+    # HDMI only until Android draws (never paints over Android's frames)
+    assert '[ "$(getprop init.svc.surfaceflinger 2>/dev/null)" != running ]' in s
+    for mark in ("0;36m", "0;33m", "0;31m"):  # Nazky cyan / yellow / red, as ps4-linux-pro
+        assert mark in s
+
+
+def test_every_overlay_step_runs_through_atv_run(tmp_path):
+    w = (OVERLAY_SYS / "bin" / "atv-run").read_text()
+    assert 'sh "$s" 2>&1 >/dev/null | sh $L -w -s "$n"' in w  # raw stderr becomes formatted warnings
+    assert "set -o pipefail" in w and "step stopped by signal" in w and "step failed (exit" in w
+    assert w.rstrip().endswith("exit 0")
+    # behaviour: a step that writes raw errors and fails
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "log").write_text("#!/bin/sh\nexit 0\n")
+    (fake / "log").chmod(0o755)
+    step = tmp_path / "step.sh"
+    step.write_text("#!/bin/sh\necho 'mknod: /dev/icc: Permission denied' >&2\nexit 3\n")
+    run = (tmp_path / "atv-run")
+    run.write_text(w.replace("/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log"))
+                   .replace("s=/system/bin/$n.sh", f"s={step}"))
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "ATV_LOG_KMSG": str(tmp_path / "k"),
+           "ATV_LOG_DIR": str(tmp_path / "sot"), "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": "/dev/null"}
+    r = subprocess.run(["sh", str(run), "atv-test"], capture_output=True, text=True, env=env, check=False)
+    assert r.returncode == 0
+    k = (tmp_path / "k").read_text().splitlines()
+    assert k[0].startswith("<4>") and k[0].endswith(">>> atv-test: mknod: /dev/icc: Permission denied")
+    assert k[1].startswith("<3>") and re.search(r">>> atv-test: step failed \(exit 3\) after [0-9.]+ s$", k[1])
 
 
 def test_no_overlay_service_relies_on_stdio_to_kmsg():
@@ -705,7 +767,7 @@ def test_overlay_and_staged_scripts_use_the_one_logger():
 
 def test_boot_report_runs_early_and_is_capped():
     s = (OVERLAY_SYS / "bin" / "atv-boot-report.sh").read_text()
-    assert "head -n 200" in s and "atv-log -s atv-boot" in s
+    assert "head -n 200" in s and "atv-log -c -s atv-boot" in s  # dmesg copies: not back into kmsg
     assert "/sys/bus/sdio/devices/" in s  # which driver owns fn1 (Wi-Fi) / fn2 (Bluetooth)
     rc = (OVERLAY_SYS / "etc" / "init" / "atv-boot-report.rc").read_text()
     assert "on post-fs-data" in rc
@@ -792,7 +854,7 @@ def test_every_overlay_service_matches_its_script():
     for rc in (OVERLAY_SYS / "etc" / "init").glob("*.rc"):
         name = rc.stem
         s = rc.read_text()
-        assert f"service {name} /system/bin/sh /system/bin/{name}.sh" in s, rc.name
+        assert f"service {name} /system/bin/sh /system/bin/atv-run {name}\n" in s, rc.name
         assert (OVERLAY_SYS / "bin" / f"{name}.sh").is_file(), rc.name
         assert "oneshot" in s and "disabled" in s, rc.name
 
@@ -845,7 +907,7 @@ def test_shipped_tools_are_built_from_committed_sources():
     b = (ROOT / "scripts" / "atv-runtime-tools-build.sh").read_text()
     shipped = b.split('SHIPPED="', 1)[1].split('"', 1)[0].split()
     bins = sorted(p.name for p in (OVERLAY_SYS / "bin").iterdir()
-                  if p.is_file() and not p.name.endswith(".sh") and p.name != "atv-log")
+                  if p.is_file() and not p.name.endswith(".sh") and not p.read_bytes().startswith(b"#!"))
     assert bins == sorted(shipped), (bins, shipped)
     for n in shipped:
         assert (REL / "tools" / n / f"{n}.c").is_file(), n
@@ -880,6 +942,66 @@ def test_bt_status_explains_a_problem_without_addresses():
     assert "logcat -d -b events" in why and "logcat -d -b crash" in why  # reads, never clears
     assert "| mask)" in why and "<addr>" in why  # no Bluetooth address ever reaches the logs
     assert "logcat -c" not in s
+
+
+_PKG_XML = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<package-restrictions>
+<pkg name="com.android.shell" enabled="1"><enabled-components><item name="com.android.shell.X" /></enabled-components></pkg>
+<pkg name="com.android.bluetooth" enabled="{app}">
+<enabled-components>{plus}</enabled-components>
+<disabled-components>{minus}</disabled-components>
+</pkg>
+<pkg name="com.android.phone" enabled="1" />
+</package-restrictions>
+"""
+
+
+def _bt_components(tmp_path, app="1", plus=("opp.BluetoothOppLauncherActivity",), minus=()):
+    item = '<item name="com.android.bluetooth.{}" />'.format
+    f = tmp_path / f"restrictions-{app}-{len(plus)}-{len(minus)}"
+    f.write_text(_PKG_XML.format(app=app, plus="".join(map(item, plus)), minus="".join(map(item, minus))))
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "abx2xml").write_text('#!/bin/sh\ncat "$1"\n')  # the test file is plain XML already
+    (fake / "abx2xml").chmod(0o755)
+    r = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-bt-components"), str(f)], capture_output=True,
+                       text=True, check=False, env={"PATH": f"{fake}:/usr/bin:/bin"})
+    assert r.returncode == 0 and r.stderr == "", r.stderr
+    return r.stdout
+
+
+def test_bt_components_lists_only_the_bluetooth_app(tmp_path):
+    out = _bt_components(tmp_path, plus=("pbap.BluetoothPbapActivity", "opp.BluetoothOppLauncherActivity"),
+                         minus=("map.BluetoothMapSettings",))
+    assert out.splitlines() == ['+ com.android.bluetooth.opp.BluetoothOppLauncherActivity',
+                                '+ com.android.bluetooth.pbap.BluetoothPbapActivity',
+                                '- com.android.bluetooth.map.BluetoothMapSettings', 'app enabled="1"']
+    assert "shell" not in out and "phone" not in out
+    missing = subprocess.run(["sh", str(OVERLAY_SYS / "bin" / "atv-bt-components"), str(tmp_path / "none")],
+                             capture_output=True, text=True, check=False)
+    assert missing.returncode == 0 and missing.stdout == ""  # never fails a boot step
+
+
+def test_bt_status_logs_component_changes_since_boot(tmp_path):
+    s = (OVERLAY_SYS / "bin" / "atv-bt-status.sh").read_text()
+    report = (OVERLAY_SYS / "bin" / "atv-boot-report.sh").read_text()
+    copy = "cp -f /data/system/users/0/package-restrictions.xml /data/misc/atv/package-restrictions.boot"
+    assert copy in report and "atv-bt-components" not in report.split(copy)[0].split("\n")[-1]
+    assert "abx2xml" not in report  # a Java VM before the first frame would eat the HDMI failsafe margin
+    assert "sh /system/bin/atv-bt-components /data/misc/atv/package-restrictions.boot > $b" in s
+    awk = s.split("atv-bt-components | awk -v f=$b '", 1)[1].split("' | sed", 1)[0]
+    before = tmp_path / "before.txt"
+    before.write_text(_bt_components(tmp_path))
+    after = _bt_components(tmp_path, app="2", plus=())  # what a "package change" kill could look like
+    r = subprocess.run(["awk", "-v", f"f={before}", awk], input=after, capture_output=True, text=True, check=True)
+    assert "now(app enabled=\"2\")" in r.stdout and "was(app enabled=\"1\")" in r.stdout
+    assert "was(+ com.android.bluetooth.opp.BluetoothOppLauncherActivity)" in r.stdout
+    same = subprocess.run(["awk", "-v", f"f={before}", awk], input=before.read_text(), capture_output=True,
+                          text=True, check=True)
+    assert same.stdout.strip() == ""  # logged as "unchanged"
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    for bad in ("pm enable", "pm disable", "settings put", "cmd bluetooth_manager enable"):
+        assert bad not in code, bad  # read-only: no heal
 
 
 def test_logbuf_sizes_four_buffers_after_logd_starts():

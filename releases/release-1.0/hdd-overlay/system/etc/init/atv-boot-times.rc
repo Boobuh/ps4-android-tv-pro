@@ -1,5 +1,5 @@
 # Per-boot timing line in the logs, read-only (system/bin/atv-boot-times.sh).
-service atv-boot-times /system/bin/sh /system/bin/atv-boot-times.sh
+service atv-boot-times /system/bin/sh /system/bin/atv-run atv-boot-times
     class late_start
     user root
     group root

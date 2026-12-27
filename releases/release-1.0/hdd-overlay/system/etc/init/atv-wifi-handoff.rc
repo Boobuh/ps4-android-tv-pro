@@ -1,6 +1,6 @@
 # Move the Wi-Fi radio into Android before the framework starts, so Android's
 # Wi-Fi service finds wlan0 and reconnects saved networks (system/bin/atv-wifi-handoff.sh).
-service atv-wifi-handoff /system/bin/sh /system/bin/atv-wifi-handoff.sh
+service atv-wifi-handoff /system/bin/sh /system/bin/atv-run atv-wifi-handoff
     class core
     user root
     group root

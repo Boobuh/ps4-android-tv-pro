@@ -2,7 +2,7 @@
 # errors are drawn on the HDMI text console while Android starts, so slow
 # console drawing no longer holds init (system/bin/atv-console.sh). init runs
 # every post-fs-data action before load_bpf_programs (bpfloader).
-service atv-console /system/bin/sh /system/bin/atv-console.sh
+service atv-console /system/bin/sh /system/bin/atv-run atv-console
     class core
     user root
     group root

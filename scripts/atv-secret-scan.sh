@@ -13,8 +13,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# Credentials and machine paths. LAN defaults in dev scripts are reported as INFO.
-PAT='BEGIN [A-Z ]*PRIVATE KEY|ssh-(ed25519|rsa) AAAA|/Users/|api[_-]?key *[:=]|token *=|password *=|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|sk-[A-Za-z0-9]{20}'
+# Credentials and machine paths (a home path starts a path: Android's /data/system/users/0 is no
+# home path). LAN defaults in dev scripts are reported as INFO.
+PAT='BEGIN [A-Z ]*PRIVATE KEY|ssh-(ed25519|rsa) AAAA|(^|[^A-Za-z0-9_.-])/Users/|api[_-]?key *[:=]|token *=|password *=|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|sk-[A-Za-z0-9]{20}'
 # Personal patterns (name, email) stay local: tools/secret-scan.private is git-ignored,
 # one regex per line, so the public repo never carries them.
 PRIV="$ROOT/tools/secret-scan.private"
