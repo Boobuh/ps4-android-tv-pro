@@ -1083,6 +1083,46 @@ def test_bt_status_timeline_from_the_logs():
     assert 'L "timeline: ${tl:-no Bluetooth events in the logs}"' in s and "logcat -c" not in s
 
 
+def _progress(tmp_path, via, sizes, extra_env=None):
+    pkg = tmp_path / "Android-TV-b999-testing.pkg"
+    pkg.write_bytes(b"x" * 1000)
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (tmp_path / "sizes").write_text("\n".join(sizes) + "\n")
+    pop = 'n=$(head -n 1 "$S"); sed -i.bak 1d "$S" 2>/dev/null; '
+    (fake / "ssh").write_text(f'#!/bin/sh\nS={tmp_path}/sizes; {pop}echo "$n"\n')
+    (fake / "curl").write_text(f'#!/bin/sh\nS={tmp_path}/sizes; {pop}'
+                               '[ -n "$n" ] && echo "-rwxrwxrwx 1 root root $n Dec 27 21:00 Android-TV-b999-testing.pkg"\n')
+    (fake / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    for f in fake.iterdir():
+        f.chmod(0o755)
+    env = {"PATH": f"{fake}:/usr/bin:/bin", **(extra_env or {})}
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "atv-upload-progress.sh"), str(pkg), via, "1"],
+                       capture_output=True, text=True, env=env, check=False, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def test_upload_progress_prints_percent_until_the_file_is_complete(tmp_path):
+    for via in ("ssh", "ftp"):
+        out = _progress(tmp_path, via, ["250", "", "500", "1000"]).splitlines()
+        assert out[0] == "upload Android-TV-b999-testing.pkg: 25.0% (0.00 of 0.00 GB)", out
+        assert out[1].startswith("upload Android-TV-b999-testing.pkg: 50.0%")
+        assert out[2].startswith("upload Android-TV-b999-testing.pkg: 100.0%")
+        assert out[3] == "upload Android-TV-b999-testing.pkg: all bytes there (the upload checks them next)"
+
+
+def test_upload_progress_stops_when_the_console_is_silent_or_the_upload_ends(tmp_path):
+    out = _progress(tmp_path, "ssh", [""] * 400)
+    assert out.strip().endswith("console not answering for 5 min; progress display stopped")
+    assert _progress(tmp_path, "ssh", ["1"], {"ATV_UPLOAD_PID": "999999"}) == ""  # upload gone: no lines
+    s = (ROOT / "scripts" / "atv-upload-progress.sh").read_text()
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert 'source "$ROOT/scripts/lib/atv-console-hosts.sh"' in code
+    for bad in ("rm ", "mv ", "cat >", "umount", "mount -t"):
+        assert bad not in code, bad  # read-only: sizes only
+
+
 def test_logbuf_sizes_four_buffers_after_logd_starts():
     rc = (OVERLAY_SYS / "etc" / "init" / "atv-logbuf.rc").read_text()
     assert rc.split("on post-fs-data", 1)[1].strip() == "start atv-logbuf"
@@ -1109,7 +1149,10 @@ def test_pull_boot_logs_mounts_like_the_upload_and_only_reads():
     up = (ROOT / "scripts" / "android-tv-upload-pkg.sh").read_text()
     m = "mount -t ufs -o ufstype=ufs2,noatime /dev/block/dm-0 $MNT"
     assert m in p and m in up  # one proven mount, same in both
-    assert "MNT=/data/local/tmp/ps4u" in p and "MNT=/data/local/tmp/ps4u" in up
+    hosts = (ROOT / "scripts" / "lib" / "atv-console-hosts.sh").read_text()
+    assert "MNT=/data/local/tmp/ps4u" in hosts  # one mount point for both
+    src = 'source "$ROOT/scripts/lib/atv-console-hosts.sh"'
+    assert src in p and src in up and "MNT=" not in p and "MNT=" not in up
     assert 'ssh_ "cd /; umount $MNT"' in p
     remote = re.findall(r'ssh_ "([^"]*)"', p)  # the commands that run on the console
     assert len(remote) == 3, remote

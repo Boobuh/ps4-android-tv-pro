@@ -13,26 +13,28 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="${1:-$ROOT/build/android-tv-dist/Android-TV-for-PS4.pkg}"
-ORBIS_HOST="${PS4_HOST:-10.0.1.7}"
-PORT="${PS4_FTP_PORT:-2121}"
-ANDROID_HOST="${PS4_ANDROID_HOST:-10.0.1.6}"
+# Hosts, SSH options and the Orbis mount point: one place for this and the progress display.
+# shellcheck source=lib/atv-console-hosts.sh
+source "$ROOT/scripts/lib/atv-console-hosts.sh"
 DEST="${ATV_PKG_FTP_NAME:-$(basename "$PKG")}"
 VIA="${ATV_UPLOAD_VIA:-auto}"
-KEY="$ROOT/tools/ssh/ps4_android_ed25519"
-SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
-	-o UserKnownHostsFile="$ROOT/tools/ssh/known_hosts" -o ConnectTimeout=8 -o ServerAliveInterval=15)
-MNT=/data/local/tmp/ps4u
 
 [[ -f "$PKG" ]] || { echo "Missing $PKG — run scripts/atv-build-k1.sh"; exit 1; }
 if [[ "$VIA" == auto ]]; then
 	if nc -z -G 3 "$ORBIS_HOST" "$PORT" 2>/dev/null; then VIA=ftp; else VIA=ssh; fi
 fi
 SIZE=$(wc -c < "$PKG" | tr -d ' ')
+# Progress: a plain line every 15 s for either route (scripts/atv-upload-progress.sh).
+progress() { ATV_UPLOAD_PID=$$ bash "$ROOT/scripts/atv-upload-progress.sh" "$PKG" "$VIA" 15 & PROGRESS=$!; }
+stop_progress() { [[ -n ${PROGRESS:-} ]] && kill "$PROGRESS" 2>/dev/null; PROGRESS=; return 0; }
+trap stop_progress EXIT
 
 case "$VIA" in
 ftp)
 	echo "Uploading $(basename "$PKG") ($SIZE bytes) -> ftp://$ORBIS_HOST:$PORT/data/pkg/$DEST"
-	curl -f --progress-bar -T "$PKG" "ftp://${ORBIS_HOST}:${PORT}/data/pkg/${DEST}"
+	progress
+	curl -f -s -S -T "$PKG" "ftp://${ORBIS_HOST}:${PORT}/data/pkg/${DEST}"
+	stop_progress
 	;;
 ssh)
 	SHA=$(shasum -a 256 "$PKG" | cut -d' ' -f1)
@@ -42,12 +44,14 @@ ssh)
 	# Resume a stalled upload (busy console, 2026-12-27): append from the bytes already
 	# written; the sha256 check below covers the whole file either way.
 	have=$(ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "stat -c %s '$MNT/data/pkg/$DEST.part' 2>/dev/null || echo 0" | tr -d '\r')
+	progress
 	if [[ $have =~ ^[0-9]+$ ]] && (( have > 0 && have < SIZE )); then
 		echo "Resuming at byte $have of $SIZE"
 		tail -c +"$((have + 1))" "$PKG" | ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "cat >> '$MNT/data/pkg/$DEST.part'"
 	else
 		ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "cat > '$MNT/data/pkg/$DEST.part'" < "$PKG"
 	fi
+	stop_progress
 	ssh "${SSH_OPTS[@]}" "root@$ANDROID_HOST" "set -e; cd $MNT/data/pkg; s=\$(sha256sum '$DEST.part' | cut -d' ' -f1); echo remote=\$s; [ \"\$s\" = $SHA ] || { rm -f '$DEST.part'; echo 'sha256 mismatch; partial removed'; exit 1; }; chmod 777 '$DEST.part'; mv -f '$DEST.part' '$DEST'; sync; ls -la '$DEST'; cd /; umount $MNT"
 	echo "sha256 verified: $SHA"
 	;;

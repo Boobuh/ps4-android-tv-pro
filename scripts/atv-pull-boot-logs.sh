@@ -10,12 +10,11 @@
 # Then scripts/atv-boot-timing.sh on the copy. Prints no addresses.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ORBIS_HOST="${PS4_HOST:-10.0.1.7}"
-PORT="${PS4_FTP_PORT:-2121}"
-ANDROID_HOST="${PS4_ANDROID_HOST:-10.0.1.6}"
+# Hosts and the Orbis mount point: the same file the upload reads.
+# shellcheck source=lib/atv-console-hosts.sh
+source "$ROOT/scripts/lib/atv-console-hosts.sh"
 OUT="${1:-$ROOT/tmp/boot-logs/$(date +%Y%m%d-%H%M%S)}"
 LOGS=app/ps4-android/logs
-MNT=/data/local/tmp/ps4u
 # early-boot-scratch.log and handoff-armed.log are all a death before /init leaves.
 FILES="cmdline.txt progress.log display-ready.log setup.log android-stages.log launcher.log running.log animation-display.log dmesg.txt kernel.log early-boot-scratch.log handoff-armed.log pre-jump-summary.log"
 mkdir -p "$OUT"
