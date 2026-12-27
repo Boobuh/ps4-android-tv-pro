@@ -1046,7 +1046,8 @@ def test_kmsg_relay_formats_only_new_error_lines(tmp_path):
     # emitter instead of the raw console; ours and continuation lines are skipped.
     recs = ["6,1,1000000,-;old info", "3,2,2000000,-;old error", " SUBSYSTEM=pci",
             "11,3,58416683,-;LibBpfLoader: non-optional program failed to load.",
-            "12,4,58500000,-;LibBpfLoader: verifier warning", "6,5,59000000,-;[T+59s] >>> atv-boot: ours",
+            "12,4,58500000,-;LibBpfLoader: verifier warning", "4,9,58600000,-;x86/PAT: kernel warning",
+            "6,5,59000000,-;[T+59s] >>> atv-boot: ours",
             "3,6,68118851,-;[drm:edid_load] *ERROR* EDID failed", "3,7,69000000,-;   ", "3,8,70000000,-;x >>> y"]
     env = {"PATH": "/usr/bin:/bin", "ATV_LOG_KMSG": str(tmp_path / "kmsg"), "ATV_LOG_DIR": str(tmp_path),
            "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": str(tmp_path / "tty")}
@@ -1058,11 +1059,12 @@ def test_kmsg_relay_formats_only_new_error_lines(tmp_path):
     sot = (tmp_path / "boot.log").read_text().splitlines()
     assert sot[0].endswith(">>> kmsg: kernel log relay on (errors on HDMI; warnings and errors here, the earlier "
                            "ones still in the kernel buffer first; every line stays in kernel.log)")
-    # b308: warnings and errors from before the relay (still in the kernel buffer) and
-    # warnings after it reach boot.log; only new errors are drawn on HDMI.
+    # b308: errors and kernel warnings from before the relay (still in the kernel buffer)
+    # and after it reach boot.log; only new errors are drawn on HDMI. b309: userspace
+    # warnings (priority 12: bpfloader's ~2,500-line verifier dump in b308) are skipped.
     assert sot[1:] == ["[T+2s] >>> kmsg: old error",
                        "[T+58s] >>> kmsg: LibBpfLoader: non-optional program failed to load.",
-                       "[T+58s] >>> kmsg: LibBpfLoader: verifier warning",
+                       "[T+58s] >>> kmsg: x86/PAT: kernel warning",
                        "[T+68s] >>> kmsg: [drm:edid_load] *ERROR* EDID failed"]
     tty = (tmp_path / "tty").read_text()
     assert "\033[1;30m>\033[0;31m>\033[1;31m> kmsg: [drm:edid_load]" in tty and "non-optional program" in tty
@@ -1291,12 +1293,15 @@ def test_vendor_tweaks2_drops_the_harmful_settings_only():
         assert bad not in mcode, bad  # no USB auto-mount, no lazy unmounts, no 2 s wait
 
 
-def _run_storage(tmp_path, booted, writeback="", stat2=None, readahead=""):
+def _run_storage(tmp_path, booted, writeback="", stat2=None, readahead="", dataflush="",
+                 data_dev="/dev/loop1"):
     blk = tmp_path / "block"
     for d in ("loop0", "loop1", "sda", "dm-0", "zram0"):
         (blk / d / "queue").mkdir(parents=True, exist_ok=True)
         if not (blk / d / "queue" / "read_ahead_kb").exists():
             (blk / d / "queue" / "read_ahead_kb").write_text("512\n")
+        if not (blk / d / "queue" / "write_cache").exists():
+            (blk / d / "queue" / "write_cache").write_text("write back\n")
     vm = tmp_path / "vm"
     vm.mkdir(exist_ok=True)
     for f, v in (("dirty_background_bytes", "0"), ("dirty_background_ratio", "10"),
@@ -1307,10 +1312,14 @@ def _run_storage(tmp_path, booted, writeback="", stat2=None, readahead=""):
     (proc / "stat").write_text("cpu  100 0 100 700 100 0 0 0 0 0\n")
     (proc / "meminfo").write_text("Dirty:      10240 kB\nWriteback:   2048 kB\n")
     (proc / "loadavg").write_text("5.10 4.00 3.00 2/300 999\n")
+    (proc / "mounts").write_text("/dev/root / ext4 ro 0 0\n"
+                                 f"{data_dev} /data ext4 rw,seclabel,noatime 0 0\n"
+                                 f"{data_dev} /mnt/pass_through/0/emulated ext4 rw 0 0\n")
     fake = tmp_path / "bin"
     fake.mkdir(exist_ok=True)
     (fake / "getprop").write_text('#!/bin/sh\ncase "$1" in sys.boot_completed) echo "$BOOTED";; '
-                                  'persist.atv.writeback) echo "$WB";; persist.atv.readahead) echo "$RA";; esac\n')
+                                  'persist.atv.writeback) echo "$WB";; persist.atv.readahead) echo "$RA";; '
+                                  'persist.atv.dataflush) echo "$DF";; esac\n')
     (fake / "sleep").write_text(f'#!/bin/sh\nprintf "%s\\n" "{stat2 or "cpu  100 0 100 700 100 0 0 0 0 0"}" > "{proc}/stat"\n')
     (fake / "log").write_text("#!/bin/sh\nexit 0\n")
     for f in ("getprop", "sleep", "log"):
@@ -1319,7 +1328,7 @@ def _run_storage(tmp_path, booted, writeback="", stat2=None, readahead=""):
         "/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log"))
     run = tmp_path / "atv-storage.sh"
     run.write_text(src)
-    env = {"PATH": f"{fake}:/usr/bin:/bin", "BOOTED": "1" if booted else "", "WB": writeback, "RA": readahead,
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "BOOTED": "1" if booted else "", "WB": writeback, "RA": readahead, "DF": dataflush,
            "ATV_VM_DIR": str(vm), "ATV_PROC_DIR": str(proc), "ATV_BLOCK_DIR": str(blk),
            "ATV_LOG_KMSG": str(tmp_path / "k"),
            "ATV_LOG_DIR": str(tmp_path / "sot"), "ATV_LOG_RUN": str(tmp_path / "run"), "ATV_LOG_TTY": "/dev/null"}
@@ -1365,6 +1374,46 @@ def test_storage_after_boot_reports_read_ahead_and_changes_nothing(tmp_path):
     _, k = _run_storage(tmp_path, booted=True)
     assert "; read-ahead KB loop0=512 loop1=512 sda=512 dm-0=512" in k  # read-only after boot
     assert _ra(tmp_path)["sda"] == "512"
+
+
+def _cache(tmp_path, d="loop1"):
+    return (tmp_path / "block" / d / "queue" / "write_cache").read_text().strip()
+
+
+def test_storage_stops_hdd_flushes_under_data_at_post_fs_data(tmp_path):
+    # b309 (live on b308): every fsync on /data flushed the whole data.img on UFS2
+    # (4-16 s under load), so Bluetooth's 5 s stack stop aborted in its Storage Module.
+    # "write through" on the /data loop device: fsync 28 ms, Bluetooth off 0.94 s.
+    _, k = _run_storage(tmp_path, booted=False)
+    assert _cache(tmp_path) == "write through"
+    assert _cache(tmp_path, "loop0") == "write back"  # only the device under /data
+    assert _cache(tmp_path, "sda") == "write back"  # the HDD keeps its own cache flushes
+    assert ">>> atv-storage: /data (/dev/loop1) fsync no longer waits for the HDD: write cache write through" in k
+    s = (OVERLAY_SYS / "bin" / "atv-storage.sh").read_text()
+    assert s.index('"write through"') < s.index('persist.atv.writeback)" = 0')  # not behind the writeback switch
+
+
+def test_storage_data_flush_knob_keeps_the_flushes(tmp_path):
+    _, k = _run_storage(tmp_path, booted=False, dataflush="1")
+    assert _cache(tmp_path) == "write back"
+    assert "/data flushes kept: every fsync waits for the HDD (persist.atv.dataflush=1" in k
+
+
+def test_storage_leaves_a_data_that_is_not_a_loop_image(tmp_path):
+    _, k = _run_storage(tmp_path, booted=False, data_dev="/dev/block/dm-0")
+    assert _cache(tmp_path, "dm-0") == "write back"
+    assert "/data is on /dev/block/dm-0, not a loop image: HDD flushes left as they are" in k
+
+
+def test_storage_after_boot_reports_the_data_cache_and_changes_nothing(tmp_path):
+    _, k = _run_storage(tmp_path, booted=True)
+    assert "; /data /dev/loop1 write cache: write back" in k
+    assert _cache(tmp_path) == "write back"
+
+
+def test_one_place_sets_block_write_caches():
+    hits = [p for p in OVERLAY_SYS.rglob("*") if p.is_file() and "write_cache" in p.read_text(errors="ignore")]
+    assert [p.name for p in hits] == ["atv-storage.sh"], hits
 
 
 def test_storage_kill_switch_leaves_the_kernel_values(tmp_path):

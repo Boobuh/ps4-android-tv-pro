@@ -8,10 +8,13 @@
 #   sh /system/bin/atv-log -k FROM_US < /dev/kmsg   kernel log relay (b306,
 #       system/bin/atv-kmsg.sh), tag kmsg, in this format: records newer than
 #       FROM_US (kernel time, us) at error level (0-3, what the console drew raw
-#       at printk 4) go to the HDMI console; every record at warning or error
-#       level (0-4), the earlier ones still in the kernel's buffer first (b308),
-#       goes to boot.log. Our own ">>>" lines and continuation lines are skipped
-#       (they are already in the logs).
+#       at printk 4) go to the HDMI console; every error (0-3) and every
+#       warning (4) from the kernel itself, the earlier ones still in the
+#       kernel's buffer first (b308), goes to boot.log. Userspace warnings that
+#       reach the kernel log are skipped: bpfloader's verifier dump alone wrote
+#       ~2,500 of them into b308's boot.log (priority 12 = user facility,
+#       warning). Our own ">>>" lines and continuation lines are skipped (they
+#       are already in the logs).
 # Every line goes to:
 #   stdout (adb runs); logcat (-p i/w/e); the kernel log (/dev/kmsg, <6>/<4>/<3>;
 #   the frozen start script saves it as kernel.log even when Android never shows
@@ -84,7 +87,7 @@ if [ -n "$relay" ]; then
   {
    i = index($0, ";"); if (!i) next
    split(substr($0, 1, i - 1), h, ","); msg = substr($0, i + 1); lv = h[1] % 8
-   if (lv > 4 || index(msg, " >>> ") || msg !~ /[^[:space:]]/) next
+   if (lv > 4 || (lv == 4 && h[1] >= 8) || index(msg, " >>> ") || msg !~ /[^[:space:]]/) next
    s = "[T+" int(h[3] / 1000000) "s]"
    if (lv <= 3 && h[3] + 0 >= from + 0) { printf "%s %s kmsg: %s\033[0m\n", s, me, msg > tty; fflush(tty) }
    print s " >>> kmsg: " msg >> sot; fflush(sot)

@@ -37,4 +37,6 @@ Rules:
   no `exit`, no shebang, one line each through `atv-log` (tag `atv-vendor`). Each file's header lists what was
   removed and why (the Bluetooth disable/enable, writeback ratios 80/50, cache drop, MTU, IGMP, thermal and MAC
   changes, USB mounting, read-ahead 512 KB); everything else stays as the image had it. `atv-storage` is the
-  one place that sets writeback limits and read-ahead (128 KB on every block layer, b308).
+  one place that sets writeback limits, read-ahead (128 KB on every block layer, b308) and the /data
+  loop device's write cache (`write through`, b309: fsync no longer waits for the HDD, so Bluetooth's 5 s stack stop
+  fits; `setprop persist.atv.dataflush 1` keeps the flushes).
