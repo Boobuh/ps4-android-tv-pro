@@ -176,7 +176,9 @@ static int flag_at(off_t offset){
  return pwrite(controlfd,&flag,sizeof(flag),offset)==sizeof(flag)&&!fsync(controlfd)?0:-1;
 }
 #if defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT
-/* b213: longer on-screen window to read CRC/layout + HDD log hints before black. */
+/* b213: longer on-screen window to read CRC/layout + HDD log hints before black.
+ * b292 tried 5/2 s here and died after the jump, before /init (dest_end 0x91d8510,
+ * under the size ceiling): keep 12/8 until a build proves a shorter wait. */
 #define ATV_HANDOFF_COUNTDOWN_DEFAULT 12
 #define ATV_HANDOFF_COUNTDOWN_FAST 8
 #else
@@ -415,6 +417,14 @@ int atv_launch_with_progress(void){
 	 return fail("Boot files on HDD do not match this package build", EIO);
  if (g_package_stamp_stale)
 	 return fail("Install latest PKG from Package Installer (FTP upload is not enough)", EEXIST);
+ /* Our own notification, so the console says what is starting. GoldHEN still
+  * shows its BinLoader line for the payload sent just below. */
+ {
+  OrbisNotificationRequest note;memset(&note,0,sizeof(note));
+  note.type=NotificationRequest;note.targetId=-1;
+  snprintf(note.message,sizeof(note.message),"%s","PS4 Android TV Booting");
+  (void)sceKernelSendNotificationRequest(0,&note,sizeof(note),0);
+ }
  installer_ui_boot_status("LINUX PREP","GoldHEN is loading kernel + initramfs from HDD");
  installer_ui_boot_extras(screen_extras);
  size_t sent=0;int rc=atv_send_payload(atv_bundled_payload,sizeof(atv_bundled_payload),&sent),saved=errno;

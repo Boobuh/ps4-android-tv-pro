@@ -23,13 +23,11 @@
 #define FRAME_BYTES (WIDTH*HEIGHT*4)
 #define MEMORY_BYTES (8*1024*1024)
 /* Keep all glyphs inside the visible HDMI frame (overscan-safe margins). */
-#define SAFE_X 40
-#define SAFE_W (WIDTH - 80)
 #define PANEL_X 64
 #define PANEL_W 1152
-#define BOOT_HEAD_Y 40
-#define BOOT_WARN_Y 392
 #define BOOT_FOOT_Y 680
+#define BOOT_PANEL_Y 300
+#define BOOT_BAR_Y 612
 #ifndef ATV_ARTWORK_ROOT
 #define ATV_ARTWORK_ROOT "/app0/artwork"
 #endif
@@ -142,17 +140,18 @@ static int splash_hidden;
 static void render(void){
  if(video<0)return;
  if(boot_mode){
-  rectangle(0,0,WIDTH,HEIGHT,0xff050a12);
-  int y=draw_wrapped(SAFE_X,BOOT_HEAD_Y,3,0xffffffff,status,SAFE_W,120,52,2);
-  if(y<130)y=130;
-  y=draw_wrapped(SAFE_X,y,2,0xffe8f4ff,boot_detail,SAFE_W,BOOT_WARN_Y-48,32,4);
-  if(boot_extra[0]&&y<BOOT_WARN_Y-40){
-   y=draw_wrapped(SAFE_X,y+8,2,0xffa6c8e8,boot_extra,SAFE_W,BOOT_WARN_Y-16,30,5);
-  }
-  draw_wrapped(SAFE_X,BOOT_WARN_Y,2,0xffffcc88,
-   "Lineage / Android picture ONLY if Linux kernel boots.",SAFE_W,BOOT_FOOT_Y-40,30,2);
-  draw_wrapped(SAFE_X,BOOT_WARN_Y+36,2,0xffffcc88,
-   "Black screen + white LED = Linux never started (not an Android setup bug).",SAFE_W,BOOT_FOOT_Y-8,30,2);
+  /* Boot status is drawn on the app's last slide, which installer_ui_boot_status
+   * copied into both buffers. Only this bottom panel is redrawn each frame, so
+   * no artwork is read or allocated during Linux preparation. */
+  rectangle(0,BOOT_PANEL_Y,WIDTH,HEIGHT-BOOT_PANEL_Y,0xff080f1d);
+  rectangle(0,BOOT_PANEL_Y,WIDTH,1,0xff3a5274);
+  int y=draw_wrapped(PANEL_X,BOOT_PANEL_Y+14,3,0xffffffff,status,PANEL_W,BOOT_PANEL_Y+70,52,1);
+  y=draw_wrapped(PANEL_X,y,2,0xffe8f4ff,boot_detail,PANEL_W,y+64,32,2);
+  if(boot_extra[0])draw_wrapped(PANEL_X,y+4,2,0xffa6c8e8,boot_extra,PANEL_W,BOOT_BAR_Y-30,30,5);
+  rectangle(PANEL_X,BOOT_BAR_Y,PANEL_W,7,0xff253951);
+  if(!failed){int pos=(int)((seconds()-opened)*45)%1032;rectangle(PANEL_X+pos,BOOT_BAR_Y,120,7,0xff75bdff);}
+  draw_wrapped(PANEL_X,BOOT_BAR_Y+20,2,0xffffcc88,
+   "Black screen + white LED after this = Linux never started.",PANEL_W,BOOT_FOOT_Y,30,1);
   goto flip;
  }
  int slide=(int)((seconds()-opened)/12)%INSTALLER_SLIDE_COUNT;if(slide<0)slide=0;

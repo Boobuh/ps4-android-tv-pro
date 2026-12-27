@@ -21,9 +21,12 @@ source "$ROOT/scripts/lib/atv-build-live.sh"
 _atv_live_ensure_path "$ROOT"
 
 ASSETS="$ROOT/build/android-tv-assets"
+# Proven boot limits and the known-good kernel: one file, read by the guards
+# below, scripts/atv-diff-vs-known-good.sh and the unit tests.
+source "$ROOT/scripts/atv-boot-limits.env"
 # android-pro (6.15) ships the crashniels build; android-pro-54 (K1) ships neocine-mts-android.
 if [[ "${ATV_BOOT_PROFILE:-android-pro}" == android-pro-54 ]]; then
-	KERNEL_ART="${ATV_KERNEL_ART:-$ROOT/build/neocine-android/out/bzImage}"
+	KERNEL_ART="${ATV_KERNEL_ART:-$ROOT/$ATV_KNOWN_GOOD_KERNEL}"
 else
 	KERNEL_ART="${ATV_KERNEL_ART:-$ROOT/build/android-tv-kernel/bzImage-baikal}"
 fi
@@ -132,19 +135,45 @@ atv_build_stamp_guard() {
 	local h="$ROOT/releases/release-1.0/source/build-id.h" id ver
 	id=$(sed -n 's/^#define ATV_BUILD_ID "\(.*\)"$/\1/p' "$h")
 	ver=$(sed -n 's/^#define ATV_APP_VER "\(.*\)"$/\1/p' "$h")
-	if [[ ${#id} -ne 15 || ! "$id" =~ ^1\.1-b[0-9]{3}-[A-Za-z0-9]{6}$ ]]; then
+	if [[ ${#id} -ne 15 || ! "$id" =~ $ATV_STAMP_REGEX ]]; then
 		echo "ERROR: ATV_BUILD_ID '$id' is ${#id} chars; must be exactly 15 (1.1-bNNN-xxxxxx). Longer stamps broke boot (b283-b286)." >&2
 		exit 3
 	fi
-	if [[ ${#ver} -ne 5 ]]; then
+	if [[ ${#ver} -ne $ATV_APP_VER_LEN ]]; then
 		echo "ERROR: ATV_APP_VER '$ver' must be 5 chars (e.g. 01.97)." >&2
 		exit 3
 	fi
 	echo "build stamp OK: $id / $ver"
 }
 
+# b290 rule: boot dies when the initramfs or the bundled payload grows past the
+# largest proven-booting size (values: scripts/atv-boot-limits.env). Root cause
+# still open — refuse to ship until it is fixed.
+# ATV_ALLOW_SIZE_GROWTH=1 only for deliberate diagnostic builds.
+atv_size_ceiling_guard() {
+	local phase="$1" initrd="$ROOT/build/android-tv-assets/initramfs.cpio.xz" n pl
+	[[ "${ATV_ALLOW_SIZE_GROWTH:-0}" == 1 ]] && { echo "size ceiling: OVERRIDDEN (diagnostic build, do not ship)"; return 0; }
+	if [[ "$phase" == pre ]]; then
+		n=$(wc -c <"$initrd" | tr -d ' ')
+		if (( n > ATV_LIMIT_INITRD_BYTES )); then
+			echo "ERROR: initramfs is $n B > $ATV_LIMIT_INITRD_BYTES B (largest proven-booting). b288/b290 died past this size." >&2
+			exit 3
+		fi
+		echo "initramfs size OK: $n B <= $ATV_LIMIT_INITRD_BYTES B"
+	else
+		pl=$(grep -m1 'Bundled GoldHEN payload' "$ROOT/tmp/android-tv-release-build.log" 2>/dev/null | sed -E 's/.*payload: ([0-9]+) bytes.*/\1/')
+		if [[ -z "$pl" || "$pl" -gt "$ATV_LIMIT_PAYLOAD_BYTES" ]]; then
+			echo "ERROR: bundled payload ${pl:-unknown} B > $ATV_LIMIT_PAYLOAD_BYTES B (largest proven-booting). Do NOT ship this PKG." >&2
+			rm -f "$PKG"
+			exit 3
+		fi
+		echo "payload size OK: $pl B <= $ATV_LIMIT_PAYLOAD_BYTES B"
+	fi
+}
+
 run_release() {
 	atv_build_stamp_guard
+	atv_size_ceiling_guard pre
 	[[ -f "$ASSETS/bzImage-baikal" ]] || sync_assets
 	ensure_payload_crcs
 	# shellcheck source=lib/atv-runtime-preflight.sh
@@ -162,6 +191,7 @@ run_release() {
 		atv_live_done fail "Release failed (exit $rc) — see $RELEASE_LOG"
 		return "$rc"
 	fi
+	atv_size_ceiling_guard post
 	atv_live_done ok "PKG: $PKG ($(wc -c <"$PKG") bytes)"
 	ls -la "$PKG"
 }

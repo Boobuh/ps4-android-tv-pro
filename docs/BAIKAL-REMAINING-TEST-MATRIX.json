@@ -88,7 +88,7 @@
       "status": "no",
       "build": "b238",
       "priority": 1,
-      "note": "2026-12-08 ~04:09: Orbis b238 OK; 15s hard; kernel.log identical to b237 (boot_id still b237) \u2014 /init never rewrote; softreset harmful under MINIMAL."
+      "note": "2026-12-08 ~04:09: Orbis b238 OK; 15s hard; kernel.log identical to b237 (boot_id still b237) — /init never rewrote; softreset harmful under MINIMAL."
     },
     "D1": {
       "axis": "decompress_stock_isolates",
@@ -142,7 +142,7 @@
       "status": "yes",
       "build": "b239",
       "priority": 2,
-      "note": "Known-good Baikal Linux via ATV kexec: HDMI+Arch Yes with G2. Reference closed \u2014 return to Android 6.15."
+      "note": "Known-good Baikal Linux via ATV kexec: HDMI+Arch Yes with G2. Reference closed — return to Android 6.15."
     },
     "R3": {
       "axis": "reference",
@@ -150,7 +150,7 @@
       "status": "partial",
       "build": "b232",
       "priority": 3,
-      "note": "skip FW alone Partial \u2014 do not re-test."
+      "note": "skip FW alone Partial — do not re-test."
     },
     "L1": {
       "axis": "loader",
@@ -357,7 +357,7 @@
       "status": "no",
       "build": "b259",
       "priority": 1,
-      "note": "2026-12-12 ~09:51: stamp b259; /init Yes r2-pre-switch-root; sdma0 -110 Fatal \u2014 same as b255. dpm0 No for HDMI."
+      "note": "2026-12-12 ~09:51: stamp b259; /init Yes r2-pre-switch-root; sdma0 -110 Fatal — same as b255. dpm0 No for HDMI."
     },
     "K1h": {
       "axis": "gpu",
@@ -381,7 +381,7 @@
       "status": "no",
       "build": "b263",
       "priority": 1,
-      "note": "2026-12-12 ~10:42: /init Yes r2-pre-switch-root; sdma0 -110 Fatal \u2014 same as b255. aspm0 No for HDMI."
+      "note": "2026-12-12 ~10:42: /init Yes r2-pre-switch-root; sdma0 -110 Fatal — same as b255. aspm0 No for HDMI."
     },
     "K1k": {
       "axis": "gpu",
@@ -413,7 +413,7 @@
       "status": "partial",
       "build": "b267",
       "priority": 1,
-      "note": "2026-12-14 ~21:57: /init Yes; HDMI No sdma0 -110; CRC-identical to b265. Dirty GPU after b266. Cold AC unplug next \u2014 do not change stack yet."
+      "note": "2026-12-14 ~21:57: /init Yes; HDMI No sdma0 -110; CRC-identical to b265. Dirty GPU after b266. Cold AC unplug next — do not change stack yet."
     },
     "K1m": {
       "axis": "gpu",
@@ -421,7 +421,7 @@
       "status": "no",
       "build": "b268",
       "priority": 1,
-      "note": "2026-12-14 ~22:15: orbis-pre-jump-cleared; blue+white 15s hard. CLEARLY BREAKS \u2014 ban nosdma mask."
+      "note": "2026-12-14 ~22:15: orbis-pre-jump-cleared; blue+white 15s hard. CLEARLY BREAKS — ban nosdma mask."
     },
     "R2s": {
       "axis": "stack",
@@ -461,28 +461,28 @@
     "verify_cpu/load_ucode clean A/B before L1 (tower already No; stock runs them)",
     "L1 dry-run as a fix once white LED / hard-power confirmed (b222 closed)",
     "skip GDT/CR3 with jump on as first L2 cell",
-    "R3 skip-FW alone as sole HDMI fix (b232 Partial \u2014 white\u2192blue, 15s hard)",
+    "R3 skip-FW alone as sole HDMI fix (b232 Partial — white→blue, 15s hard)",
     "L2 setup_mtrr skip alone as sole hang (b223 closed)",
     "L2 Orbis-ident PDP rewrite skip alone as sole hang (b224 closed)",
     "L2 page0 EBDA memset skip alone as sole hang (b225 closed)",
     "L2 GDT/CR3 skip-with-jump (explicit ban)",
-    "R2 mark from b226 alone (vram forced 4096 \u2014 use b227)",
+    "R2 mark from b226 alone (vram forced 4096 — use b227)",
     "treat b227 one-push reboot as hard CPU freeze (it is not)",
     "re-open full quiesce IOMMU/MSI cells without new evidence",
-    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 \u2192 white-only 15s hard)",
-    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 \u2192 delayed power / white-blue)",
-    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 \u2192 15s hard; same LED as b232)",
-    "L4 wlanbt under MINIMAL (b234 \u2192 15s hard; soft baseline skipped wlanbt)",
-    "C1 drop clocksource=tsc reboot=b alone (b235 \u2192 15s hard; same LED)",
-    "C2 drm.edid_firmware=edid/my_edid.bin alone (b236 \u2192 15s hard; same LED)",
+    "Pro @60D/pci=nocrs/fbcon=map bootargs under R2 neocine (b230 → white-only 15s hard)",
+    "Baikal IOMMU-only under MINIMAL with R2 neocine (b231 → delayed power / white-blue)",
+    "L3 skip Orbis GPU freq/pstate/vddnp alone (b233 → 15s hard; same LED as b232)",
+    "L4 wlanbt under MINIMAL (b234 → 15s hard; soft baseline skipped wlanbt)",
+    "C1 drop clocksource=tsc reboot=b alone (b235 → 15s hard; same LED)",
+    "C2 drm.edid_firmware=edid/my_edid.bin alone (b236 → 15s hard; same LED)",
     "treat missing bootstrap.log as pre-/init on R2 builds (b226+ rescue writes no ATV logs until O3)",
-    "R1 e820 compare \u2014 identical to PS4-Linux-Loader v25.2",
+    "R1 e820 compare — identical to PS4-Linux-Loader v25.2",
     "edit build-id.h ATV_MINIMAL_BOOT expecting a loader change",
     "use soft-vs-hard power hold alone as boot-progress signal (reboot= path dependent)",
-    "keep b228/b229 ban after b237 VRAM:0M proof (superseded \u2014 GPU block required for amdgpu)",
-    "G1 VRAM+softreset under MINIMAL (b238 \u2192 15s hard; stale b237 kernel logs)",
+    "keep b228/b229 ban after b237 VRAM:0M proof (superseded — GPU block required for amdgpu)",
+    "G1 VRAM+softreset under MINIMAL (b238 → 15s hard; stale b237 kernel logs)",
     "trust bootstrap/kernel without matching androidtv.boot_id (stale possible until O5)",
-    "b240 Android return with leftover R2 bootargs/vram (contaminated \u2014 use b241)",
+    "b240 Android return with leftover R2 bootargs/vram (contaminated — use b241)",
     "K2 DRM_AMDGPU=m alone as sole pre-/init fix (b243 No)",
     "re-enable builtin DRM_AMDGPU=y on Baikal Pro without new evidence",
     "K3 nomodeset alone as sole pre-/init fix (b244 No)",
@@ -500,28 +500,28 @@
     "K1-b neocine+Android probe+R2 bootargs/vram1024 alone (b254 No /init; Partial blue blink)",
     "treat K1-c as pre-/init failure (it reached r2-pre-switch-root)",
     "Android probe as path to /init on neocine (K1-a/b No; K1-c Nazky Yes)",
-    "pci=biosirq alone on R2 keep as sdma/-110 fix (b256 No \u2014 pre-/init regression)",
+    "pci=biosirq alone on R2 keep as sdma/-110 fix (b256 No — pre-/init regression)",
     "treat missing PCI INT A warning as sole cause of sdma -110 (b239 HDMI Yes with same warn)",
-    "amdgpu.msi=0 alone on R2 keep (b257 No \u2014 cik_ih sw_init -22)",
+    "amdgpu.msi=0 alone on R2 keep (b257 No — cik_ih sw_init -22)",
     "further PCI IRQ cmdline as sole HDMI fix after biosirq+msi0 No",
-    "SDMA halt/softreset MMIO after configure_vram (b258 K1-f No \u2014 pre-/init hang)",
+    "SDMA halt/softreset MMIO after configure_vram (b258 K1-f No — pre-/init hang)",
     "any kexec SDMA/GRBM softreset poke on Baikal Pro without new evidence (G1+K1-f)",
     "re-test b259 without Package Install (HDD stamp stayed b258)",
-    "amdgpu.dpm=0 alone on R2/G2 as sdma/-110 fix (b259 No \u2014 same Fatal as b255)",
+    "amdgpu.dpm=0 alone on R2/G2 as sdma/-110 fix (b259 No — same Fatal as b255)",
     "DRAM/page wipe as sole fix for Gladius sdma0 -110 (not implicated; e820/VRAM identical Yes vs No)",
-    "Orbis GPU clear+softreset (b261 K1-h No \u2014 pre-/init hang like G1/K1-f)",
-    "Orbis GPU halt-only (b262 K1-i No \u2014 pre-/init; any Orbis engine MMIO)",
-    "amdgpu.aspm=0 alone on pure G2 (b263 K1-j No \u2014 same sdma0 -110)",
-    "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No \u2014 pre-/init regression)",
-    "Android 6.15+Lineage clean return with G2\u00b1runpm0 (b241/b266 No \u2014 pre-/init)",
+    "Orbis GPU clear+softreset (b261 K1-h No — pre-/init hang like G1/K1-f)",
+    "Orbis GPU halt-only (b262 K1-i No — pre-/init; any Orbis engine MMIO)",
+    "amdgpu.aspm=0 alone on pure G2 (b263 K1-j No — same sdma0 -110)",
+    "amdgpu.cg_mask=0+pg_mask=0 (b264 K1-k No — pre-/init regression)",
+    "Android 6.15+Lineage clean return with G2±runpm0 (b241/b266 No — pre-/init)",
     "treat 15s power-hold as dirty-GPU recovery after pre-/init hang (b267 after b266 still sdma -110)",
-    "ship new cmdline when boot assets CRC-match a Yes build (b267\u2261b265; proves dirty GPU)",
-    "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No \u2014 pre-/init regression vs b267)"
+    "ship new cmdline when boot assets CRC-match a Yes build (b267≡b265; proves dirty GPU)",
+    "amdgpu.ip_block_mask skip cik_sdma (b268 K1-m No — pre-/init regression vs b267)"
   ],
   "notes_latest": {
     "b272": "S0: 6.15 + 0002r calibrate parity + linux-pro-aligned android-pro cmdline + G2 loader; SFO 01.82 -> RESULT No (2026-12-21): white LED, no HDMI, no bootstrap.log; kexec OK, verify 5/5. Next K1-0.",
-    "b271": "never installed \u2014 FTP upload failed 2026-12-17",
-    "b273": "No: self power-off ~2 min, no logs \u2014 cmdline lacked drm.edid_firmware",
+    "b271": "never installed — FTP upload failed 2026-12-17",
+    "b273": "No: self power-off ~2 min, no logs — cmdline lacked drm.edid_firmware",
     "b274": "FIRST SUCCESS: HDMI Linux + /init on K1-0 Android stack; hung in early_hdd_logs (cryptsetup/mount) before Android start",
     "b275": "DM_DISABLE_UDEV=1 + timeouts + no log-loop race; SSH-installed as Android-TV-baikal-kernel.pkg"
   },
@@ -532,8 +532,8 @@
   "clearly_breaks_doc": "docs/BAIKAL-CLEARLY-BREAKS.md",
   "false_negative_audit": {
     "doc": "docs/BAIKAL-PRO-ANDROID-ROADMAP.md#10-false-negative-audit-2026-12-21",
-    "FN-A": "K1-a/K1-b probe had no disk wait \u2014 retest (K1-a prime)",
-    "FN-B": "bootstrap-synced marker never written \u2014 kmsg failure line was always printed",
+    "FN-A": "K1-a/K1-b probe had no disk wait — retest (K1-a prime)",
+    "FN-B": "bootstrap-synced marker never written — kmsg failure line was always printed",
     "FN-C": "R2 b226-b236 verdicts LED-only (no R2 HDD logging before b237); b229 vs b239 same G2",
     "FN-D": "dpm0/aspm0/runpm0 confounded by dirty GPU (no cold AC between runs)",
     "FN-E": "6.15 pre-/init observable only via SATA/HDMI/ICC unproven on 6.15 Pro",
@@ -550,7 +550,7 @@
     ],
     "key_fix": "drm.edid_firmware=edid/my_edid.bin restored (loader supplies real EDID)",
     "pending": "b274 hung in early_hdd_logs; b275 tests DM_DISABLE_UDEV + timeouts",
-    "correction": "the ping seen at 10.0.1.7 was a stale ARP-cache entry, not proof of Linux networking (this /init does not configure eth0 before Android start) \u2014 retracted"
+    "correction": "the ping seen at 10.0.1.7 was a stale ARP-cache entry, not proof of Linux networking (this /init does not configure eth0 before Android start) — retracted"
   },
   "verified_on_console_2026_12_27": {
     "works": [
@@ -569,12 +569,34 @@
       "b283, b284, b285 do not boot; b285 == b281 except androidtv-ps4.rc (+3 services) and rebuilt eboot.bin"
     ],
     "pending": [
-      "b286 A/B: b281 initramfs exactly (original rc) + new eboot stamp -> isolates rc vs eboot"
+      "root cause of size ceiling",
+      "b291: trim 6.15 modules to make headroom"
     ],
     "rule": "Every file and every change matters. One change per build; byte-diff vs b281 before shipping; keep b281 PKG on console as fallback.",
     "root_cause_b283_b286": "build stamp > 15 chars grew bundled GoldHEN payload 1,024,241 -> 1,024,273 B; b281-stamp rebuild is byte-identical to b281",
     "rule_build_stamp": "ATV_BUILD_ID exactly 15 chars (1.1-bNNN-xxxxxx), ATV_APP_VER 5 chars; enforced by build-live.sh",
-    "b287": "YES: 15-char stamp, payload 1,024,241 B, boots (rule confirmed)"
+    "b287": "YES: 15-char stamp, payload 1,024,241 B, boots (rule confirmed)",
+    "b288": "NO: repacked initramfs (+atv_sshd rc, +176 B) with good stamp dies pre-/init",
+    "repack_not_reproducible": "repack of identical b281 cpio here = 10,204,784 B (24a10217) vs b281 10,204,968 B (b6c6cf64)",
+    "pre_ship_checklist": "roadmap 12.0.1",
+    "b289": "YES: this account's repack (10,204,784 B) boots",
+    "b290": "NO: comment-only padding to 10,209,584 B dies -> initramfs size ceiling",
+    "size_ceilings": {
+      "initramfs_max_booting_bytes": 10204968,
+      "payload_max_booting_bytes": 1024241,
+      "dest_end_boundary": [
+        "0x91db798 boots",
+        "0x91db848 dies"
+      ]
+    },
+    "known_good": [
+      "1.1-b281-quota2",
+      "1.1-b287-quota2",
+      "1.1-b289-repack"
+    ],
+    "status_doc": "docs/BAIKAL-WHAT-WORKS.md",
+    "b292_b293": "NO: changed initramfs 10,192,032 B (smaller) died pre-/init with 5/2 s and 12/8 s countdowns → countdown ruled out; size ceiling not sufficient",
+    "initramfs_rule": "T23: freeze initramfs (stage-2 hook), Android runtime on HDD; T22: loader screen_info → simplefb for HDMI from ~1 s"
   },
   "known_good": [
     "1.1-b287-quota2",

@@ -1,0 +1,74 @@
+# PS4 Pro Baikal — what clearly works and what clearly doesn't
+
+Every row is backed by a console boot. Last updated 2026-12-27. Console: CUH-7216B (Baikal), FW 11.00.
+Details per build: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md). Plans: [BAIKAL-PRO-ANDROID-ROADMAP.md](BAIKAL-PRO-ANDROID-ROADMAP.md) §12.
+
+## Known-good builds
+
+| Build | Why it is the reference |
+|---|---|
+| **b281** (`1.1-b281-quota2`) | First Android TV that runs: K1 5.4 kernel `141d73b9` + `xt_quota2` + b265 cmdline + stock-parity loader. Initramfs 10,204,968 B, payload 1,024,241 B. |
+| **b287** (`1.1-b287-quota2`) | Same boot files, built on this account with a 15-char stamp. |
+| **b289** (`1.1-b289-repack`) | This account's initramfs repack (10,204,784 B) — repacking itself is fine. |
+
+## Clearly works (proven on the console)
+
+| What | Proof |
+|---|---|
+| Android TV 13 boots on Baikal Pro, Google TV home, apps (Spotify, Facebook, Instagram, Telegram, Viber, Discord, Chrome, Opera GX, Hill Climb) | b281, b287, b289 |
+| HDMI output via EDID from the ATV loader (`drm.edid_firmware=edid/my_edid.bin`) | b274 first success; b273 without it = black |
+| Ethernet (macvlan → Android `eth0`) | b281 |
+| Root over adb ("Rooted debugging") + dropbear SSH on demand (`scripts/ps4-android-ssh.sh`) | b281/b287/b289 |
+| TV shortcut tiles for phone apps (`apps/tv-shims`, real icon/wordmark) | installed 2026-12-26/27 |
+| Phone apps upright + wide (`wm set-ignore-orientation-request true`, `set-letterbox-style --aspectRatio 1.01`) — live setting | 2026-12-26 |
+| Telegram tablet layout via global density 280 — live setting | 2026-12-27 |
+| ZRAM swap 1 GiB — live setting | 2026-12-26 |
+| All 8 CPU cores ~2.09 GHz, 36 CU GPU configured, 6.83 GiB RAM + 1 GiB VRAM | measured 2026-12-26 |
+| Reinstalling/updating the PKG keeps all Android apps and settings (`data.img` untouched) | code + tests; every reinstall since b281 |
+| Repacking the initramfs on this account (same content) | b289 |
+
+## Clearly does NOT work (proven on the console)
+
+Proven limits (sizes, stamp format, known-good kernel) live in one file: `scripts/atv-boot-limits.env`.
+
+| What | Proof | Rule / guard |
+|---|---|---|
+| Build stamp longer than 15 chars (payload grows past 1,024,241 B) | b283–b286 die pre-/init; b287 same content with 15 chars boots | `atv_build_stamp_guard` + payload ceiling |
+| Initramfs larger than 10,204,968 B — even comment-only padding | b288 (10,205,144 B) and b290 (10,209,584 B) die pre-/init; boundary: loader `dest_end` between `0x91db798` (boots) and `0x91db848` (dies) | `atv_size_ceiling_guard` |
+| Wi-Fi inside Android | `iw phy set netns` → EOPNOTSUPP (mwifiex lacks `WIPHY_FLAG_NETNS_OK`) | kernel patch idea untested in isolation (b283/b284 also had other changes) |
+| Bluetooth | `btmrvl module_cfg_cmd(f1) failed` (Linux inherits Orbis's Marvell FW); driver rebinds don't help | loader `wlanbt` reset idea untested in isolation |
+| Rebuilt K1 kernel with mwifiex patch (b283/b284) | died pre-/init — but those builds also had long stamps (confounded) | retest only with 15-char stamp + size checks |
+| HDMI after switching the TV to another input | no signal; `input keyevent SLEEP/WAKEUP` and `stop; start` make it worse | recovery = full reboot (T18) |
+| Changed initramfs at 10,192,032 B (b291 trim + identity + zram scripts) | b292 (5/2 s countdown) **and b293 (12/8 s)** died pre-/init → countdown ruled out; a *smaller* initramfs also dies | size ceiling alone is not sufficient (see "Initramfs rule" below) |
+| b294 changed initramfs (identity + zram + `uname -r` module paths) | boots: Model "PS4 Pro Baikal" (Sony), 1 GiB zram on, Pixel fingerprint kept | candidate frozen image (more features than b281) |
+| WhatsApp primary registration on the PS4 | logs out the iPhone (one primary per number) | use "Link as companion device" |
+| `grep` on `/dev/kmsg` in init scripts | never reaches EOF → froze /init (b274) | unit test |
+| `docker run` heredoc without `-i` / without `DEBIAN_FRONTEND=noninteractive` | build silently did nothing | unit test |
+
+## Open (not yet proven either way)
+
+- Root cause of the size ceiling (loader/kexec/kernel layout near `dest_end` ≈ `0x91db800`; KASLR is off).
+- Unified logger (T11) — not implemented; it needs initramfs room first.
+- Boot-time cuts (T19), boot-only update PKG (T21), faster builds (T20), Pro/standard branding auto-detect.
+- Any Baikal **Slim** — nothing tested on a Slim yet.
+
+
+## Initramfs rule (2026-12-27, b292/b293 investigation)
+
+**Booting depends on the exact initramfs bytes and the exact payload size, not on a size ceiling.**
+On the K1 kernel these initramfs files have booted: 10,191,400 B (b294), 10,204,460 B (b279/b280), 10,204,784 B (b289), 10,204,968 B (b281/b287).
+Larger ones died (b288, b290), and so did a smaller one (b292/b293, 10,192,032 B). b286 had b281's exact initramfs and `dest_end`, but a payload 32 B bigger, and it died.
+
+Ruled out by evidence (b292/b293):
+- Handoff countdown: b293 used 12/8 s and died like b292.
+- Compression: `atv-initramfs-drop.py` uses the same xz settings as `repack-runtime.py`.
+- Content: compared with b281, only 4 entries (6.15 modules) were removed and 3 scripts changed. No hard links, same entry order. None of that runs before fbcon.
+- Loader: `ramdisk_size` is exactly firmware cpio + initramfs, so there is no trailing garbage. Staging windows never overlap the gather destinations, and `layout_ok=1`.
+
+**Root cause still unknown, but the design gap is clear.** ps4-linux-pro (docs/PS4-INITRAMFS.md there) keeps its initramfs as RAM-only boot code that rarely changes, and puts the real system on the HDD. Ours packs the changing Android runtime *inside* the initramfs: 124 entries, 28 MB expanded, of which `opt/androidtv-ps4/` is 32 files (3.4 MB: bootanimation.zip 2.2 MB, binder-devices, props, rc files, scripts), plus `androidtv-ps4-start`. Every Android tweak changes the initramfs bytes, so every build re-rolls the boot lottery.
+
+**Fix (planned, T23):** freeze the initramfs. Make one last change to it, a stage-2 hook: after the HDD unlocks, run `$installation/runtime/androidtv-ps4-start` and read assets from `$installation/runtime/` when they exist; otherwise fall back to the built-in copies. From then on the PKG installs runtime changes to the HDD and the initramfs stays byte-identical. Only kernel, loader or stage-1 changes would touch boot bytes again.
+
+**Implemented (b295):** the initramfs is frozen at the b281/b287 bytes. The pin is `ATV_FROZEN_INITRD_SHA256` in `scripts/atv-boot-limits.env`, and `scripts/atv-build-k1.sh` refuses anything else. PS4 additions live in `releases/release-1.0/hdd-overlay/system/`. `scripts/atv-hdd-overlay.py` appends them to `ndk-translation.tar.gz`, which the frozen start script already unpacks into Android's /system. The installer now also replaces that archive in MINIMAL mode. The first additions are a detected device name and 1 GiB zram, run by the root service `androidtv-ps4-hdd`. Settings → About → Model stays "Pixel" until the T23 hook ships (patch: `docs/patches/t23-start-script-identity-zram.patch`).
+
+**HDMI first (T22):** Baikal shows no pixels until amdgpu → fbcon (~13 s), so a death before that is invisible. The pinned K1 kernel already has `CONFIG_X86_SYSFB`, `FB_SIMPLE` and `FB_VESA`. If the loader passes the Orbis framebuffer that is still scanning out in `screen_info`, simplefb would show kernel text from about 1 s. This is a loader change and needs its own boot test.

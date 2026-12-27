@@ -1,0 +1,12 @@
+# PS4 additions delivered from the HDD inside ndk-translation.tar.gz, which the
+# start script unpacks into Android's /system. The boot initramfs stays frozen
+# (docs/BAIKAL-WHAT-WORKS.md, "Initramfs rule"). Runs once Android has booted.
+service androidtv-ps4-hdd /system/bin/sh /system/bin/androidtv-ps4-hdd.sh
+    class core
+    user root
+    group root system
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start androidtv-ps4-hdd

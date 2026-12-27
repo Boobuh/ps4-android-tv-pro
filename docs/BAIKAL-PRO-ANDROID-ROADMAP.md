@@ -249,7 +249,7 @@ Android TV boots and plays Spotify (quota2 build: `xt_quota2` built into the K1 
 | T1 | **TV remote over HDMI-CEC** (RX only) | No `/dev/cec*`, no CEC HAL. Add `CEC_CORE` + linux-pro `ps4-cec` (MN864729, ICC i2c 0x3d) to K1 kernel; monitor `User Control Pressed` with TV input on PS4; root daemon CEC keys → `/dev/uinput`. **Never TX** (unknown kick wedged ICC). |
 | T2 | **Use all RAM** | Linux 6.83 GiB + VRAM 1 GiB carve-out = all 8 GB GDDR5 (DDR3 1 GB belongs to southbridge). ZRAM 1 GB configured but `SwapTotal 0` → enable zram swap at boot. Then measure VRAM 512 MB / 1 GB / 2 GB vs GTT 3 GB. |
 | T3 | **Full APU** | CPU 8/8 Jaguar cores at ~2.09 GHz (fixed, no cpufreq) = full. GPU: no `pp_dpm_*` sysfs → verify GPU clock and **36 CU Neo vs 18 CU base mode** (dmesg CU line at boot, debugfs amdgpu info), then glmark2/GPU benchmark. |
-| T4 | SSH on every boot | `atv_sshd` service in `androidtv-ps4.rc` — restamp as next build (local PKG mislabelled b281). |
+| T4 | SSH on every boot | **LOW PRIORITY (user, 2026-12-27):** SSH already works on demand via `scripts/ps4-android-ssh.sh` (starts dropbear over adb root). b288 showed the rc service can break boot; revisit later, alone, start-after-LAN (`disabled` + `on property:sys.boot_completed=1`). |
 | T5 | Bluetooth stack | **Root cause (2026-12-26):** Marvell 88W8897 (SDIO 02DF:912E, `btmrvl_sdio`) — Linux inherits Orbis's FW (`WLAN FW already running! Skip FW dnld`) because our loader skips `kern.wlanbt(0x2)` under MINIMAL; btmrvl `module_cfg_cmd(f1) failed` at boot → hci0 stuck in setup, not in mgmt index → vbt HAL "Timeout, no HCI device detected" → stack SIGABRT, BT off, restart in 90 min. Rebind/Wi-Fi-first rebind do not help (FW state). **Fix b283:** `ATV_WLANBT_RESET` (wlanbt reset under MINIMAL, as linux-pro loader); FW `mrvl/sd8897_uapsta.bin` already in EXTRA_FIRMWARE. Also: `libatv-bluetooth-sd8797.so` shim only matches 02DF:912A and reads a hci0 `device/uevent` that does not exist on Pro. |
 | T6 | ps4_gbe log spam | `linkctrl`/`txwatch` debug lines every ~3 s flood dmesg (boot log rotated out). Quiet the driver debug. |
 | T7 | Unknown root "optimizer" | Portuguese scripts log to `/data/local/tmp/*_boost.log`, disabled IPv6 (`disable_ipv6=1`), not started by any rc → find the app, decide keep/remove. |
@@ -263,9 +263,25 @@ Android TV boots and plays Spotify (quota2 build: `xt_quota2` built into the K1 
 | T15 | **Wi-Fi + Ethernet together** | Ethernet = macvlan `atv0`→Android `eth0` (works). Wi-Fi: start script moves the radio with `iw phy#N set netns <child>` → **EOPNOTSUPP**: mwifiex lacks `WIPHY_FLAG_NETNS_OK` → Android never gets `wlan0`. **Fix b283:** kernel patch in `mwifiex/cfg80211.c`: `PS_ON_BY_DEFAULT` → `NETNS_OK` (also avoids the linux-pro power-save FW hang). |
 | T16 | TV shortcut apps (no launcher) | `apps/tv-shims/` — tiny LEANBACK_LAUNCHER apps (banner) that start the phone app; Facebook + Instagram installed 2026-12-26. Phone apps: `wm set-ignore-orientation-request true` + `wm set-letterbox-style --aspectRatio 1.01` (upright, ~1070 px wide), persisted via `atv_orient`. adb installs need `verifier_verify_adb_installs 0` after a GMS data clear. |
 
+**Consolidated status:** [BAIKAL-WHAT-WORKS.md](BAIKAL-WHAT-WORKS.md) — what clearly works / doesn't, each row tied to a console boot.
+
 ### 12.0 Root cause of b283–b286 (2026-12-27)
 
 **ROOT CAUSE (2026-12-27): build stamp length.** Rebuilding with b281's exact stamp `1.1-b281-quota2` on this account gives an eboot.bin **byte-identical** to b281 (payload SHA `207410a4…`, **1,024,241 B**). My longer stamps (16–26 chars) grew the bundled GoldHEN payload (+32 B → 1,024,273 B) and **b283–b286 all died before /init**, even b286 whose boot files were byte-identical to b281. Kernel, rc file and console-state theories were wrong. **Rule: `ATV_BUILD_ID` stays exactly 15 chars (`1.1-bNNN-xxxxxx`), `ATV_APP_VER` 5 chars; the build refuses other lengths.** **Confirmed: b287 (`1.1-b287-quota2`) boots.**
+
+**Second trigger (b288, 2026-12-27):** an initramfs **repacked on this account** (b281 cpio + one rc service, +176 B compressed) also dies before /init with a correct 15-char stamp. The repack is not byte-reproducible vs b281 (same cpio, different xz output and size). Leading theory: the loader appends its firmware cpio (GPU fw, EDID, HDD key) right after the initrd; if the kernel does not parse it, there is no GPU firmware (no HDMI) and no key (no HDD logs) — exactly the symptom. b289 decides bytes/size vs rc content.
+
+**Size ceilings (b290, confirmed):** initramfs must be ≤ 10,204,968 B and bundled payload ≤ 1,024,241 B (largest proven-booting); b288/b290 and b283–b286 died past them. Enforced by `atv_size_ceiling_guard` in `android-tv-build-live.sh` (override only `ATV_ALLOW_SIZE_GROWTH=1` for diagnostics). Root cause open (loader/kexec layout suspected; KASLR off). To add features: trim dead weight first (6.15 `lib/modules` etc.) or fix the root cause.
+
+### 12.0.1 Pre-ship checklist (mandatory, from b283–b288)
+
+1. Stamp exactly 15 chars, APP_VER 5 chars (guard enforces).
+1b. Initramfs ≤ 10,204,968 B and payload ≤ 1,024,241 B (guard enforces).
+2. `Bundled GoldHEN payload` size == last booting build (1,024,241 B).
+3. Byte-diff every boot artifact vs the last booting build (`bzImage-baikal`, `initramfs.cpio.xz`, `bootargs.txt`, `vram.txt`, `linux.elf`, `kexec/PS4_11_00/kexec.bin`, `eboot.bin`) and list each difference in the build notes.
+4. Exactly **one** intended difference per build. A repacked initramfs counts as a change even if the files inside are identical; so does any byte-size change.
+5. Keep the last booting PKG on the console as fallback; never remove it before the new one boots.
+6. Never call a difference harmless without a boot test.
 
 ### 12.1 Verified state (2026-12-27)
 
@@ -345,3 +361,46 @@ Realistic first wins: ~15 s (countdown) + ~10 s (single HDD open) + up to ~9 s (
 4. Quiet raw printk on HDMI only after the emitter is proven (keep `dmesg.txt` snapshot).
 
 **Risk:** linux-pro passes the Orbis epoch on the kernel cmdline. Adding cmdline text changes what the launcher bundles — b283–b286 showed payload-length changes can break boot. Get the clock another way first (e.g. from the HDD log file times or `/user` timestamps), or A/B the cmdline change alone.
+
+### 12.7 T20 — Build speed on the Mac / Docker (2026-12-27)
+
+| Step | Now | Cause | Fix (must produce byte-identical artifacts) |
+|---|---|---|---|
+| K1 kernel | ~31 min | `rsync --delete` into the build volume wipes all `.o` each run → full rebuild; x86 under Rosetta; `--cpus 4 -j4` of 10 cores | out-of-tree `O=` build dir so objects persist (incremental, same gcc); `-j8`+ / more Docker CPUs & RAM |
+| helper containers (repack, tv-shims, CEC, apkeep) | 1–3 min each | `apt-get update/install` every run under emulation | one pre-baked tool image (aapt, apksigner, dx, android.jar, jdk, PIL, build-essential, xz) |
+| release / PKG | 5–8 min | 3 GB PFS build + signing, copies | measure; keep intermediates on a volume |
+
+Verification rule for every speedup: build old way and new way, `atv-diff-vs-known-good.sh` must show identical boot artifacts. **Not without a boot test:** native arm64 cross-compiled kernel (3–5× faster, but a different kernel binary).
+
+### 12.8 T21 — Smaller "boot-only" update PKG (2026-12-27)
+
+PKG 2,977 MB = `system.sfs` 2,154 MB + `bundled-apps.sfs` 721 MB (both squashfs, already compressed → recompressing gains ~nothing) + `libgallium` 32 MB + `ndk-translation` 17 MB + ~55 MB that test builds actually change (kernels, initramfs, launcher, boot files).
+
+Idea: a boot-only update PKG (~60–100 MB) without the unchanged big images → upload and Package Installer in seconds instead of minutes. Blocker: the launcher opens **every** asset from `/app0/assets` at start (`source/install-prebuilt.c` ~l.498) and the copy step already skips verified files (`*.verified` markers). Needed: if an asset is absent from the PKG but `/user/app/ps4-android/<asset>` + `.verified` matches the expected version, use it. That is an `eboot.bin` change → its own build + boot test; full PKG stays the first-install / fallback path.
+
+### 12.10 T23 — Frozen initramfs, runtime on the HDD (2026-12-27)
+
+Rule from ps4-linux-pro: the initramfs is boot code. It brings up HDMI, unlocks the HDD and hands off; the system lives on the HDD. Our Android runtime (start script plus 32 files in `opt/androidtv-ps4/`) lives inside the initramfs, so every tweak changes the boot bytes. b292/b293 died with a *smaller* initramfs, and b286 with b281's exact initramfs but a payload 32 B bigger. Byte-exact layout luck is not a rule we can follow. Plan:
+1. One final initramfs change, a stage-2 hook: after `/mnt/ps4-user` mounts, `exec "$installation/runtime/androidtv-ps4-start"` if present, with assets from `$installation/runtime/opt/androidtv-ps4/`; otherwise keep the built-in copies.
+2. The PKG installer copies `runtime/` to the HDD; manifest + CRC checked like other boot files.
+3. Freeze: `atv-build-k1.sh` refuses any initramfs whose sha differs from the frozen one (single source: `atv-boot-limits.env`).
+
+### 12.11 T22 — HDMI first (2026-12-27)
+
+The user wants HDMI initialised first. Baikal has no pixels before amdgpu → fbcon (~13 s). The K1 kernel already has `X86_SYSFB` + `FB_SIMPLE` + `FB_VESA`. The loader can fill `boot_params.screen_info` with the Orbis framebuffer that is still scanning out (LFB base, 1280x720x32, stride), and simplefb then shows the kernel console from about 1 s. This is a loader change, so build and test it alone with byte checks.
+
+### 12.9 Build order after b290 (user priority, 2026-12-27)
+
+**Rule change (user, 2026-12-27): at least 3 to-do items per build** ("we waste too much time"). Byte checks stay mandatory on every build: 15-char stamp, size ceilings, `atv-diff-vs-known-good.sh`. If a batched build fails to boot, split it in halves.
+
+**b293 also died** (12/8 s, same initramfs) → countdown ruled out; the changed initramfs itself is the problem (see BAIKAL-WHAT-WORKS.md "Initramfs rule"). **Next: T23 frozen initramfs + HDD runtime, then T22 HDMI first.** **b294 BOOTS** (identity + zram + module paths, a changed initramfs). Candidate to become the frozen image instead of b281.
+
+**b292 (batch 1) — did NOT boot** (died after the jump, before /init; the 5/2 s countdown is the only pre-/init change). **b293** = b292 with 12/8 s restored, same initramfs. b292 contents: b291 trim (dead 6.15 modules) + T19 launcher countdown 12/8 → 5/2 s (pre-b213 values) + T10 detected identity (`Sony PS4 Pro Baikal` / `PS4 <southbridge>`; model+manufacturer only, fingerprint kept for Play) + T2 1 GiB zram swap from the start script (non-fatal).
+
+SSH boot service deprioritised. Remaining order, batched 3+ per build, each diffed vs the last booting build:
+1. Unified logger (T11) — step 1 emitter file only, then `/init`, then start script, then quieter printk.
+2. Boot time (T19) — launcher countdown (5/2 s failed in b292; keep 12/8 unless a lone test proves shorter), kernel 9.6 s gap (diagnostic `initcall_debug` first), single HDD open.
+3. Wi-Fi (T15), then Bluetooth (T5) — carefully, never bundled.
+4. Pro/standard branding auto-detect; boot-only update PKG (T21); build speed (T20, no build output change).
+5. ZRAM / orientation services and SSH service later (rc services are a proven boot risk — b288).
+If b290 fails (size ceiling), finding the initramfs limit comes first: every item above grows the initramfs.

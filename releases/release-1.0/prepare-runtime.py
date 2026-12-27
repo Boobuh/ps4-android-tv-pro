@@ -97,6 +97,8 @@ def prepare(base, output, apps_dir):
     for name in ['system-build.prop', 'vendor-build.prop', 'product-build.prop']:
         text = entries[ASSETS+name][1].decode()
         # Model is an app compatibility input, not merely an About-screen label.
+        # Static baseline only: the model shown in Settings is set at boot by
+        # usr/sbin/androidtv-ps4-start (detected PS4 / PS4 Pro + southbridge).
         # Restore only the original base model. Keep genuine CPU ABI ordering,
         # existing fingerprint, the PS4 device name and the PS4 kernel identity.
         text = re.sub(r'^(ro\.product(?:\.[a-z_]+)?\.model)=PlayStation 4$',

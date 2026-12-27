@@ -94,6 +94,8 @@ Changed: `runtime/init`, `runtime/usr/sbin/androidtv-ps4-start` (and its copy `o
 
 ## 8. Knowledge base
 
+- [BAIKAL-WHAT-WORKS.md](BAIKAL-WHAT-WORKS.md): what clearly works and what clearly doesn't, each row tied to a console boot.
+
 - [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md): every build, what it tested and what the console showed.
 - [BAIKAL-PRO-ANDROID-ROADMAP.md](BAIKAL-PRO-ANDROID-ROADMAP.md): verdicts, the false-negative audit and the next goals (T1–T16: CEC remote, RAM/APU, Bluetooth, Wi-Fi, device identity, unified logger…).
 - `BAIKAL-REMAINING-TEST-MATRIX.json`, `BAIKAL-QUIESCE-MATRIX.json`, [BAIKAL-CLEARLY-BREAKS.md](BAIKAL-CLEARLY-BREAKS.md), [LINUX-PRO-TRANSFER.md](LINUX-PRO-TRANSFER.md), [BUILD-LOG-FIXES.md](BUILD-LOG-FIXES.md).

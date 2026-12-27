@@ -153,12 +153,13 @@ static int copy_file(int source,const char *path){
  if(close(target)&&result==0)return -1;errno=saved;return result;
 }
 static int sync_directory(const char *path){int fd=open(path,O_RDONLY|O_DIRECTORY);if(fd<0)return -1;int r=fsync(fd),e=errno;close(fd);errno=e;return r;}
+/* The translation archive also carries the PS4 additions that Linux unpacks into
+ * Android's /system after unlocking the drive (releases/release-1.0/hdd-overlay).
+ * That keeps the boot initramfs frozen. A new package replaces it atomically. */
 static int install_translation(void){
  const char *target=ROOT "/ndk-translation.tar.gz";
  const char *stage=ROOT "/ndk-translation.tar.gz.part";
- struct stat st;
- if(path_stat(target,&st)==0){if(file_equal(files[8],target))return 0;errno=EIO;return -1;}
- if(errno!=ENOENT)return -1;
+ if(file_equal(files[8],target))return 0;
  if(copy_file(files[8],stage)||rename(stage,target)||sync_directory(ROOT))return -1;
  remember_verified(target);
  return 0;
@@ -419,8 +420,9 @@ static void install_or_boot(void *unused){
    failure("Installed image is missing or has the wrong size");return;}
 #if defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT
   /* b203: boot sequence + on-screen / HDD logs only — skip Android asset refresh. */
-  notice("MINIMAL boot: sync kernel/initramfs only (no Android/graphics/wifi refresh)");
+  notice("MINIMAL boot: sync kernel/initramfs + Android additions (no graphics/wifi refresh)");
   if(install_boot()){boot_failure("Boot files need recovery; Android data preserved");return;}
+  if(install_translation())notice("Android additions not updated (ndk-translation.tar.gz); starting with the previous ones");
   {char took[96];uint64_t ms=(sceKernelGetProcessTime()-check_start)/1000;
    snprintf(took,sizeof(took),"Boot sync in %llu.%01llu s",(unsigned long long)(ms/1000),(unsigned long long)(ms%1000/100));notice(took);}
   show_previous_failure();

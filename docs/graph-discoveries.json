@@ -90,7 +90,7 @@
     },
     {
       "id": "b274-b265-cmdline",
-      "label": "b274: FIRST SUCCESS \u2014 HDMI Linux text on Android stack",
+      "label": "b274: FIRST SUCCESS — HDMI Linux text on Android stack",
       "date": "2026-12-21",
       "status": "yes (first success)",
       "summary": "K1-0 kernel + Android initramfs + exact b265 ATV cmdline (EDID back) + G2: HDMI photo shows amdgpu Initialized with real EDID, /init at 14.87 s, then hang right after \"Early logs\" (HDD-log step). Earlier \"ping at 10.0.1.7\" claim retracted (stale ARP cache).",
@@ -135,7 +135,7 @@
     },
     {
       "id": "kmsg-grep-never-eof",
-      "label": "grep /dev/kmsg never hits EOF \u2014 real b274/b275 hang",
+      "label": "grep /dev/kmsg never hits EOF — real b274/b275 hang",
       "date": "2026-12-22",
       "status": "fixed (b276)",
       "summary": "b274 had already mounted the HDD and copied its .txt files; the hang was grep on /dev/kmsg in early_hdd_logs/log_debug_dir. dmesg | grep fixed it.",
@@ -158,7 +158,7 @@
       "id": "k1-0-missing-net-kconfig",
       "label": "K1-0 lacked DUMMY/MACVLAN and NF_CONNTRACK/NF_NAT",
       "date": "2026-12-22",
-      "status": "fix built (b277) \u2014 b277 = No (pre-display)",
+      "status": "fix built (b277) — b277 = No (pre-display)",
       "summary": "scripts/config --enable IP_NF_NAT was silently dropped by olddefconfig because NF_CONNTRACK/NF_NAT were never enabled; the verify list did not check them. b277 adds the full netd set and verifies it.",
       "files": [
         "scripts/android-tv-kernel-neocine-android-build.sh"
@@ -189,7 +189,7 @@
     },
     {
       "id": "b280-best-known-good",
-      "label": "b280: BEST SUCCESS \u2014 HDMI Linux logs then Android boot animation",
+      "label": "b280: BEST SUCCESS — HDMI Linux logs then Android boot animation",
       "date": "2026-12-23",
       "status": "best known-good (reference build)",
       "summary": "First Android boot animation on Baikal Pro. b278 pinned-net 5.4 kernel + loader ATV_MINIMAL_STOCK_BAIKAL 1 (IOMMU off + VRAM + GPU softreset clears sdma0 -110 dirty GPU) + b279 crash-loop breaker runtime, android-pro-54, VRAM 1024, EDID cmdline. Artifacts + sha256 in build/neocine-android/known-good; new builds diff against it.",
@@ -202,7 +202,7 @@
     },
     {
       "id": "b281-android-tv-boots",
-      "label": "b281: ANDROID TV BOOTS \u2014 Spotify playing over Ethernet",
+      "label": "b281: ANDROID TV BOOTS — Spotify playing over Ethernet",
       "date": "2026-12-26",
       "status": "yes (goal reached)",
       "summary": "b280 + xt_quota2 (+LOG) built into the K1 5.4 kernel (b280 system_server died every ~5 s at INetd.bandwidthSetGlobalAlert), longer first-boot wait, system_server crash-loop breaker. User runs Android TV, Spotify plays, eth0 = 10.0.1.6 via ps4_gbe. Uncommitted when found (other session).",
@@ -220,7 +220,7 @@
       "label": "Root over adb + dropbear SSH on Android TV",
       "date": "2026-12-26",
       "status": "working",
-      "summary": "Build is userdebug + SELinux permissive; adb over network on 10.0.1.6:5555, \"Rooted debugging\" toggle \u2192 adb root uid 0. Static dropbear 2024.86 (patched: root \u2192 /data/local/ssh, /system/bin/sh) on :22, key-only (tools/ssh/ps4_android_ed25519). scripts/ps4-android-ssh.sh connects and restarts sshd over adb if needed.",
+      "summary": "Build is userdebug + SELinux permissive; adb over network on 10.0.1.6:5555, \"Rooted debugging\" toggle → adb root uid 0. Static dropbear 2024.86 (patched: root → /data/local/ssh, /system/bin/sh) on :22, key-only (tools/ssh/ps4_android_ed25519). scripts/ps4-android-ssh.sh connects and restarts sshd over adb if needed.",
       "files": [
         "scripts/ps4-android-ssh.sh"
       ],
@@ -230,7 +230,7 @@
     },
     {
       "id": "b282-sshd-on-boot",
-      "label": "Boot services atv_sshd/zram/orient (b283-b285) \u2014 reverted",
+      "label": "Boot services atv_sshd/zram/orient (b283-b285) — reverted",
       "date": "2026-12-26",
       "status": "reverted",
       "summary": "Shipped in b283-b285 together with other changes; none booted. b285 differed from b281 only by this rc file and the launcher stamp. Reverted for b286 A/B; re-add one service per build.",
@@ -246,7 +246,7 @@
       "label": "Next goal: TV remote over HDMI-CEC (RX-only)",
       "date": "2026-12-26",
       "status": "open",
-      "summary": "Running kernel has no /dev/cec*, Android has no CEC HAL. linux-pro ps4-cec (MN864729 bridge, ICC i2c 0x3d) gives /dev/cec0 with RX known (f0f regs 0x61-0x69); TX start unknown and wedged ICC \u2192 never TX. Plan: C0 add CEC_CORE + ps4-cec to K1 kernel; C1 monitor User Control Pressed while TV input = PS4; C2 root daemon CEC keys \u2192 /dev/uinput (D-pad/OK/Back/Home/Play); C3 TX deferred.",
+      "summary": "Running kernel has no /dev/cec*, Android has no CEC HAL. linux-pro ps4-cec (MN864729 bridge, ICC i2c 0x3d) gives /dev/cec0 with RX known (f0f regs 0x61-0x69); TX start unknown and wedged ICC → never TX. Plan: C0 add CEC_CORE + ps4-cec to K1 kernel; C1 monitor User Control Pressed while TV input = PS4; C2 root daemon CEC keys → /dev/uinput (D-pad/OK/Back/Home/Play); C3 TX deferred.",
       "files": [
         "scripts/android-tv-kernel-neocine-android-build.sh",
         "releases/release-1.0/runtime/opt/androidtv-ps4/androidtv-ps4.rc"
@@ -257,7 +257,7 @@
     },
     {
       "id": "b283-b284-kernel-break",
-      "label": "b283-b286 did not boot \u2014 build stamp >15 chars grew the boot payload",
+      "label": "b283-b286 did not boot — build stamp >15 chars grew the boot payload",
       "date": "2026-12-27",
       "status": "no",
       "summary": "Root cause: ATV_BUILD_ID longer than 15 chars changed the bundled GoldHEN payload (1,024,241 -> 1,024,273 B). Rebuilding with b281 stamp is byte-identical to b281 eboot. Not the kernel, not the rc file, not console state.",
@@ -317,7 +317,7 @@
       "label": "b281 known-good boot timeline (fbcon 13.18 s, /init 14.89 s, complete 175.9 s)",
       "date": "2026-12-27",
       "status": "reference",
-      "summary": "From logs/dmesg.txt of a fresh b281 boot. Black screen = death before 13.2 s. Live dmesg ring rotates within ~3 min (ps4_gbe + BpfLoader spam) \u2014 use the /init snapshot.",
+      "summary": "From logs/dmesg.txt of a fresh b281 boot. Black screen = death before 13.2 s. Live dmesg ring rotates within ~3 min (ps4_gbe + BpfLoader spam) — use the /init snapshot.",
       "files": [
         "releases/release-1.0/runtime/init",
         "docs/BAIKAL-PRO-ANDROID-ROADMAP.md"
@@ -343,7 +343,7 @@
     },
     {
       "id": "b287-boots",
-      "label": "b287: 15-char stamp boots \u2014 first known-good build from this account",
+      "label": "b287: 15-char stamp boots — first known-good build from this account",
       "date": "2026-12-27",
       "status": "yes",
       "summary": "b286 content with stamp 1.1-b287-quota2 (15 chars): bundled payload 1,024,241 B like b281; HDMI boot logs. Confirms the stamp-length root cause of b283-b286.",
@@ -353,6 +353,181 @@
       ],
       "follows": [
         "rule-build-stamp-15"
+      ]
+    },
+    {
+      "id": "b288-repack-breaks",
+      "label": "b288: repacked initramfs (+176 B) breaks boot even with 15-char stamp",
+      "date": "2026-12-27",
+      "status": "no",
+      "summary": "b287 + atv_sshd rc via fresh repack: pre-/init, no HDMI. Repack here is not byte-reproducible vs b281 (same cpio, different xz size). Theory: loader-appended firmware cpio (GPU fw/EDID/HDD key) not parsed after a different initrd stream -> no HDMI, no logs. b289 A/B pending.",
+      "files": [
+        "releases/release-1.0/repack-runtime.py",
+        "scripts/android-tv-repack-initramfs.sh",
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/firmware.c"
+      ],
+      "follows": [
+        "b287-boots"
+      ]
+    },
+    {
+      "id": "pre-ship-checklist",
+      "label": "Pre-ship checklist: stamp, payload size, byte-diff all artifacts, one change",
+      "date": "2026-12-27",
+      "status": "rule",
+      "summary": "Roadmap 12.0.1. A repack or any byte-size change counts as a change; keep last booting PKG as fallback; never call a difference harmless untested.",
+      "files": [
+        "docs/BAIKAL-PRO-ANDROID-ROADMAP.md",
+        "scripts/android-tv-build-live.sh"
+      ],
+      "follows": [
+        "rule-every-change-matters",
+        "b288-repack-breaks"
+      ]
+    },
+    {
+      "id": "tool-diff-vs-known-good",
+      "label": "Tool: atv-diff-vs-known-good.sh (pre-ship byte-diff vs last booting build)",
+      "date": "2026-12-27",
+      "status": "tool",
+      "summary": "Byte-diffs bzImage, initramfs, bootargs, vram, linux.elf, kexec 11.00 and eboot against build/known-good/package (b287) and checks bundled payload == 1,024,241 B. Checklist step 3.",
+      "files": [
+        "scripts/atv-diff-vs-known-good.sh",
+        "scripts/android-tv-build-live.sh"
+      ],
+      "follows": [
+        "pre-ship-checklist"
+      ]
+    },
+    {
+      "id": "tests-baikal-rules",
+      "label": "Unit tests encode the Baikal rules (60 tests)",
+      "date": "2026-12-27",
+      "status": "tool",
+      "summary": "tests/unit/test_baikal_rules.py (stamp guard, EDID cmdline, no grep /dev/kmsg, manifest pins, WLANBT off, universal: no IPs/MACs/home paths/keys in shipped files) + test_tv_shims_and_graph.py.",
+      "files": [
+        "tests/unit/test_baikal_rules.py",
+        "tests/unit/test_tv_shims_and_graph.py",
+        "scripts/run-unit-tests.sh"
+      ],
+      "follows": [
+        "rule-build-stamp-15",
+        "rule-every-change-matters"
+      ]
+    },
+    {
+      "id": "b289-repack-boots",
+      "label": "b289: this account's repack (smaller) boots — size ceiling or rc content?",
+      "date": "2026-12-27",
+      "status": "yes",
+      "summary": "Repack of b281 content here (10,204,784 B, −184 B) boots; b288 (+176 B, +sshd rc) died. Next b290: comment-only rc growth separates size ceiling from rc content.",
+      "files": [
+        "releases/release-1.0/repack-runtime.py",
+        "releases/release-1.0/runtime/opt/androidtv-ps4/androidtv-ps4.rc"
+      ],
+      "follows": [
+        "b288-repack-breaks"
+      ]
+    },
+    {
+      "id": "size-ceiling-confirmed",
+      "label": "b290: initramfs size ceiling confirmed (boots <=10,204,968 B, dies >=10,205,144 B)",
+      "date": "2026-12-27",
+      "status": "rule",
+      "summary": "Comment-only padding (no functional change) to 10,209,584 B kills boot like b288. Payload ceiling 1,024,241 B (b283-b286). Guard atv_size_ceiling_guard in build-live.sh refuses larger; KASLR off; root cause in loader/kexec layout still open. Loader dest_end boundary: 0x91db798 boots (b287), 0x91db848 dies (b288), 0x91dc9a0 dies (b290).",
+      "files": [
+        "scripts/android-tv-build-live.sh",
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/boot-validation.h"
+      ],
+      "follows": [
+        "b289-repack-boots"
+      ]
+    },
+    {
+      "id": "status-what-works",
+      "label": "Status: what clearly works / doesn't (BAIKAL-WHAT-WORKS.md)",
+      "date": "2026-12-27",
+      "status": "reference",
+      "summary": "Works: Android TV on b281/b287/b289, HDMI via loader EDID, Ethernet, root adb + SSH on demand, TV tiles, data kept on reinstall, repack. Doesn't: stamp >15 chars, initramfs >10,204,968 B (dest_end boundary 0x91db798..0x91db848), Wi-Fi netns, Bluetooth FW, HDMI after input switch, WhatsApp primary on PS4.",
+      "files": [
+        "docs/BAIKAL-WHAT-WORKS.md",
+        "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
+        "docs/BAIKAL-PRO-ANDROID-ROADMAP.md"
+      ],
+      "follows": [
+        "size-ceiling-confirmed",
+        "rule-build-stamp-15",
+        "b281-android-tv-boots",
+        "b289-repack-boots"
+      ]
+    },
+    {
+      "id": "b293-countdown-ruled-out",
+      "label": "b292/b293: smaller initramfs (10,192,032 B) dies; countdown ruled out",
+      "date": "2026-12-27",
+      "status": "proven",
+      "summary": "b292 (5/2 s countdown) and b293 (12/8 s) both died after the jump, before /init, with the same changed initramfs (b291 trim + identity + zram scripts), smaller than every booting one. The countdown is ruled out. The size ceiling is not sufficient: only the exact b279/b280, b289 and b281/b287 initramfs files have booted on K1. Ruled out: xz settings, cpio content (4 module entries removed, 3 scripts changed), loader trailing garbage (ramdisk_size exact) and staging overlap (layout_ok=1).",
+      "files": [
+        "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md",
+        "docs/BAIKAL-WHAT-WORKS.md",
+        "scripts/atv-initramfs-drop.py",
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c"
+      ],
+      "follows": [
+        "size-ceiling-confirmed",
+        "status-what-works"
+      ]
+    },
+    {
+      "id": "initramfs-rule-frozen",
+      "label": "Rule: initramfs = frozen boot code; Android runtime belongs on the HDD (T23)",
+      "date": "2026-12-27",
+      "status": "implemented-b295",
+      "summary": "ps4-linux-pro keeps its initramfs as RAM-only boot code and the system on the HDD. Ours packs the changing Android runtime inside the initramfs (opt/androidtv-ps4: 32 files, 3.4 MB; start script), so every tweak re-rolls the byte-exact boot layout. Plan: one last stage-2 hook (exec $installation/runtime/androidtv-ps4-start when present), PKG installs runtime/ on the HDD, build refuses any initramfs sha other than the frozen one. b295: frozen at the b281 sha (atv-boot-limits.env), and additions go through releases/release-1.0/hdd-overlay via scripts/atv-hdd-overlay.py into ndk-translation.tar.gz (the installer syncs it in MINIMAL mode).",
+      "files": [
+        "docs/BAIKAL-WHAT-WORKS.md",
+        "docs/BAIKAL-PRO-ANDROID-ROADMAP.md",
+        "releases/release-1.0/runtime/usr/sbin/androidtv-ps4-start",
+        "releases/release-1.0/runtime/init",
+        "scripts/atv-hdd-overlay.py",
+        "scripts/atv-build-k1.sh",
+        "releases/release-1.0/hdd-overlay/system/bin/androidtv-ps4-hdd.sh",
+        "releases/release-1.0/source/install-prebuilt.c"
+      ],
+      "follows": [
+        "b293-countdown-ruled-out"
+      ]
+    },
+    {
+      "id": "hdmi-first-simplefb",
+      "label": "HDMI first: loader screen_info → simplefb on K1 (T22)",
+      "date": "2026-12-27",
+      "status": "idea",
+      "summary": "Baikal shows no pixels until amdgpu → fbcon (~13 s), so early deaths are invisible. The b281 K1 kernel has CONFIG_X86_SYSFB, FB_SIMPLE and FB_VESA. The loader can pass the Orbis framebuffer that is still scanning out in boot_params.screen_info, giving kernel text from about 1 s. Loader change; build and test alone.",
+      "files": [
+        "releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.c",
+        "docs/BAIKAL-PRO-ANDROID-ROADMAP.md"
+      ],
+      "follows": [
+        "b293-countdown-ruled-out"
+      ]
+    },
+    {
+      "id": "b294-boots-identity-zram",
+      "label": "b294 boots: Model PS4 Pro Baikal (Sony), zram 1 GiB, fingerprint kept",
+      "date": "2026-12-27",
+      "status": "proven",
+      "summary": "b294 = b293 + launcher notification + boot status on the last slide + start-script module paths from $(uname -r); changed initramfs 10,191,400 B (sha 4d51e2c4…). It boots to Android in ~2 min with ro.product.model=PS4 Pro Baikal, manufacturer Sony, the Pixel fingerprint kept, and 1 GiB zram swap on. b292/b293 died with a very similar initramfs, so byte-level luck again: freeze a proven image (b294 is the candidate).",
+      "files": [
+        "releases/release-1.0/source/boot-stage.c",
+        "releases/release-1.0/source/installer-ui.c",
+        "docs/patches/t23-start-script-identity-zram.patch",
+        "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+      ],
+      "follows": [
+        "b293-countdown-ruled-out",
+        "initramfs-rule-frozen"
       ]
     }
   ]

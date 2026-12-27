@@ -20,6 +20,23 @@ BUILD_ID = REL / "source" / "build-id.h"
 BUILD_LIVE = ROOT / "scripts" / "android-tv-build-live.sh"
 BAIKAL = REL / "kernel" / "baikal"
 RUNTIME = REL / "runtime"
+LIMITS_ENV = ROOT / "scripts" / "atv-boot-limits.env"
+
+
+def _limits() -> dict[str, str]:
+    """The single source of truth for proven boot limits."""
+    out = {}
+    for line in LIMITS_ENV.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            out[k] = v.strip("'\"")
+    return out
+
+
+LIMITS = _limits()
+MAX_INITRD = int(LIMITS["ATV_LIMIT_INITRD_BYTES"])
+MAX_PAYLOAD = int(LIMITS["ATV_LIMIT_PAYLOAD_BYTES"])
 
 
 def _define(name: str, text: str | None = None) -> str:
@@ -37,7 +54,7 @@ def _flag(name: str) -> int:
 
 # --- build stamp: longer stamps grew the payload and broke boot (b283-b286) ---
 
-STAMP_RE = re.compile(r"^1\.1-b\d{3}-[A-Za-z0-9]{6}$")
+STAMP_RE = re.compile(LIMITS["ATV_STAMP_REGEX"])
 
 
 def test_build_id_is_exactly_15_chars():
@@ -60,7 +77,7 @@ def _run_guard(root: Path) -> subprocess.CompletedProcess:
     m = re.search(r"^atv_build_stamp_guard\(\) \{.*?^\}$", src, re.M | re.S)
     assert m, "atv_build_stamp_guard missing from android-tv-build-live.sh"
     return subprocess.run(
-        ["bash", "-c", m.group(0) + "\natv_build_stamp_guard"],
+        ["bash", "-c", LIMITS_ENV.read_text() + m.group(0) + "\natv_build_stamp_guard"],
         env={"ROOT": str(root), "PATH": "/usr/bin:/bin"},
         capture_output=True, text=True, timeout=20,
     )
@@ -190,3 +207,251 @@ def test_quota2_insmod_cannot_abort_start():
     for ln in start.splitlines():
         if "insmod /run/androidtv-ps4/xt_quota2.ko" in ln:
             assert "||" in ln, "xt_quota2 insmod must be non-fatal under set -eu"
+
+
+# --- universal: nothing console-, network- or user-specific may ship in the PKG ---
+
+SHIPPED = [RUNTIME, REL / "runtime-probe", REL / "source",
+           REL / "loader-source" / "linux" / "ps4-kexec-common", BAIKAL]
+PRIVATE_PATTERNS = {
+    "LAN IP": re.compile(r"\b(10\.0\.1\.\d+|192\.168\.\d+\.\d+)\b"),
+    "MAC address": re.compile(r"\b([0-9a-f]{2}:){5}[0-9a-f]{2}\b", re.I),
+    "home path": re.compile(r"/Users/[A-Za-z]+/"),
+    "SSH public key": re.compile(r"ssh-(ed25519|rsa) AAAA"),
+    "private key": re.compile(r"BEGIN [A-Z ]*PRIVATE KEY"),
+}
+
+
+def _shipped_text_files():
+    for base in SHIPPED:
+        for p in base.rglob("*"):
+            if p.is_file() and p.suffix in {"", ".sh", ".rc", ".c", ".h", ".txt", ".json", ".prop", ".py", ".S", ".ld"}:
+                try:
+                    yield p, p.read_text(errors="strict")
+                except (UnicodeDecodeError, OSError):
+                    continue
+
+
+def test_shipped_files_have_no_private_or_console_specific_values():
+    hits = []
+    for p, text in _shipped_text_files():
+        for name, rx in PRIVATE_PATTERNS.items():
+            for m in rx.finditer(text):
+                hits.append(f"{p.relative_to(ROOT)}: {name}: {m.group(0)}")
+    assert not hits, "console/user-specific values in shipped files:\n" + "\n".join(hits[:20])
+
+
+def test_pro_raster_config_is_detected_not_assumed():
+    start = (RUNTIME / "usr" / "sbin" / "androidtv-ps4-start").read_text()
+    assert 'if [ "$gpu" = 0x9924 ]' in start, "Pro-only config must be gated on Gladius GPU id"
+
+
+# --- user data: reinstalling/updating the PKG must never touch data.img ---
+
+def test_data_image_created_only_when_data_ready_missing():
+    start = (RUNTIME / "usr" / "sbin" / "androidtv-ps4-start").read_text()
+    i = start.index('if [ ! -f "$installation/data-ready" ]; then')
+    block = start[i:start.index("\nfi\n", i)]
+    assert '[ ! -e "$installation/data.img" ] || {' in block, "must refuse if data.img already exists"
+    assert "exit 1" in block
+    assert "mke2fs" in block and "data.img.part" in block, "mke2fs only on the .part file, inside the guarded block"
+    assert start.count("mke2fs") == 1, "no second mke2fs path"
+
+
+def test_data_image_size_mismatch_stops_and_preserves():
+    start = (RUNTIME / "usr" / "sbin" / "androidtv-ps4-start").read_text()
+    assert "Data image size does not match selected edition; data preserved" in start
+
+
+def test_nothing_shipped_deletes_data_img():
+    for p, text in _shipped_text_files():
+        for ln in text.splitlines():
+            code = ln.split("#", 1)[0]
+            assert not re.search(r"\b(rm|unlink)\b[^;\n]*data\.img\b(?!\.part)", code), f"{p}: {ln.strip()}"
+
+
+def test_installer_root_is_separate_from_orbis_app_dir():
+    src = (REL / "source" / "install-prebuilt.c").read_text()
+    assert '#define ROOT "/user/app/ps4-android"' in src
+    assert "IV0000" not in re.search(r'#define ROOT "[^"]*"', src).group(0)
+
+
+def test_edition_stays_32_gib():
+    rel = json.loads((ROOT / "build" / "android-tv-dist" / "release.json").read_text()) \
+        if (ROOT / "build" / "android-tv-dist" / "release.json").is_file() else None
+    if rel is None:
+        pytest.skip("no release.json built yet")
+    assert rel.get("edition_gib") == 32, "changing the edition size stops boot on existing installs"
+
+
+# --- size ceilings: b288/b290 (initramfs) and b283-b286 (payload) died past these ---
+
+def _size_guard_src() -> str:
+    src = BUILD_LIVE.read_text()
+    m = re.search(r"^atv_size_ceiling_guard\(\) \{.*?^\}$", src, re.M | re.S)
+    assert m, "atv_size_ceiling_guard missing"
+    return m.group(0)
+
+
+def _run_size_guard(tmp_path: Path, phase: str, initrd_bytes: int = 0, payload: int | None = None,
+                    allow: bool = False) -> subprocess.CompletedProcess:
+    (tmp_path / "build" / "android-tv-assets").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "tmp").mkdir(exist_ok=True)
+    (tmp_path / "build" / "android-tv-assets" / "initramfs.cpio.xz").write_bytes(b"\0" * initrd_bytes)
+    if payload is not None:
+        (tmp_path / "tmp" / "android-tv-release-build.log").write_text(
+            f"Bundled GoldHEN payload: {payload} bytes; deadbeef\n")
+    pkg = tmp_path / "fake.pkg"
+    pkg.write_text("x")
+    script = LIMITS_ENV.read_text() + _size_guard_src() + f"\natv_size_ceiling_guard {phase}"
+    env = {"ROOT": str(tmp_path), "PKG": str(pkg), "PATH": "/usr/bin:/bin"}
+    if allow:
+        env["ATV_ALLOW_SIZE_GROWTH"] = "1"
+    return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("n,ok", [(10204784, True), (MAX_INITRD, True), (MAX_INITRD + 1, False), (10205144, False), (10209584, False)])
+def test_initramfs_ceiling(tmp_path, n, ok):
+    r = _run_size_guard(tmp_path, "pre", initrd_bytes=n)
+    assert (r.returncode == 0) == ok, (n, r.stdout, r.stderr)
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("pl,ok", [(MAX_PAYLOAD, True), (1024000, True), (MAX_PAYLOAD + 1, False), (1024273, False)])
+def test_payload_ceiling_and_pkg_removed(tmp_path, pl, ok):
+    r = _run_size_guard(tmp_path, "post", payload=pl)
+    assert (r.returncode == 0) == ok, (pl, r.stdout, r.stderr)
+    assert (tmp_path / "fake.pkg").exists() == ok, "over-ceiling PKG must be deleted"
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_size_ceiling_override_is_explicit(tmp_path):
+    r = _run_size_guard(tmp_path, "pre", initrd_bytes=10209584, allow=True)
+    assert r.returncode == 0 and "OVERRIDDEN" in r.stdout
+
+
+def test_size_guards_wired_into_release():
+    src = BUILD_LIVE.read_text()
+    body = src[src.index("run_release() {"):]
+    assert "atv_size_ceiling_guard pre" in body.split("\n", 4)[2] or "atv_size_ceiling_guard pre" in "".join(body.splitlines()[:4])
+    assert "atv_size_ceiling_guard post" in body
+
+
+# --- b292 batch: identity, zram, countdown ---
+
+START = RUNTIME / "usr" / "sbin" / "androidtv-ps4-start"
+
+
+
+def test_shipped_props_keep_fingerprint_for_play():
+    p = (RUNTIME / "opt" / "androidtv-ps4" / "system-build.prop").read_text()
+    assert re.search(r"^ro\.build\.fingerprint=google/mustang/", p, re.M)
+
+
+
+
+def test_handoff_countdown_stays_12_8():
+    """b292 (5/2 s) died after the jump before /init; 12/8 s is the proven wait."""
+    s = (REL / "source" / "boot-stage.c").read_text()
+    assert "#define ATV_HANDOFF_COUNTDOWN_DEFAULT 12\n#define ATV_HANDOFF_COUNTDOWN_FAST 8" in s
+
+
+# --- one source of truth ---
+
+def test_proven_limits_match_boot_evidence():
+    assert MAX_INITRD == 10204968 and MAX_PAYLOAD == 1024241, "change only after a boot test"
+
+
+@pytest.mark.parametrize("script", ["android-tv-build-live.sh", "atv-diff-vs-known-good.sh"])
+def test_scripts_read_limits_from_env_file(script):
+    src = (ROOT / "scripts" / script).read_text()
+    assert 'scripts/atv-boot-limits.env"' in src
+    code = "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
+    for literal in ("10204968", "1024241", "A-Za-z0-9]{6}"):
+        assert literal not in code, f"{script} hard-codes {literal}; use atv-boot-limits.env"
+
+
+def test_default_k1_kernel_is_the_known_good_one():
+    src = BUILD_LIVE.read_text()
+    assert 'KERNEL_ART="${ATV_KERNEL_ART:-$ROOT/$ATV_KNOWN_GOOD_KERNEL}"' in src
+
+
+def test_autoboot_is_derived_from_start_script_at_repack():
+    src = (REL / "repack-runtime.py").read_text()
+    assert "entries[auto_name] = (entries[auto_name][0], entries[start_name][1])" in src
+
+
+
+# --- b294: launcher screen + kernel-matched module paths ---
+
+
+def test_booting_notification_comes_from_launcher_not_payload():
+    stage = (REL / "source" / "boot-stage.c").read_text()
+    assert '"PS4 Android TV Booting"' in stage
+    assert "PS4 Android TV Booting" not in (REL / "source" / "boot-payload.c").read_text(), \
+        "payload text changes the size-limited payload"
+
+
+def test_boot_screen_reads_no_artwork():
+    ui = (REL / "source" / "installer-ui.c").read_text()
+    boot = ui[ui.index(" if(boot_mode){"):ui.index("  goto flip;")]
+    assert "atv_read_slide" not in boot and "open(" not in boot
+    assert "rectangle(0,0,WIDTH,HEIGHT" not in boot, "boot status must stay on the last slide"
+
+
+def test_single_build_procedure_uses_known_good_kernel():
+    s = (ROOT / "scripts" / "atv-build-k1.sh").read_text()
+    assert 'ATV_KERNEL_ART="$ROOT/$ATV_KNOWN_GOOD_KERNEL"' in s and "ATV_BOOT_PROFILE=android-pro-54" in s
+    assert "atv-diff-vs-known-good.sh" in s and "atv-hdd-overlay.py" in s
+    assert "repack" not in s.split("set -euo pipefail", 1)[1], "the frozen line never repacks the initramfs"
+
+
+# --- b295: frozen initramfs, PS4 additions on the HDD ---
+
+OVERLAY = REL / "hdd-overlay" / "system"
+
+
+def test_frozen_initramfs_pin_is_the_booting_b281_image():
+    assert LIMITS["ATV_FROZEN_INITRD_SHA256"].startswith("b6c6cf64bc66")
+    assert int(LIMITS["ATV_FROZEN_INITRD_BYTES"]) <= MAX_INITRD
+
+
+def test_runtime_source_matches_frozen_initramfs_manifest():
+    m = json.loads((RUNTIME / "manifest.json").read_text())
+    assert m["initramfs_sha256"] == LIMITS["ATV_FROZEN_INITRD_SHA256"]
+    assert m["initramfs_bytes"] == int(LIMITS["ATV_FROZEN_INITRD_BYTES"])
+
+
+def test_build_refuses_any_other_initramfs():
+    s = (ROOT / "scripts" / "atv-build-k1.sh").read_text()
+    assert '"$ATV_FROZEN_INITRD_SHA256"' in s and "exit 3" in s
+
+
+def test_hdd_overlay_detects_console_universally():
+    sh = (OVERLAY / "bin" / "androidtv-ps4-hdd.sh").read_text()
+    assert '0x9924 ] && pro=1' in sh and "0x90d7) sb=Baikal" in sh and "0x90c8) sb=Belize" in sh
+    assert "''|null|'PlayStation 4'|Pixel*)" in sh, "rename only from defaults; keep custom names"
+    assert "zram swap unavailable; continuing without swap" in sh
+    assert "ro.product" not in sh and "fingerprint" not in sh, "Play identity untouched"
+
+
+def test_hdd_overlay_service_runs_after_boot_as_root():
+    rc = (OVERLAY / "etc" / "init" / "androidtv-ps4-hdd.rc").read_text()
+    assert "on property:sys.boot_completed=1" in rc and "user root" in rc and "disabled" in rc
+
+
+def test_overlay_names_never_collide_with_start_script_copies():
+    start = (RUNTIME / "usr" / "sbin" / "androidtv-ps4-start").read_text()
+    for p in OVERLAY.rglob("*"):
+        if p.is_file():
+            assert p.name not in start, f"start script overwrites {p.name} after unpacking the archive"
+
+
+def test_installer_updates_translation_archive_in_minimal_mode():
+    src = (REL / "source" / "install-prebuilt.c").read_text()
+    minimal = src[src.index('notice("MINIMAL boot:'):src.index("#else", src.index('notice("MINIMAL boot:'))]
+    assert "install_translation()" in minimal
+    fn = src[src.index("static int install_translation(void){"):]
+    fn = fn[:fn.index("\n}\n")]
+    assert "errno=EIO" not in fn, "a new package must be able to replace the archive"

@@ -1,8 +1,26 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b287-quota2"
+#define ATV_BUILD_ID "1.1-b295-frozen"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.97"
-/* b287: b286 with a 15-char build id (same length as b281's "1.1-b281-quota2").
+#define ATV_APP_VER "02.05"
+/* b295: FROZEN initramfs (b281/b287 bytes) + launcher notification + boot status on
+ * last slide + installer syncs ndk-translation.tar.gz in MINIMAL mode; PS4 additions
+ * (detected device name, zram) ship on the HDD via hdd-overlay. b294 initramfs changes dropped.
+ * b294: b293 + launcher notification "PS4 Android TV Booting" + boot status drawn
+ * on the last app slide (no black text screen) + start script loads modules from
+ * /lib/modules/$(uname -r) (no hard-coded 6.15 path). Build: scripts/atv-build-k1.sh.
+ * b293: b292 with the handoff countdown back to 12/8 s (b292 died after the
+ * jump, before /init). Same initramfs as b292 (trim + identity + zram).
+ * b292: first batched build (user: 3+ to-do items per build): b291 trim +
+ * launcher countdown 12/8 -> 5/2 s + detected device identity (Sony PS4 Pro Baikal,
+ * fingerprint kept) + 1 GiB zram swap from the start script.
+ * b291: b289 minus dead 6.15 modules (xt_quota2.ko, psx_mts_net.ko under lib/modules/6.15*)
+ * to make headroom under the initramfs size ceiling. Shrink only.
+ * b290: DIAGNOSTIC — b289 + ~2 KB comment lines in androidtv-ps4.rc (no function).
+ * Fails => initramfs size ceiling; boots => rc content (sshd) was the trigger.
+ * b289: DIAGNOSTIC — b287 but initramfs = this account's repack of b281 content (no rc change,
+ * 10,204,784 B vs b281 10,204,968 B). b288 (+sshd rc, repacked) died pre-/init.
+ * b288: b287 + atv_sshd boot service ONLY (one change). 15-char stamp.
+ * b287: b286 with a 15-char build id (same length as b281's "1.1-b281-quota2").
  * b281 stamp rebuilt here = byte-identical eboot/payload (1,024,241 B); longer ids grew the
  * payload (+32 B) and b283-b286 all died pre-/init. Tests: id/payload length is the trigger.
  * b286: A/B — b281 kernel + b281 initramfs byte-exact (original androidtv-ps4.rc);

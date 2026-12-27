@@ -32,5 +32,5 @@
     "opt/androidtv-ps4/binder-devices": "d0d03af6c0abc406787633c18f867b6f4c86056d6e796d5b808c93a01e206e0a",
     "opt/androidtv-ps4/AtvConnectivity.apk": "65ee91c6d5a7a6c48f2256c8e57fe8281d34f325ac7654d70d158fe2cecdce2b"
   },
-  "initramfs_bytes": 7036008
+  "initramfs_bytes": 10204968
 }
