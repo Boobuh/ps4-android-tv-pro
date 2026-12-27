@@ -1,0 +1,40 @@
+--- a/ps4_cec.c
++++ b/ps4_cec.c
+@@ -340,25 +340,19 @@
+ 				 u32 signal_free_time, struct cec_msg *msg)
+ {
+ 	struct ps4_cec_priv *priv = cec_get_drvdata(adap);
+-	int mode = ps4_cec_effective_mode();
+ 
+-	if (!msg || msg->len == 0 || msg->len > PS4_CEC_TX_MAX) {
+-		cec_transmit_attempt_done(adap, CEC_TX_STATUS_ERROR);
+-		return 0;
+-	}
+-
+-	if (mode == PS4_CEC_TX_SOFT) {
+-		/* Still record timing args so the symbols stay live for gates. */
+-		priv->pending_attempts = attempts;
+-		priv->pending_sft = signal_free_time;
+-		cec_transmit_attempt_done(adap, CEC_TX_STATUS_NACK);
+-		return 0;
+-	}
+-
+-	if (atomic_cmpxchg(&priv->tx_busy, 0, 1) != 0) {
+-		cec_transmit_attempt_done(adap, CEC_TX_STATUS_ERROR);
+-		return 0;
+-	}
++	/*
++	 * The CEC core calls adap_transmit with adap->lock held, and
++	 * cec_transmit_attempt_done() takes that lock: completing here
++	 * self-deadlocks (seen on PS4 Android 2026-12-27: claiming a logical
++	 * address hung in D state). Errors return a code (the core cancels the
++	 * message itself); every completion, soft-NACK included, comes from
++	 * tx_work, whose PS4_CEC_TX_SOFT path never touches TX registers.
++	 */
++	if (!msg || msg->len == 0 || msg->len > PS4_CEC_TX_MAX)
++		return -EINVAL;
++	if (atomic_cmpxchg(&priv->tx_busy, 0, 1) != 0)
++		return -EBUSY;
+ 
+ 	memcpy(&priv->pending_tx, msg, sizeof(*msg));
+ 	priv->pending_attempts = attempts;

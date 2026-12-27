@@ -577,3 +577,84 @@ def test_stainfo_module_only_adds_missing_tx_failed_and_never_unloads():
     assert "if (s->filled & BIT_ULL(NL80211_STA_INFO_TX_FAILED))\n\t\treturn;" in c
     assert "register_netdevice_notifier" in c  # covers new wiphys after a card reset
     assert "atv_wifi_stainfo.c" in (ROOT / "scripts" / "atv-runtime-modules-build.sh").read_text()
+
+
+STAGING_SYS = REL / "hdd-overlay-staging" / "system"
+
+
+def _run_atv_log(tmp_path, args, stdin=""):
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "log").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOGCAT"\n')
+    (fake / "log").chmod(0o755)
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "LOGCAT": str(tmp_path / "logcat.txt")}
+    r = subprocess.run(["sh", str(STAGING_SYS / "bin" / "atv-log"), *args],
+                       input=stdin, capture_output=True, text=True, env=env)
+    lc = (tmp_path / "logcat.txt").read_text() if (tmp_path / "logcat.txt").exists() else ""
+    return r, lc
+
+
+def test_atv_log_unified_format_to_stdout_and_logcat(tmp_path):
+    r, lc = _run_atv_log(tmp_path, ["atv-bt", "hci0", "ready"])
+    assert r.returncode == 0
+    assert re.fullmatch(r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] >>> atv-bt: hci0 ready\n", r.stdout)
+    assert lc.startswith("-t atv-bt [") and lc.rstrip().endswith(">>> atv-bt: hci0 ready")
+
+
+def test_atv_log_stdin_mode_logs_every_line(tmp_path):
+    r, lc = _run_atv_log(tmp_path, ["-s", "atv-boot"], stdin="one\ntwo words\n")
+    lines = r.stdout.splitlines()
+    assert len(lines) == 2 and lines[1].endswith(">>> atv-boot: two words")
+    assert lc.count("-t atv-boot") == 2
+
+
+def test_staged_scripts_use_the_one_logger():
+    for sh in (STAGING_SYS / "bin").glob("*.sh"):
+        s = sh.read_text()
+        assert "/system/bin/atv-log" in s, sh.name
+        assert ">>>" not in s, f"{sh.name} formats its own log lines"
+
+
+def test_bt_recover_is_bounded_respects_user_and_never_fails():
+    s = (STAGING_SYS / "bin" / "atv-bt-recover.sh").read_text()
+    assert "bluetooth_on" in s and "-ge 120" in s and "for try in 1 2 3" in s
+    assert "cmd bluetooth_manager enable" in s
+    assert s.rstrip().endswith("exit 0") and "set -e" not in s
+    rc = (STAGING_SYS / "etc" / "init" / "atv-bt-recover.rc").read_text()
+    assert "on property:sys.boot_completed=1" in rc
+
+
+def test_boot_report_runs_early_and_is_capped():
+    s = (STAGING_SYS / "bin" / "atv-boot-report.sh").read_text()
+    assert "head -n 200" in s and "atv-log -s atv-boot" in s
+    rc = (STAGING_SYS / "etc" / "init" / "atv-boot-report.rc").read_text()
+    assert "on post-fs-data" in rc
+
+
+def test_staging_is_never_packed_into_a_pkg():
+    assert "staging" not in (ROOT / "scripts" / "atv-hdd-overlay.py").read_text()
+
+
+def test_cec_patch_never_completes_under_the_core_lock(tmp_path):
+    patch = REL / "kernel" / "modules" / "ps4-cec-async-done.patch"
+    src = ROOT.parent / "ps4-linux-pro" / "vendor" / "ps4-mn864729-cec" / "driver" / "ps4_cec.c"
+    if not src.exists():
+        pytest.skip("sibling ps4-linux-pro source not present")
+    shutil.copy(src, tmp_path / "ps4_cec.c")
+    r = subprocess.run(["patch", "-d", str(tmp_path), "-p1", "--forward", "-i", str(patch)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    c = (tmp_path / "ps4_cec.c").read_text()
+    body = c[c.index("static int ps4_cec_adap_transmit"):c.index("static const struct cec_adap_ops")]
+    assert not re.search(r"cec_transmit_attempt_done\((adap|priv)", body)  # a call, not the comment
+    assert "schedule_work(&priv->tx_work)" in body
+
+
+def test_stage_test_procedure_is_read_mostly():
+    s = (ROOT / "scripts" / "atv-overlay-stage-test.sh").read_text()
+    assert s.index('case "$what"') < s.index('"$ADB" connect')  # bad args never reach the console
+    for bad in ("insmod", "remount", "/system/bin/atv-log#/system", "mount -o"):
+        assert bad not in s, bad
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "atv-overlay-stage-test.sh"), "bogus"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2

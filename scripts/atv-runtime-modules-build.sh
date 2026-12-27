@@ -6,7 +6,9 @@
 #
 #   cec.ko             CEC core (T1, TV remote over HDMI-CEC)
 #   ps4-cec.ko         linux-pro MN864729 driver (ICC i2c 0x3d): RX poll,
-#                      soft-NACK TX (tx_mode=0 never touches TX registers)
+#                      soft-NACK TX (tx_mode=0 never touches TX registers),
+#                      + ps4-cec-async-done.patch (no completion under the
+#                      CEC core lock: fixes the logical-address D-state hang)
 #   atv_wifi_netns.ko  sets WIPHY_FLAG_NETNS_OK on the Marvell radio (T15) so
 #                      it can move into Android's netns
 #   atv_wifi_stainfo.ko adds TX_FAILED to client station info so Android's
@@ -22,7 +24,7 @@ CEC="${ATV_PS4_CEC_SRC:-$LP/vendor/ps4-mn864729-cec/driver}"
 CFG="${ATV_RUNNING_CONFIG:-$ROOT/releases/release-1.0/kernel/baikal/config.k1-running-b281}"
 MODSRC="$ROOT/releases/release-1.0/kernel/modules"
 OUT="$ROOT/build/runtime-modules"
-for n in "$KSRC/Makefile" "$CEC/ps4_cec.c" "$CFG" "$MODSRC/atv_wifi_netns.c" "$MODSRC/atv_wifi_stainfo.c"; do
+for n in "$KSRC/Makefile" "$CEC/ps4_cec.c" "$CFG" "$MODSRC/atv_wifi_netns.c" "$MODSRC/atv_wifi_stainfo.c" "$MODSRC/ps4-cec-async-done.patch"; do
 	[[ -e "$n" ]] || { echo "missing $n" >&2; exit 1; }
 done
 mkdir -p "$OUT"; rm -f "$OUT"/*.ko
@@ -53,6 +55,9 @@ make -s modules_prepare
 make -s M=drivers/media/cec modules KBUILD_MODPOST_WARN=1
 mkdir -p /tmp/cecdrv /tmp/wifi
 cp /work/cecsrc/ps4_cec.c /tmp/cecdrv/
+patch -d /tmp/cecdrv -p1 --forward < /work/modsrc/ps4-cec-async-done.patch
+grep -A30 '^static int ps4_cec_adap_transmit' /tmp/cecdrv/ps4_cec.c | grep -qE 'cec_transmit_attempt_done\((adap|priv)' &&
+	{ echo 'ps4-cec: adap_transmit still completes under the core lock'; exit 1; }
 printf 'obj-m += ps4-cec.o\nps4-cec-objs := ps4_cec.o\n' > /tmp/cecdrv/Kbuild
 make -s M=/tmp/cecdrv modules KBUILD_MODPOST_WARN=1
 cp /work/modsrc/atv_wifi_netns.c /work/modsrc/atv_wifi_stainfo.c /tmp/wifi/

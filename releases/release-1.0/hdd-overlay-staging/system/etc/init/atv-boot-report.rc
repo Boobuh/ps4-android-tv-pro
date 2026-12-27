@@ -1,0 +1,12 @@
+# Save the kernel's Bluetooth / Wi-Fi boot lines before audit messages push
+# them out of the ring buffer (system/bin/atv-boot-report.sh).
+service atv-boot-report /system/bin/sh /system/bin/atv-boot-report.sh
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on post-fs-data
+    start atv-boot-report

@@ -1,0 +1,20 @@
+#!/system/bin/sh
+# The one logger for every HDD-overlay script (single source of the format).
+#   sh /system/bin/atv-log TAG message...     one line
+#   cmd | sh /system/bin/atv-log -s TAG       one line per stdin line
+# Format: [YYYY-MM-DD HH:MM:SS] >>> TAG: message. Goes to stdout (kmsg through
+# the service's stdio_to_kmsg) and to logcat, which the frozen start script
+# copies to the HDD (running.log, readable from Orbis over FTP). Never fails.
+emit() {
+ m="[$(date '+%Y-%m-%d %H:%M:%S')] >>> $1: $2"
+ echo "$m"
+ log -t "$1" "$m" 2>/dev/null
+}
+if [ "$1" = "-s" ]; then
+ t=${2:-atv}
+ while IFS= read -r l; do emit "$t" "$l"; done
+else
+ t=${1:-atv}; shift 2>/dev/null
+ emit "$t" "$*"
+fi
+exit 0
