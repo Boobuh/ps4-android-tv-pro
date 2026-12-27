@@ -622,15 +622,11 @@ static void cpu_quiesce_gate(void *arg)
         uart_write_str("kexec: ATV stock-parity Baikal (IOMMU+VRAM+GPU reset, linux-1024mb)\n");
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
 #if defined(ATV_STOCK_BAIKAL_MSI) && ATV_STOCK_BAIKAL_MSI
-        uart_write_str("kexec: stock Baikal MSI off (funcs 0-7)\n");
-        disableMSI(0xf80a00e0); /* func0 ACPI */
-        disableMSI(0xf80a10e0); /* Ethernet */
-        disableMSI(0xf80a20e0); /* SATA */
-        disableMSI(0xf80a30e0); /* SD/MMC (Wi-Fi/BT card) */
-        disableMSI(0xf80a40e0); /* PCIe glue */
-        disableMSI(0xf80a50e0); /* DMA */
-        disableMSI(0xf80a60e0); /* DDR3/SPM */
-        disableMSI(0xf80a70e0); /* xHCI */
+        /* Funcs 0-7: ACPI, Ethernet, SATA, SD/MMC (Wi-Fi/BT card), PCIe glue,
+         * DMA, DDR3/SPM, xHCI. A loop and no log string: the bundled payload
+         * must stay <= 1,024,241 B (largest proven-booting). */
+        for (u64 msi = 0xf80a00e0; msi <= 0xf80a70e0; msi += 0x1000)
+            disableMSI(msi);
 #endif
         baikal_gpu_vram_reset();
 #elif defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM

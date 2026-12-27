@@ -144,8 +144,8 @@ def test_stock_baikal_msi_step_is_plumbed_and_off():
     stock = c[c.index("#if defined(ATV_MINIMAL_STOCK_BAIKAL) && ATV_MINIMAL_STOCK_BAIKAL"):]
     stock = stock[:stock.index("#elif")]
     assert stock.index("0xfc000018") < stock.index("ATV_STOCK_BAIKAL_MSI") < stock.index("baikal_gpu_vram_reset()")
-    for fn in range(8):
-        assert f"disableMSI(0xf80a{fn}0e0)" in stock
+    assert "for (u64 msi = 0xf80a00e0; msi <= 0xf80a70e0; msi += 0x1000)" in stock  # funcs 0-7
+    assert "uart_write_str" not in stock[stock.index("ATV_STOCK_BAIKAL_MSI"):]  # payload size ceiling
 
 
 def test_feature_builds_cannot_change_boot_files():
@@ -518,7 +518,7 @@ def test_reboot_guard_checks():
 
 
 def test_experiment_tools_mark_session_dirty():
-    for tool in ("atv-icc-cq-peek", "atv-cec-remote"):
+    for tool in ("atv-icc-cq-peek", "atv-cec-remote", "atv-wlanbt-power"):
         s = (REL / "tools" / tool / f"{tool}.c").read_text()
         assert '"/dev/atv-dirty"' in s and "mark_dirty(" in s.split("int main", 1)[1], tool
 
@@ -759,3 +759,11 @@ def test_staging_holds_no_copy_of_a_shipped_file():
     shipped = {p.relative_to(OVERLAY_SYS) for p in OVERLAY_SYS.rglob("*") if p.is_file()}
     staged = {p.relative_to(STAGING_SYS) for p in STAGING_SYS.rglob("*") if p.is_file()}
     assert not shipped & staged, shipped & staged  # one source of truth
+
+
+def test_wlanbt_power_tool_sends_the_kernel_and_loader_values():
+    c = (REL / "tools" / "atv-wlanbt-power" / "atv-wlanbt-power.c").read_text()
+    assert "off = 2, on = 3" in c  # loader wlanbt(2) = OFF, kernel resetBtWlan() = ON (3)
+    assert "struct icc_cmd c = { 5, minor," in c  # ICC major 5 (minor 0 power, 1 status)
+    h = (REL / "tools" / "atv-hci" / "atv-hci.c").read_text()
+    assert "HCIGETDEVINFO" in h and "atv-host-netns" in h
