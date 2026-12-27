@@ -6,6 +6,8 @@
  * info: flags of hciN (UP, RUNNING, INIT, SETUP...), bdaddr, type.
  * up/down: HCIDEVUP / HCIDEVDOWN (up runs the driver's setup once; down
  * frees the device for the Android HAL's user channel).
+ * ready: exit 0 when hciN finished setup (the controller reported its
+ * address), else 1. Prints no address: boot logs must not carry it.
  */
 #include <errno.h>
 #include <stdint.h>
@@ -42,8 +44,8 @@ int main(int argc, char **argv)
 	int dev = argc > 2 ? atoi(argv[2]) : 0, s, rc;
 	struct hci_dev_info di;
 
-	if (strcmp(op, "info") && strcmp(op, "up") && strcmp(op, "down")) {
-		fprintf(stderr, "usage: %s info|up|down [index]\n", argv[0]);
+	if (strcmp(op, "info") && strcmp(op, "up") && strcmp(op, "down") && strcmp(op, "ready")) {
+		fprintf(stderr, "usage: %s info|up|down|ready [index]\n", argv[0]);
 		return 2;
 	}
 	s = socket(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
@@ -58,8 +60,17 @@ int main(int argc, char **argv)
 	memset(&di, 0, sizeof(di));
 	di.dev_id = (uint16_t)dev;
 	if (ioctl(s, HCIGETDEVINFO, &di) < 0) {
-		perror("HCIGETDEVINFO");
+		printf("hci%d not present (%s)\n", dev, strerror(errno));
+		close(s);
 		return 1;
+	}
+	if (!strcmp(op, "ready")) {
+		const uint8_t *a = di.bdaddr;
+		const int ok = (a[0] | a[1] | a[2] | a[3] | a[4] | a[5]) != 0;
+
+		printf("%s %s (acl_mtu=%u)\n", di.name, ok ? "ready" : "not ready: setup never finished", di.acl_mtu);
+		close(s);
+		return ok ? 0 : 1;
 	}
 	/* HCI_UP 0, INIT 1, RUNNING 2, PSCAN 3, ISCAN 4, AUTH 5, ENCRYPT 6, INQUIRY 7, RAW 8, RESET 9 */
 	printf("%s flags=0x%x%s%s%s%s type=%u bdaddr=%02x:%02x:%02x:%02x:%02x:%02x acl_mtu=%u\n",

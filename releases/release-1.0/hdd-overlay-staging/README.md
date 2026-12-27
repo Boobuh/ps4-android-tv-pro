@@ -19,4 +19,5 @@ Current candidates (2026-12-27):
 - `system/bin/atv-dns-autofix.sh` + `system/etc/init/atv-dns-autofix.rc`: use dns.google (DNS-over-TLS) when the user never set Private DNS and port 853 answers; undoes its own setting on networks that block 853.
 
 Shipped in b299 under rule 2 (proof on its first boot): `atv-log`, the atv-log
-`atv-wifi-handoff.sh`, `atv-boot-report`, `atv-bt-heal`, `atv-wifi-powersave`.
+`atv-wifi-handoff.sh`, `atv-boot-report`, `atv-wifi-powersave` (and `atv-bt-heal`,
+replaced in b301 by `atv-bt-power`, which was proven live on b299 before shipping).

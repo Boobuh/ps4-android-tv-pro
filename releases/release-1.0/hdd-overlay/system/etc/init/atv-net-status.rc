@@ -1,0 +1,12 @@
+# Per-boot network proof in the logs, read-only: LAN first, Wi-Fi fallback
+# (system/bin/atv-net-status.sh).
+service atv-net-status /system/bin/sh /system/bin/atv-net-status.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:sys.boot_completed=1
+    start atv-net-status

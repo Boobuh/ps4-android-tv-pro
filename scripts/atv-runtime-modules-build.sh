@@ -13,6 +13,8 @@
 #                      it can move into Android's netns
 #   atv_wifi_stainfo.ko adds TX_FAILED to client station info so Android's
 #                      wificond accepts signal polls (signal bars, T15)
+#   snd-aloop.ko       ALSA loopback card (K1 has CONFIG_SND_ALOOP unset): the
+#                      DualSense speaker/mic bridge (T24) plays and records on it
 #
 # Works because the running kernel has MODVERSIONS off, MODULE_SIG_FORCE off,
 # RC_CORE=y. Output: build/runtime-modules/*.ko (vermagic printed).
@@ -64,7 +66,12 @@ cp /work/modsrc/atv_wifi_netns.c /work/modsrc/atv_wifi_stainfo.c /tmp/wifi/
 # stainfo needs net/wireless/core.h (struct cfg80211_registered_device) of this exact tree
 printf 'obj-m += atv_wifi_netns.o atv_wifi_stainfo.o\nCFLAGS_atv_wifi_stainfo.o := -I$(srctree)/net/wireless\n' > /tmp/wifi/Kbuild
 make -s M=/tmp/wifi modules KBUILD_MODPOST_WARN=1
-cp drivers/media/cec/cec.ko /tmp/cecdrv/ps4-cec.ko /tmp/wifi/atv_wifi_netns.ko /tmp/wifi/atv_wifi_stainfo.ko /work/out/
+# Upstream sound/drivers/aloop.c of this exact tree, out of tree (SND_PCM/SND_TIMER are built in).
+mkdir -p /tmp/aloop
+cp sound/drivers/aloop.c /tmp/aloop/
+printf 'obj-m += snd-aloop.o\nsnd-aloop-objs := aloop.o\n' > /tmp/aloop/Kbuild
+make -s M=/tmp/aloop modules KBUILD_MODPOST_WARN=1
+cp drivers/media/cec/cec.ko /tmp/cecdrv/ps4-cec.ko /tmp/wifi/atv_wifi_netns.ko /tmp/wifi/atv_wifi_stainfo.ko /tmp/aloop/snd-aloop.ko /work/out/
 for m in /work/out/*.ko; do echo "$(basename "$m"): $(modinfo -F vermagic "$m")"; done
 INNER
 ls -la "$OUT"

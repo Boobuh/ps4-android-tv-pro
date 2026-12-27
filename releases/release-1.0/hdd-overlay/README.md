@@ -13,4 +13,8 @@ Rules:
 - Never duplicate something the frozen start script already does (one source of truth).
 - Empty is fine: with no files the archive ships unchanged.
 - Nothing experimental: no CEC/ICC drivers or test tools here until proven on the console (a test checks this).
+  Proven tools ship as static binaries built only by `scripts/atv-runtime-tools-build.sh` (its SHIPPED list):
+  `atv-wlanbt-power` and `atv-hci` (Bluetooth, proven on b299).
+- Boot order is strict: steps that must finish before the next one, or before the framework starts, run
+  with `exec_start` from one ordered list (`atv-bt-power.rc`). No heal or fallback services.
 - Every script logs through `system/bin/atv-log` (the one format), never fails, is bounded, and has a `persist.atv.*` kill switch; candidates wait in `../hdd-overlay-staging/` (its README says when they move here).

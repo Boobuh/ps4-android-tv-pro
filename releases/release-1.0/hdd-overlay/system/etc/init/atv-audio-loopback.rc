@@ -1,0 +1,12 @@
+# ALSA loopback card for the DualSense speaker/mic bridge (T24), loaded after
+# boot so Android's HDMI card keeps index 0 (system/bin/atv-audio-loopback.sh).
+service atv-audio-loopback /system/bin/sh /system/bin/atv-audio-loopback.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:sys.boot_completed=1
+    start atv-audio-loopback

@@ -8,9 +8,13 @@
  * "module_cfg_cmd(f1) failed". Minor 1 reads the status.
  *
  *   atv-wlanbt-power status | off | on | cycle      (cycle = off, 1 s, on)
+ *   atv-wlanbt-power boot                            (cycle, for atv-bt-power.sh)
  *
- * Marks the boot session dirty (/dev/atv-dirty): the next boot test needs a
- * full power-off (scripts/ps4-android-reboot.sh refuses a soft reboot).
+ * off/on/cycle are live experiments: they mark the boot session dirty
+ * (/dev/atv-dirty), so the next boot test needs a full power-off
+ * (scripts/ps4-android-reboot.sh refuses a soft reboot). boot is the same
+ * cycle as the standard boot step (HDD overlay atv-bt-power.sh, every boot,
+ * proven on b299), so it leaves the marker alone.
  */
 #include <fcntl.h>
 #include <stdint.h>
@@ -58,8 +62,11 @@ int main(int argc, char **argv)
 	const char *op = argc == 2 ? argv[1] : "";
 	int fd, rc = 0;
 
-	if (strcmp(op, "status") && strcmp(op, "off") && strcmp(op, "on") && strcmp(op, "cycle")) {
-		fprintf(stderr, "usage: %s status|off|on|cycle\n", argv[0]);
+	const int boot = !strcmp(op, "boot");
+	const int cyc = boot || !strcmp(op, "cycle");
+
+	if (strcmp(op, "status") && strcmp(op, "off") && strcmp(op, "on") && !cyc) {
+		fprintf(stderr, "usage: %s status|off|on|cycle|boot\n", argv[0]);
 		return 2;
 	}
 	fd = open("/dev/icc", O_RDWR);
@@ -70,12 +77,13 @@ int main(int argc, char **argv)
 	if (!strcmp(op, "status")) {
 		rc = icc(fd, 1, NULL, "BT/WLAN status");
 	} else {
-		mark_dirty("atv-wlanbt-power");
-		if (!strcmp(op, "off") || !strcmp(op, "cycle"))
+		if (!boot)
+			mark_dirty("atv-wlanbt-power");
+		if (!strcmp(op, "off") || cyc)
 			rc = icc(fd, 0, &off, "Turn OFF BT/WLAN");
-		if (!strcmp(op, "cycle"))
+		if (cyc)
 			sleep(1);
-		if (rc >= 0 && (!strcmp(op, "on") || !strcmp(op, "cycle")))
+		if (rc >= 0 && (!strcmp(op, "on") || cyc))
 			rc = icc(fd, 0, &on, "Turn ON BT/WLAN");
 	}
 	close(fd);

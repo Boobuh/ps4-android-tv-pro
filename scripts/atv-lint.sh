@@ -28,7 +28,8 @@ if rf "${ctl#"$ROOT"/}/c.py" >/dev/null 2>&1; then echo "LINTER BROKEN: ruff mis
 
 # bash 3.2 (macOS): no mapfile.
 files() { git ls-files --cached --others --exclude-standard -- "$@" | grep -Ev "$FROZEN" | sort -u | while read -r f; do if [[ -f $f ]]; then echo "$f"; fi; done; }
-SH=(); while read -r f; do SH+=("$f"); done < <(files '*.sh' 'releases/release-1.0/hdd-overlay*/system/bin/*')
+# Overlay bin/ also holds static binaries (atv-runtime-tools-build.sh): only scripts (#!) are shell.
+SH=(); while read -r f; do if [[ $f == *.sh || $(head -c 2 "$f") == '#!' ]]; then SH+=("$f"); fi; done < <(files '*.sh' 'releases/release-1.0/hdd-overlay*/system/bin/*')
 PY=(); while read -r f; do PY+=("$f"); done < <(files '*.py')
 rc=0
 echo "shellcheck: ${#SH[@]} files"; sc "${SH[@]}" || rc=1

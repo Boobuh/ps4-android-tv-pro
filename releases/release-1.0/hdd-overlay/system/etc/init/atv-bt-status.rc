@@ -1,0 +1,11 @@
+# Per-boot Bluetooth proof in the logs, read-only (system/bin/atv-bt-status.sh).
+service atv-bt-status /system/bin/sh /system/bin/atv-bt-status.sh
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:sys.boot_completed=1
+    start atv-bt-status

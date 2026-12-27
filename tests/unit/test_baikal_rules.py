@@ -726,25 +726,101 @@ def test_every_overlay_service_matches_its_script():
         assert "oneshot" in s and "disabled" in s, rc.name
 
 
-def test_bt_heal_rebinds_only_the_bluetooth_function():
-    s = (OVERLAY_SYS / "bin" / "atv-bt-heal.sh").read_text()
+def test_bt_power_runs_in_strict_order_before_wifi_and_framework():
+    # User rule (2026-12-27): strict order, never heals or fallbacks. init waits for
+    # each exec_start step, so the Bluetooth stack never sees a half-reset controller.
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-bt-power.rc").read_text()
+    order = rc.split("on post-fs-data", 1)[1]
+    assert order.index("exec_start atv-bt-power") < order.index("exec_start atv-wifi-handoff")
+    for f in (OVERLAY_SYS / "etc" / "init").glob("*.rc"):
+        t = f.read_text().replace("exec_start atv-wifi-handoff", "").replace("exec_start atv-bt-power", "")
+        assert "start atv-wifi-handoff" not in t and "start atv-bt-power" not in t, f.name
+    hand = (OVERLAY_SYS / "etc" / "init" / "atv-wifi-handoff.rc").read_text()
+    assert "\non " not in hand  # no trigger of its own: one ordered list
+    for f in OVERLAY_SYS.rglob("*"):  # no heal / fallback services anywhere
+        if f.is_file() and f.suffix in (".sh", ".rc"):
+            t = f.read_text()
+            assert "heal" not in f.name and "FALLBACK" not in t and "ctl.restart" not in t, f.name
+
+
+def test_bt_power_script_is_bounded_and_never_touches_the_sd_host():
+    s = (OVERLAY_SYS / "bin" / "atv-bt-power.sh").read_text()
     code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
     # linux-pro NEVER-AGAIN: unbinding the SD host (sdhci-pci) oopses 5.4 neocine.
-    for bad in ("sdhci", "0000:00:14", "mwifiex_sdio/unbind", "mmc*:*:1"):
+    for bad in ("sdhci", "0000:00:14", "/unbind", "/bind"):
         assert bad not in code, bad
-    assert "DRV=/sys/bus/sdio/drivers/btmrvl_sdio" in s and "mmc*:*:2" in s
-    assert "for try in 1 2 3" in s and "wait_ready 20" in s and "-ge 300" in s  # bounded
-    assert 'settings get global bluetooth_on' in s  # respects a user who turned it off
-    assert s.index("init.svc.atv-wifi-handoff") < s.index("$DRV/unbind")  # one card: Wi-Fi first
-    assert "setprop ctl.restart vendor.bluetooth-1-1" in s  # the HAL the start script installs
-    assert 'getprop atv.bt_heal.ran' in s  # two triggers, one run per boot
-    rc = (OVERLAY_SYS / "etc" / "init" / "atv-bt-heal.rc").read_text()
-    assert "on property:init.svc.atv-wifi-handoff=stopped" in rc and "on property:sys.boot_completed=1" in rc
+    assert "timeout 10 /system/bin/atv-wlanbt-power boot" in s  # boot op: no dirty mark, ioctl bounded
+    assert '$D/mwifiex/*/reset' in s and 'echo 1 > "$rst"' in s
+    assert "awk '$2 == \"icc\" {print $1}' /proc/devices" in s  # major from the kernel, not hard-coded
+    assert '[ $n -lt 10 ]' in s and '[ $n -ge 30 ]' in s and '[ $w -ge 20 ]' in s  # init waits: all bounded
+    assert 'echo 0 > "$c/psmode"; echo 1 > "$c/pscmd"' in s and "for try in 1 2 3" in s
+    assert s.index('echo 1 > "$rst"') < s.index('echo 0 > "$c/psmode"')  # setup turns power-save on
+    assert "hci info" not in code and "atv-hci info" not in code  # no Bluetooth address in logs
 
 
-def test_bt_hal_name_matches_the_frozen_start_script():
-    hal = (RUNTIME / "opt" / "androidtv-ps4" / "bluetooth.rc").read_text()
-    assert "service vendor.bluetooth-1-1 " in hal
+def test_hci_ready_prints_no_address():
+    h = (REL / "tools" / "atv-hci" / "atv-hci.c").read_text()
+    ready = h.split('if (!strcmp(op, "ready")) {', 1)[1].split("return ok ? 0 : 1;", 1)[0]
+    assert "%02x" not in ready and "bdaddr[" not in ready
+
+
+def test_wlanbt_boot_op_skips_the_dirty_marker_only_for_the_boot_step():
+    c = (REL / "tools" / "atv-wlanbt-power" / "atv-wlanbt-power.c").read_text()
+    assert 'const int boot = !strcmp(op, "boot");' in c
+    assert 'if (!boot)\n\t\t\tmark_dirty("atv-wlanbt-power");' in c
+
+
+def test_shipped_tools_are_built_from_committed_sources():
+    b = (ROOT / "scripts" / "atv-runtime-tools-build.sh").read_text()
+    shipped = b.split('SHIPPED="', 1)[1].split('"', 1)[0].split()
+    bins = sorted(p.name for p in (OVERLAY_SYS / "bin").iterdir()
+                  if p.is_file() and not p.name.endswith(".sh") and p.name != "atv-log")
+    assert bins == sorted(shipped), (bins, shipped)
+    for n in shipped:
+        assert (REL / "tools" / n / f"{n}.c").is_file(), n
+        head = (OVERLAY_SYS / "bin" / n).read_bytes()[:20]
+        assert head[:4] == b"\x7fELF" and head[4] == 2, n  # 64-bit ELF
+    assert "-static" in b and "-Werror" in b
+
+
+def test_status_checks_are_read_only_and_leak_no_addresses():
+    # Per-boot proof only: a check that changes something would be a heal (user rule).
+    for n in ("atv-bt-status", "atv-net-status"):
+        s = (OVERLAY_SYS / "bin" / f"{n}.sh").read_text()
+        code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+        for bad in ("setprop", "settings put", "settings delete", "cmd bluetooth_manager", "cmd wifi",
+                    "ctl.", "echo 0 >", "echo 1 >", "> /sys", "hci info", "SSID", "ip addr"):
+            assert bad not in code, (n, bad)
+        assert "sh /system/bin/atv-log" in s
+        rc = (OVERLAY_SYS / "etc" / "init" / f"{n}.rc").read_text()
+        assert f"on property:sys.boot_completed=1\n    start {n}" in rc
+    bt = (OVERLAY_SYS / "bin" / "atv-bt-status.sh").read_text()
+    assert "paired=$paired, connected HID=$hid" in bt  # counts, never addresses
+    net = (OVERLAY_SYS / "bin" / "atv-net-status.sh").read_text()
+    assert "*/Ethernet) v='OK (LAN first)'" in net  # the user's LAN-first rule
+
+
+def test_audio_loopback_is_upstream_aloop_loaded_after_boot():
+    b = (ROOT / "scripts" / "atv-runtime-modules-build.sh").read_text()
+    assert "cp sound/drivers/aloop.c /tmp/aloop/" in b  # this exact tree's upstream driver
+    assert (OVERLAY_SYS / "lib" / "modules" / "atv" / "snd-aloop.ko").is_file()
+    s = (OVERLAY_SYS / "bin" / "atv-audio-loopback.sh").read_text()
+    assert "insmod /system/lib/modules/atv/snd-aloop.ko id=Loopback" in s
+    assert "grep -q '^snd_aloop ' /proc/modules" in s and "rmmod" not in s
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-audio-loopback.rc").read_text()
+    # after boot: Android's HDMI card (index 0, picked by init.sh at post-fs) stays first
+    assert "on property:sys.boot_completed=1\n    start atv-audio-loopback" in rc and "post-fs" not in rc
+
+
+def test_native_libs_tool_validates_input_and_keeps_android_ownership():
+    s = (ROOT / "scripts" / "android-tv-extract-native-libs.sh").read_text()
+    assert "[[ $pkg =~ ^[A-Za-z0-9_.]+$ ]]" in s and "exit 2" in s  # no shell injection via the package name
+    assert "chown system:system" in s and "chmod 644" in s and "restorecon -R $D/lib" in s
+    assert "arm) abi=armeabi-v7a" in s and "arm64) abi=arm64-v8a" in s
+    assert "pm uninstall" not in s and "rm -" not in s  # never removes app data or files
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "android-tv-extract-native-libs.sh"), "bad;name"],
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == 2
 
 
 def test_wifi_powersave_off_protects_bluetooth():

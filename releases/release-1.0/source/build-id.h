@@ -1,8 +1,13 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b299-btheal"
+#define ATV_BUILD_ID "1.1-b301-btboot"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.09"
-/* b299: b298 boot files byte-for-byte + HDD overlay Bluetooth focus: atv-bt-heal
+#define ATV_APP_VER "02.10"
+/* b301: b299 boot files byte-for-byte + HDD overlay Bluetooth on every boot, strict
+ * order (proven live on b299): atv-bt-power (exec_start at post-fs-data: EMC power-cycle
+ * of the 88W8897 + card reset -> Linux firmware, controller power-save off so the
+ * DualSense pairs), then the Wi-Fi handoff, then the framework. atv-bt-heal removed.
+ * (b300 = MSI-off loader experiment, never shipped: payload over the ceiling.)
+ * b299: b298 boot files byte-for-byte + HDD overlay Bluetooth focus: atv-bt-heal
  * (rebind only SDIO fn2 when btmrvl's first start failed, ported from linux-pro),
  * atv-wifi-powersave (power-save off protects the shared BT firmware), atv-boot-report
  * (BT/SDIO boot lines), the one logger atv-log.

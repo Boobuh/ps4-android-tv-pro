@@ -15,7 +15,7 @@ ADB="${ADB:-$ROOT/tools/dl-platform-tools/platform-tools/adb}"
 STAGE="$ROOT/releases/release-1.0/hdd-overlay-staging/system/bin"
 LOGGER="$ROOT/releases/release-1.0/hdd-overlay/system/bin/atv-log"
 T=/data/local/tmp/atv-stage
-TAGS="atv-boot atv-wifi atv-bt atv-dns"
+TAGS="atv-boot atv-wifi atv-bt atv-dns atv-net atv-audio"
 what="${1:-all}"
 log() { printf '[%s] >>> stage-test: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 case "$what" in
@@ -32,9 +32,9 @@ sh_() { "$ADB" -s "$HOST:5555" shell "$1"; }
 # bash 3.2 on macOS: no ';;&' fall-through, so plain ifs
 if [[ $what == shipped || $what == all ]]; then
 	log "service states"
-	sh_ 'for s in atv-wifi-handoff atv-boot-report atv-bt-heal atv-wifi-powersave; do echo "$s=$(getprop init.svc.$s)"; done'
+	sh_ 'for s in atv-bt-power atv-wifi-handoff atv-boot-report atv-wifi-powersave atv-bt-status atv-net-status atv-audio-loopback; do echo "$s=$(getprop init.svc.$s)"; done'
 	log "Bluetooth controller"
-	sh_ 'ls /sys/class/bluetooth 2>&1; cat /sys/kernel/debug/bluetooth/hci*/hci_version 2>&1 | head -n 2; dumpsys bluetooth_manager | grep -E "^ +state:" | head -n 1'
+	sh_ 'nsenter --net=/dev/atv-host-netns -- /system/bin/atv-hci ready; echo "curpsmode=$(cat /sys/kernel/debug/bluetooth/hci*/status/curpsmode)"; dumpsys bluetooth_manager | grep -E "^ +state:" | head -n 1'
 	log "Wi-Fi power-save"
 	sh_ 'command -v iw >/dev/null && iw dev wlan0 get power_save; dumpsys wifi | grep -iE "hi.?perf|power ?save" | head -n 5'
 fi

@@ -8,5 +8,4 @@ service atv-wifi-handoff /system/bin/sh /system/bin/atv-wifi-handoff.sh
     oneshot
     stdio_to_kmsg
 
-on post-fs-data
-    start atv-wifi-handoff
+# Started by atv-bt-power.rc right after the chip power-cycle (one ordered list).

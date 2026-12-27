@@ -1,0 +1,16 @@
+# Fresh Wi-Fi/Bluetooth firmware every boot: power-cycle the Marvell chip and
+# reset the card before the Wi-Fi handoff (system/bin/atv-bt-power.sh).
+service atv-bt-power /system/bin/sh /system/bin/atv-bt-power.sh
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+# Strict order: init waits for each step (exec_start) before the next one and
+# before the framework starts, so Android's Bluetooth stack never starts on a
+# half-reset controller. Same card, so the Wi-Fi handoff comes second.
+on post-fs-data
+    exec_start atv-bt-power
+    exec_start atv-wifi-handoff
