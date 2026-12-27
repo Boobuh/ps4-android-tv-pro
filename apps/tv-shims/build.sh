@@ -20,7 +20,7 @@ dalvik-exchange --dex --output=$T/classes.dex $T/classes
 # fd 3: tools inside the loop (apksigner/java) must not eat the target rows
 while IFS=$'\t' read -r pkg label target rgb bg <&3; do
   [ -n "$pkg" ] || continue
-  W=$T/$label; mkdir -p $W/res/drawable
+  W="$T/${pkg##*.}"; OUT="/w/build/tv-shims/$(printf %s "$label" | tr -d ' ').apk"; mkdir -p "$W/res/drawable"
   python3 - "$W/res/drawable/banner.png" "$label" "$rgb" "/w/tools/tv-shims/icons/$target.png" "/w/tools/tv-shims/wordmarks/$target.png" "${bg:-32,33,36}" <<'PY'
 import sys
 from PIL import Image, ImageDraw, ImageFont
@@ -38,15 +38,10 @@ if os.path.isfile(icon) and os.path.isfile(wordmark):
     wm = wm.resize((max(1, int(wm.width * scale)), max(1, int(wm.height * scale))), Image.LANCZOS)
     im.paste(wm, (124 + (180 - wm.width) // 2, 90 - wm.height // 2), wm)
 elif os.path.isfile(icon) and os.path.getsize(icon) > 0:
-    # Real launcher icon (rendered on the console by fetch-icons.sh) + name.
-    im = Image.new('RGB', (320, 180), (32, 33, 36)); d = ImageDraw.Draw(im)
-    ic = Image.open(icon).convert('RGBA').resize((112, 112), Image.LANCZOS)
-    im.paste(ic, (18, 34), ic)
-    size = 34
-    while size > 18 and d.textlength(label, font=ImageFont.truetype(font, size)) > 320 - 148 - 12:
-        size -= 2
-    f = ImageFont.truetype(font, size)
-    d.text((146, 90 - size * 0.62), label, font=f, fill='white')
+    # No wordmark captured: the real icon alone, large and centred (no stand-in font).
+    im = Image.new('RGB', (320, 180), bg)
+    ic = Image.open(icon).convert('RGBA').resize((136, 136), Image.LANCZOS)
+    im.paste(ic, (92, 22), ic)
 else:
     im = Image.new('RGB', (320, 180), rgb); d = ImageDraw.Draw(im)
     f = ImageFont.truetype(font, 40)
@@ -57,7 +52,7 @@ PY
   aapt package -f -M $W/AndroidManifest.xml -S $W/res -I $JAR -F $W/unsigned.apk
   (cd $T && aapt add $W/unsigned.apk classes.dex >/dev/null)
   zipalign -f 4 $W/unsigned.apk $W/aligned.apk
-  apksigner sign --ks "$K" --ks-pass file:"$PW" --out /w/build/tv-shims/$label.apk $W/aligned.apk
-  apksigner verify /w/build/tv-shims/$label.apk && echo "BUILT build/tv-shims/$label.apk -> $target"
+  apksigner sign --ks "$K" --ks-pass file:"$PW" --out "$OUT" "$W/aligned.apk"
+  apksigner verify "$OUT" && echo "BUILT ${OUT#/w/} -> $target"
 done 3< <(grep -v '^#' apps/tv-shims/targets.tsv)
 INNER

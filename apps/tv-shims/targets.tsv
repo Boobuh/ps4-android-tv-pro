@@ -2,3 +2,9 @@
 org.androidtvps4.tvshim.facebook	Facebook	com.facebook.katana	24,119,242	255,255,255
 org.androidtvps4.tvshim.instagram	Instagram	com.instagram.android	193,53,132	0,0,0
 org.androidtvps4.tvshim.hillclimb	Hill Climb Racing	com.fingersoft.hillclimb	52,152,219	20,104,196
+org.androidtvps4.tvshim.operagx	Opera GX	com.opera.gx	250,30,78	12,12,18
+org.androidtvps4.tvshim.telegram	Telegram	org.telegram.messenger	36,161,222	255,255,255
+org.androidtvps4.tvshim.whatsapp	WhatsApp	com.whatsapp	37,211,102	255,255,255
+org.androidtvps4.tvshim.viber	Viber	com.viber.voip	115,96,242	255,255,255
+org.androidtvps4.tvshim.discord	Discord	com.discord	88,101,242	30,31,34
+org.androidtvps4.tvshim.chrome	Chrome	com.android.chrome	66,133,244	255,255,255

@@ -1,8 +1,13 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b285-b281-kernel-ab"
+#define ATV_BUILD_ID "1.1-b287-quota2"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "01.95"
-/* b285: A/B — b284 with the ORIGINAL b281 kernel (bzImage.b281-running). b283+b284
+#define ATV_APP_VER "01.97"
+/* b287: b286 with a 15-char build id (same length as b281's "1.1-b281-quota2").
+ * b281 stamp rebuilt here = byte-identical eboot/payload (1,024,241 B); longer ids grew the
+ * payload (+32 B) and b283-b286 all died pre-/init. Tests: id/payload length is the trigger.
+ * b286: A/B — b281 kernel + b281 initramfs byte-exact (original androidtv-ps4.rc);
+ * only eboot stamp differs from b281. b285 (rc +3 services) died pre-/init.
+ * b285: A/B — b284 with the ORIGINAL b281 kernel (bzImage.b281-running). b283+b284
  * (my mwifiex kernel) both died pre-/init with no HDMI; b285 boots => my kernel is at fault.
  * b284: b283 minus ATV_WLANBT_RESET (b283: no HDMI/no network after jump — wlanbt
  * reset under MINIMAL suspected, as b234). Keeps mwifiex netns patch + rc services.

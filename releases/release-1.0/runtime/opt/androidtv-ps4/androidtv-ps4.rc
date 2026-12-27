@@ -15,35 +15,3 @@ on property:init.svc.surfaceflinger=running
 on property:sys.boot_completed=1
     write /proc/sys/kernel/printk 1
     write /dev/kmsg "<6>[Android TV] Boot complete"
-
-# b277: root SSH on every boot (dropbear on :22, key-only). Binary, host key and
-# authorized_keys live on persistent /data/local/ssh (installed via
-# scripts/ps4-android-ssh.sh); if dropbear is absent the service exits quietly.
-service atv_sshd /system/bin/sh -c "[ -x /data/local/ssh/dropbearmulti ] || exit 0; [ -f /data/local/ssh/hostkey_ed25519 ] || /data/local/ssh/dropbearmulti dropbearkey -t ed25519 -f /data/local/ssh/hostkey_ed25519; exec /data/local/ssh/dropbearmulti dropbear -F -E -s -g -r /data/local/ssh/hostkey_ed25519 -p 22"
-    class late_start
-    user root
-    group root
-    seclabel u:r:su:s0
-
-# T2: zram swap (1 GiB, lzo-rle) — was configured but never enabled (SwapTotal 0).
-service atv_zram /system/bin/sh -c "grep -q zram0 /proc/swaps && exit 0; [ \"`cat /sys/block/zram0/disksize`\" != 0 ] || echo 1073741824 > /sys/block/zram0/disksize; mkswap /dev/block/zram0 && swapon -p 100 /dev/block/zram0"
-    oneshot
-    disabled
-    user root
-    group root
-    seclabel u:r:su:s0
-
-on property:sys.boot_completed=1
-    start atv_zram
-
-# Phone apps (Facebook, Instagram) request portrait: never rotate the TV for them —
-# letterbox them upright in landscape instead (Android 12L+ ignore-orientation-request).
-service atv_orient /system/bin/sh -c "wm set-ignore-orientation-request true; wm set-letterbox-style --aspectRatio 1.01; settings put system accelerometer_rotation 0; settings put system user_rotation 0"
-    oneshot
-    disabled
-    user root
-    group root
-    seclabel u:r:su:s0
-
-on property:sys.boot_completed=1
-    start atv_orient

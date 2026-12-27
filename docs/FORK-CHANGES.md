@@ -20,7 +20,12 @@
 | **b274** | b273 with the proven **b265 command line**, including `drm.edid_firmware=edid/my_edid.bin` | **First success:** HDMI Linux output and `/init` on the Android stack |
 | b276–b280 | init log-hang fix, network kernel options, pinned config, crash-loop breaker, stock-parity loader | Boot animation, but `system_server` crash-looped |
 | **b281** | `xt_quota2` built into the kernel | **Android TV boots and runs** (the current working build) |
-| b283 | Bluetooth chip reset, Wi-Fi namespace patch, SSH/ZRAM/orientation boot services | Built and on the console, **not yet tested** |
+| b283 | Bluetooth chip reset + Wi-Fi namespace kernel patch + SSH/ZRAM/orientation boot services | **Does not boot** (dies before `/init`, no HDMI) |
+| b284 | b283 minus the chip reset | **Does not boot** |
+| b285 | b284 with the original b281 kernel (only `androidtv-ps4.rc` + launcher stamp differ from b281) | **Does not boot** |
+| b281 re-test | unchanged known-good | **Boots** (right after b285) — the rc/launcher difference breaks boot; every file matters |
+| b286 | b281 kernel + b281 initramfs byte-exact, only the launcher stamp differs (26 chars) | **Does not boot** |
+| — | **Root cause:** build stamps longer than b281's 15 chars grew the boot payload (+32 B) and broke boot. A b281-stamp rebuild here is byte-identical to b281. The build now refuses stamps that are not exactly 15 chars. | **Confirmed:** b287 boots |
 
 Per-build details and evidence are in [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md). Open goals are in [BAIKAL-PRO-ANDROID-ROADMAP.md](BAIKAL-PRO-ANDROID-ROADMAP.md) §12.
 
@@ -46,7 +51,7 @@ Changed upstream files: `loader-source/linux/ps4-kexec-common/{kexec.c,linux_boo
 - **Baikal quiesce modes:** G2 (`configure_vram` only) and stock parity (IOMMU off, VRAM and GPU soft reset, as in the linux-1024mb loader, b280+). Switches live in `source/build-id.h` and are mirrored into the loader's compiler flags. They are part of the build cache key, so a flipped switch can't ship a stale loader.
 - **Allocation and placement:** the kernel and initrd are loaded in pieces (no single contiguous block needed), the initrd is placed high, and the e820 layout is validated and logged before the jump.
 - **Boot verify:** CRCs of bzImage, initramfs, bootargs and VRAM are checked against the package. The launcher writes HDD logs and an HDMI snapshot *before* handing over.
-- **b283: `ATV_WLANBT_RESET`:** runs `kern.wlanbt(0x2)` before the jump, even in minimal mode. Without it, Linux inherits Orbis's Marvell firmware and Bluetooth can't start.
+- **b283: `ATV_WLANBT_RESET`** (default **0**): would run `kern.wlanbt(0x2)` before the jump in minimal mode so Linux loads fresh Marvell firmware. Shipped only in b283, which did not boot; kept as an off-by-default switch.
 
 ## 4. Launcher and installer (Orbis side)
 
@@ -69,7 +74,7 @@ Changed: `runtime/init`, `runtime/usr/sbin/androidtv-ps4-start` (and its copy `o
 | HDMI failsafe (`androidtv.hdmi_failsafe=45`) | Reboots if there's no GPU or picture, instead of hanging forever |
 | `xt_quota2` insmod made non-fatal | The 6.15 module aborted the `set -eu` start script on 5.4 |
 | Crash-loop breaker, longer first-boot wait (b279/b281) | Survive a slow first start on the PS4 HDD |
-| **Boot services in `androidtv-ps4.rc` (b283):** `atv_sshd` (root SSH on :22), `atv_zram` (1 GiB swap), `atv_orient` (phone apps upright, near-square letterbox) | Each was set by hand on the live system and lost on reboot |
+| Boot services in `androidtv-ps4.rc`: `atv_sshd` (root SSH :22), `atv_zram` (1 GiB swap), `atv_orient` (upright phone apps, letterbox 1.01) | **Reverted for now:** shipped together in b283–b285, which did not boot. To be re-added one per build after the b286 A/B. Until then they are set by hand over SSH. |
 
 ## 6. Apps and device integration
 
@@ -100,10 +105,12 @@ Changed: `runtime/init`, `runtime/usr/sbin/androidtv-ps4-start` (and its copy `o
 2. **Keep `drm.edid_firmware=edid/my_edid.bin` with the ATV loader.** It supplies the TV's real EDID. Dropping it (b273) gave no HDMI.
 3. **Never `grep` `/dev/kmsg` in init scripts.** It blocks forever.
 4. **The Marvell 88W8897 (Pro) needs the `wlanbt` reset before the jump,** or Bluetooth fails with `module_cfg_cmd(f1) failed`. `mwifiex` needs `WIPHY_FLAG_NETNS_OK` to hand Wi-Fi to Android.
-5. **`docker run` with a heredoc script needs `-i` and `DEBIAN_FRONTEND=noninteractive`.** Otherwise the script silently does nothing, or `apt` eats it.
+5. **Keep `ATV_BUILD_ID` exactly 15 characters** (`1.1-bNNN-xxxxxx`). Longer stamps grew the bundled payload and every such build died before `/init` on the Baikal Pro.
+6. **`docker run` with a heredoc script needs `-i` and `DEBIAN_FRONTEND=noninteractive`.** Otherwise the script silently does nothing, or `apt` eats it.
 
 ## 10. Status of this snapshot
 
 - **Committed and pushed:** everything through **b280** (`908c267` on `main`: K1 network options, pinned kernel, crash-loop breaker and the stock-GPU-reset loader).
+- **Note:** b283–b285 are committed for the record but **do not boot**; the known-good build is b281.
 - **In the working tree, not yet committed:** **b281** from another session (`xt_quota2`, boot-complete wait, crash-loop breaker refinements), and this session's **b283** work (`mwifiex` patch, `ATV_WLANBT_RESET`, boot services, `apps/tv-shims/`, CEC module script, roadmap T11–T16, this document). Commit these once that session is finished.
 - **Not in git on purpose:** `tools/` downloads (adb, scrcpy, apkeep, SSH key, shim keystore, app icons and wordmarks) and all `build/` output.

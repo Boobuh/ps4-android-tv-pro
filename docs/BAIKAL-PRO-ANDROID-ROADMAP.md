@@ -263,20 +263,24 @@ Android TV boots and plays Spotify (quota2 build: `xt_quota2` built into the K1 
 | T15 | **Wi-Fi + Ethernet together** | Ethernet = macvlan `atv0`→Android `eth0` (works). Wi-Fi: start script moves the radio with `iw phy#N set netns <child>` → **EOPNOTSUPP**: mwifiex lacks `WIPHY_FLAG_NETNS_OK` → Android never gets `wlan0`. **Fix b283:** kernel patch in `mwifiex/cfg80211.c`: `PS_ON_BY_DEFAULT` → `NETNS_OK` (also avoids the linux-pro power-save FW hang). |
 | T16 | TV shortcut apps (no launcher) | `apps/tv-shims/` — tiny LEANBACK_LAUNCHER apps (banner) that start the phone app; Facebook + Instagram installed 2026-12-26. Phone apps: `wm set-ignore-orientation-request true` + `wm set-letterbox-style --aspectRatio 1.01` (upright, ~1070 px wide), persisted via `atv_orient`. adb installs need `verifier_verify_adb_installs 0` after a GMS data clear. |
 
+### 12.0 Root cause of b283–b286 (2026-12-27)
+
+**ROOT CAUSE (2026-12-27): build stamp length.** Rebuilding with b281's exact stamp `1.1-b281-quota2` on this account gives an eboot.bin **byte-identical** to b281 (payload SHA `207410a4…`, **1,024,241 B**). My longer stamps (16–26 chars) grew the bundled GoldHEN payload (+32 B → 1,024,273 B) and **b283–b286 all died before /init**, even b286 whose boot files were byte-identical to b281. Kernel, rc file and console-state theories were wrong. **Rule: `ATV_BUILD_ID` stays exactly 15 chars (`1.1-bNNN-xxxxxx`), `ATV_APP_VER` 5 chars; the build refuses other lengths.** **Confirmed: b287 (`1.1-b287-quota2`) boots.**
+
 ### 12.1 Verified state (2026-12-27)
 
 | Area | Status | Evidence |
 |---|---|---|
 | Android TV boot | **Works on b281** | Spotify playback, Google TV home, apps |
 | Ethernet | **Works** | macvlan `atv0` → Android `eth0`, 10.0.1.6 |
-| SSH / root | **Works (manual)** | adb root + dropbear :22; boot service `atv_sshd` only in b283+ (not yet booted) |
+| SSH / root | **Works (manual)** | adb root + dropbear :22 via `scripts/ps4-android-ssh.sh`; boot service `atv_sshd` reverted (b283–b285 did not boot) |
 | Wi-Fi in Android | **Does not work** | `iw phy#N set netns` → EOPNOTSUPP (mwifiex, no NETNS_OK) |
 | Bluetooth | **Does not work** | `module_cfg_cmd(f1) failed`; Orbis Marvell FW inherited; driver rebinds do not fix |
 | Unified logger (T11) | **Not implemented** | runtime still prints raw printk + mixed `echo`; linux-pro single-emitter not ported |
-| b283 / b284 | **Do not boot** | both pre-/init, no HDMI; shared = my mwifiex kernel build + my initramfs repack |
-| b285 A/B | pending | original b281 kernel + b284 initramfs |
+| b283 / b284 / b285 | **Do not boot** | all pre-/init, no HDMI. b285 = b281 byte-for-byte except `androidtv-ps4.rc` (+3 services) and rebuilt `eboot.bin` |
+| b281 re-test | **Boots** | right after b285 → not console state; the rc/eboot difference breaks boot |
 
-Rule from this: **change one thing per test build** — b283 bundled loader + kernel + rc; b284 removed only the loader change and still failed.
+**Rule: every file and every change matters.** One change per test build, byte-diff against b281 before shipping, keep b281 on the console as fallback. b283 bundled loader + kernel + rc; b284/b285 still carried the rc + eboot change and failed; I wrongly argued the rc file could not matter.
 
 ### 12.2 T17 — Fully utilise PS4 Pro capabilities (note, 2026-12-27)
 
@@ -294,3 +298,50 @@ Goal: Android should use the Pro as a Pro, not as a base PS4. Measure first, cha
 | Network | GbE + Wi-Fi ac + BT 4.0 | GbE only | Wi-Fi netns (T15), Bluetooth FW reset (T5) — **without** breaking boot (b283/b284 lesson) |
 | Audio | HDMI multichannel, passthrough | HDMI PCM works | Check 5.1/passthrough for Kodi/Plex |
 | Identity | CUH-72xx PS4 Pro | reports Pixel 10 Pro XL | Show real PS4 Pro specs in About (T10) |
+
+### 12.3 Known-good reference timeline — b281 (2026-12-27 02:06 boot, from `logs/dmesg.txt`)
+
+| t | event |
+|---|---|
+| 0.0 s | `Linux version 5.4.247-neocine-1.1-mts-android` (Dec 23 03:07 build, sha `141d73b9`), b265 cmdline |
+| 0.3 s | harmless PS4 noise: legacy timer IRQ, ACPI SCI/PM-timer errors |
+| 12.6 s | harmless: i2c-1 (amdgpu bit-bang) `i2c_outb … timeout` |
+| **13.18 s** | `fbcon: amdgpudrmfb (fb0) is primary device` → **HDMI text appears** |
+| 13.20 s | mwifiex: `WLAN FW already running! Skip FW dnld` (Orbis FW inherited) |
+| 13.49 s | `[drm] Initialized amdgpu 3.35.0` |
+| 14.89 s | `Run /init` → `PS4 Android TV: init entry 14.57s` |
+| ~67–71 s | Android runtime + SurfaceFlinger start |
+| 175.9 s | `[Android TV] Boot complete` (Android counts 119.7 s) |
+
+Use: a black screen means death **before 13.2 s** (kernel), not in `/init` or Android. Note: the live `dmesg` ring loses the early boot within ~3 min (ps4_gbe link spam + BpfLoader) — read `logs/dmesg.txt` (snapshot written by `/init`) instead; fixing the spam is T6/T11.
+
+### 12.4 T18 — HDMI after a TV input switch (2026-12-27)
+
+Switching the TV to another input (PS5) for a few minutes → back on PS4: **no signal**, while Android reports connector `connected`, DPMS `On`, display ON. `input keyevent SLEEP/WAKEUP` hung `system_server` (binder transaction stuck, `dumpsys power` timeout). Then `stop; start` (Android framework restart) → boot animation came back (picture restored) **but Android never finished booting** and dropped off the network (no IP, no adb/ssh) → needs a full console reboot. Likely a kernel-side hang in the amdgpu/HDMI path left by the SLEEP/WAKEUP attempt. **Do NOT** use `input keyevent SLEEP/WAKEUP` or `stop; start` for HDMI recovery; until a safe method is found, recovery = full reboot. Fix idea: on HDMI hot-plug re-assert, force a full modeset (or restart the composer) from a small watcher; check whether `cmd display set-user-preferred-display-mode 1920 1080 60` (run just before) played a part.
+
+### 12.5 T19 — Boot time (from the b281 boot, 2026-12-27)
+
+| Phase | Time | Cause | Fix idea (one per build, A/B vs b281) |
+|---|---|---|---|
+| Orbis launcher stage 7 → 9 | ~19.4 s | 12 s "handoff in" countdown + HDMI/HDD snapshots + display release | shorten countdown to ~1–2 s, keep the pre-jump log write (**launcher change — wait for b286 result, eboot may be fragile**) |
+| Kernel 2.97 → 12.57 s | **9.6 s silent** | a blocking initcall/probe between TSC switch and `xhci_aeolia` AHCI (Baikal SATA PHY / bpcie?) | diagnostic build with `initcall_debug` to name it, then fix |
+| Kernel initramfs unpack | 1.5 s | 28 MB xz initramfs | smaller initramfs / faster codec (later) |
+| `/init` 14.9 → 25.4 s | ~10.5 s | early HDD-log sync opens+mounts the encrypted HDD, then closes it | run it in the background or keep the mapping for the start script |
+| Start script storage 25.4 → 36.4 s | ~11 s | opens+mounts the encrypted HDD **again** | reuse the `/init` mapping (one open instead of two) |
+| Android 41.4 → 175.9 s | ~135 s | package scan / GMS on the slow loop-on-UFS-on-dm-crypt storage (T13), fbcon log printing | T13 storage fix; quieter console once T11 logger exists |
+
+Realistic first wins: ~15 s (countdown) + ~10 s (single HDD open) + up to ~9 s (kernel gap) ≈ 30–35 s of ~3.5 min, before touching storage.
+
+### 12.6 T11 — Unified logger: requirement + port plan (2026-12-27)
+
+**Requirement (user):** every log line goes through one logger/emitter and is auto-formatted, **even when something goes wrong**.
+
+**Source to port:** ps4-linux-pro `scripts/linux-postinstall/ps4-boot-log.sh` (695 lines): `einfo` / `ewarn` / `eerror` → `[YYYY-MM-DD HH:MM:SS] >>> msg` (cyan/yellow/red) to tty0/tty1/console + one SoT file; minimal fallback formatter before helpers are sourced; quiets raw printk (`1 4 1 7`); wall clock from an Orbis UTC epoch so stamps are not 1970.
+
+**Plan (each step = its own build, 15-char stamp, A/B vs b281):**
+1. Add `atv-log.sh` emitter to the initramfs (no callers yet) — proves the initramfs change alone boots.
+2. Route `runtime/init` through it, with EXIT/ERR traps that format the failing stage; SoT = `logs/boot.log` on the HDD (same file continues from Android start).
+3. Route `androidtv-ps4-start` / `autoboot.sh` through it.
+4. Quiet raw printk on HDMI only after the emitter is proven (keep `dmesg.txt` snapshot).
+
+**Risk:** linux-pro passes the Orbis epoch on the kernel cmdline. Adding cmdline text changes what the launcher bundles — b283–b286 showed payload-length changes can break boot. Get the clock another way first (e.g. from the HDD log file times or `/user` timestamps), or A/B the cmdline change alone.

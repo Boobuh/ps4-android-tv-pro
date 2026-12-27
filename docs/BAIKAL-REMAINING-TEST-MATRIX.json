@@ -565,11 +565,19 @@
     "does_not_work": [
       "Wi-Fi in Android: iw phy set netns -> EOPNOTSUPP (mwifiex lacks WIPHY_FLAG_NETNS_OK)",
       "Bluetooth: btmrvl module_cfg_cmd(f1) failed at boot; Orbis FW inherited; rebind (fn2, fn1+fn2) does not help",
-      "b283 and b284: my rebuilt kernel (mwifiex patch) dies pre-/init with no HDMI",
-      "Unified logger/emitter (T11): not implemented yet"
+      "Unified logger/emitter (T11): not implemented yet",
+      "b283, b284, b285 do not boot; b285 == b281 except androidtv-ps4.rc (+3 services) and rebuilt eboot.bin"
     ],
     "pending": [
-      "b285 A/B: original b281 kernel + b284 initramfs/rc services"
-    ]
-  }
+      "b286 A/B: b281 initramfs exactly (original rc) + new eboot stamp -> isolates rc vs eboot"
+    ],
+    "rule": "Every file and every change matters. One change per build; byte-diff vs b281 before shipping; keep b281 PKG on console as fallback.",
+    "root_cause_b283_b286": "build stamp > 15 chars grew bundled GoldHEN payload 1,024,241 -> 1,024,273 B; b281-stamp rebuild is byte-identical to b281",
+    "rule_build_stamp": "ATV_BUILD_ID exactly 15 chars (1.1-bNNN-xxxxxx), ATV_APP_VER 5 chars; enforced by build-live.sh",
+    "b287": "YES: 15-char stamp, payload 1,024,241 B, boots (rule confirmed)"
+  },
+  "known_good": [
+    "1.1-b287-quota2",
+    "1.1-b281-quota2"
+  ]
 }

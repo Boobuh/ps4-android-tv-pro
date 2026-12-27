@@ -125,7 +125,26 @@ ensure_payload_crcs() {
 	fi
 }
 
+# b287 rule: ATV_BUILD_ID must be exactly 15 chars (like "1.1-b281-quota2") and
+# ATV_APP_VER 5 chars. Longer stamps grew the bundled GoldHEN payload (+32 B) and
+# b283-b286 all died before /init on the Baikal Pro. Never bypass this.
+atv_build_stamp_guard() {
+	local h="$ROOT/releases/release-1.0/source/build-id.h" id ver
+	id=$(sed -n 's/^#define ATV_BUILD_ID "\(.*\)"$/\1/p' "$h")
+	ver=$(sed -n 's/^#define ATV_APP_VER "\(.*\)"$/\1/p' "$h")
+	if [[ ${#id} -ne 15 || ! "$id" =~ ^1\.1-b[0-9]{3}-[A-Za-z0-9]{6}$ ]]; then
+		echo "ERROR: ATV_BUILD_ID '$id' is ${#id} chars; must be exactly 15 (1.1-bNNN-xxxxxx). Longer stamps broke boot (b283-b286)." >&2
+		exit 3
+	fi
+	if [[ ${#ver} -ne 5 ]]; then
+		echo "ERROR: ATV_APP_VER '$ver' must be 5 chars (e.g. 01.97)." >&2
+		exit 3
+	fi
+	echo "build stamp OK: $id / $ver"
+}
+
 run_release() {
+	atv_build_stamp_guard
 	[[ -f "$ASSETS/bzImage-baikal" ]] || sync_assets
 	ensure_payload_crcs
 	# shellcheck source=lib/atv-runtime-preflight.sh
