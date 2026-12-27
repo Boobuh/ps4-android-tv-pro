@@ -23,3 +23,6 @@ tools/ssh/
 tools/apkeep/
 tools/scrcpy/
 tools/tv-shims/
+
+# Local private scan patterns (one regex per line), never committed
+tools/secret-scan.private

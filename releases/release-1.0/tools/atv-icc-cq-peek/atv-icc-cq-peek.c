@@ -37,6 +37,18 @@ struct icc_cmd {
 #define ICC_DEV "/dev/icc"
 #define MAXREG 32
 
+/* Guardrail: mark this boot session as experimented-on (tmpfs, cleared each boot);
+ * scripts/ps4-android-reboot.sh then refuses a soft reboot. */
+static void mark_dirty(const char *why)
+{
+	FILE *f = fopen("/dev/atv-dirty", "a");
+
+	if (f) {
+		fprintf(f, "%s; ", why);
+		fclose(f);
+	}
+}
+
 static int read_one(int fd, uint16_t addr, int *val)
 {
 	uint8_t req[12] = { 4, 12, 0, 1, /* code, len LE, count */
@@ -96,6 +108,7 @@ int main(int argc, char **argv)
 		perror("mknod " ICC_DEV);
 		return 1;
 	}
+	mark_dirty("ICC bridge registers were read (atv-icc-cq-peek)");
 	fd = open(ICC_DEV, O_RDWR);
 	if (fd < 0) {
 		perror("open " ICC_DEV);

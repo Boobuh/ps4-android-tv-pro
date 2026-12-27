@@ -12,3 +12,4 @@ Rules:
 - Never use a file name the start script copies afterwards (a test checks this).
 - Never duplicate something the frozen start script already does (one source of truth).
 - Empty is fine: with no files the archive ships unchanged.
+- Nothing experimental: no CEC/ICC drivers or test tools here until proven on the console (a test checks this).

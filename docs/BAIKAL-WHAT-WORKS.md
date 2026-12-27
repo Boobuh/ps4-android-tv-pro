@@ -21,7 +21,7 @@ Details per build: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md
 | Root over adb ("Rooted debugging") + dropbear SSH on demand (`scripts/ps4-android-ssh.sh`) | b281/b287/b289 |
 | Wi-Fi inside Android (no kernel rebuild): `atv_wifi_netns.ko` sets `WIPHY_FLAG_NETNS_OK` on the live mwifiex wiphy, then `nsenter --net=/dev/atv-host-netns iw phy#N set netns 1` + rename to `wlan0` → Android Wi-Fi on, scan sees 2.4 + 5 GHz networks. Overlay: `system/bin/atv-wifi-handoff.sh` + `atv-wifi-handoff.rc` (post-fs-data) | b295 live 2026-12-27; ships in b296 |
 | PKG upload while Android runs: root SSH mounts the open Orbis user partition (`/dev/block/dm-0`, UFS2) and writes `data/pkg` with sha256 verify — `scripts/android-tv-upload-pkg.sh` (auto: FTP if Orbis is up, else SSH) | b295 uploaded 2026-12-27 |
-| Reboot from Android back to Orbis: `adb root` then `adb shell reboot` (Android init shutdown) → Orbis + GoldHEN FTP up ~1 min later. `svc power reboot` over SSH is ignored. Unmount anything mounted from the Orbis drive first | b294, 2026-12-27 |
+| Reboot from Android back to Orbis: `adb root` then `adb shell reboot` (Android init shutdown) → Orbis + GoldHEN FTP up ~1 min later. `svc power reboot` over SSH is ignored. Unmount anything mounted from the Orbis drive first. 2nd test (b295, after live CEC/Wi-Fi experiments: `ps4-cec` deadlocked + mwifiex card reset) showed amdgpu `clock recovery failed` on screen during shutdown and Orbis took ~3–4 min instead of ~1 → never soft-reboot after leaving a stuck driver loaded | b294/b295, 2026-12-27 |
 | TV shortcut tiles for phone apps (`apps/tv-shims`, real icon/wordmark) | installed 2026-12-26/27 |
 | Phone apps upright + wide (`wm set-ignore-orientation-request true`, `set-letterbox-style --aspectRatio 1.01`) — live setting | 2026-12-26 |
 | Telegram tablet layout via global density 280 — live setting | 2026-12-27 |
@@ -39,7 +39,7 @@ Proven limits (sizes, stamp format, known-good kernel) live in one file: `script
 | Build stamp longer than 15 chars (payload grows past 1,024,241 B) | b283–b286 die pre-/init; b287 same content with 15 chars boots | `atv_build_stamp_guard` + payload ceiling |
 | Initramfs larger than 10,204,968 B — even comment-only padding | b288 (10,205,144 B) and b290 (10,209,584 B) die pre-/init; boundary: loader `dest_end` between `0x91db798` (boots) and `0x91db848` (dies) | `atv_size_ceiling_guard` |
 | Bluetooth | `btmrvl module_cfg_cmd(f1)` times out (5 s, no answer): Linux inherits Orbis's running Marvell FW (15.130.11.p32). Driver rebinds and the mwifiex debugfs card reset (full SDIO re-enumeration, 2026-12-27 on b295) do **not** cut chip power — FW stays, same failure; 5.4 mwifiex has no FW-reset register for 88W8897 | only an EMC-side power reset before the jump (loader `wlanbt(0x2)`, as linux-pro) can help; never tested cleanly (b234/b235 and b283/b284 failed with and without it) |
-| TV remote over HDMI-CEC, receive-only (b295, 2026-12-27) | `cec.ko` + `ps4-cec.ko` load after boot, `/dev/cec0` appears; while the user pressed TV-remote buttons the MN864729 RX FIFO (SMBus 0x3d reg 0x62) stayed 0 and no ICC event arrived. linux-pro `ps4-cec` soft-NACK (`tx_mode=0`) calls `cec_transmit_attempt_done` inside `adap_transmit` → self-deadlock on `adap->lock` (claiming a logical address hangs in D state until reboot; ICC unaffected) | fix the driver (complete soft-NACK from a work item); RX path still unknown (EMC may drain the FIFO, or the TV needs our TX announce first) |
+| TV remote over HDMI-CEC, receive-only (b295, 2026-12-27) | `cec.ko` + `ps4-cec.ko` load after boot, `/dev/cec0` appears; while the user pressed TV-remote buttons the MN864729 RX FIFO (SMBus 0x3d reg 0x62) stayed 0 and no ICC event arrived. linux-pro `ps4-cec` soft-NACK (`tx_mode=0`) calls `cec_transmit_attempt_done` inside `adap_transmit` → self-deadlock on `adap->lock` (claiming a logical address hangs in D state until reboot; ICC unaffected) | fix the driver (complete soft-NACK from a work item); RX path found 2026-12-27: TV traffic **does** reach the bridge — read-only CQ watch (`atv-icc-cq-peek`, 1 Hz) while the user pressed the remote: CQ `0x8061` (last FIFO byte) changed `45/08/0a/02/09/44`, CQ `0x806a` pulsed `0x09` per message, `0x8062` (count) stayed 0 → the EMC (Orbis `cec_task`) drains the FIFO under Linux and forwards nothing to the APU (no ICC event). Next: find the ICC request Orbis uses to receive CEC keys from the EMC |
 | Rebuilt K1 kernel with mwifiex patch (b283/b284) | died pre-/init — but those builds also had long stamps (confounded) | retest only with 15-char stamp + size checks |
 | HDMI after switching the TV to another input | no signal; `input keyevent SLEEP/WAKEUP` and `stop; start` make it worse | recovery = full reboot (T18) |
 | Changed initramfs at 10,192,032 B (b291 trim + identity + zram scripts) | b292 (5/2 s countdown) **and b293 (12/8 s)** died pre-/init → countdown ruled out; a *smaller* initramfs also dies | size ceiling alone is not sufficient (see "Initramfs rule" below) |
@@ -56,6 +56,19 @@ Proven limits (sizes, stamp format, known-good kernel) live in one file: `script
 - Boot-time cuts (T19), boot-only update PKG (T21), faster builds (T20), Pro/standard branding auto-detect.
 - Any Baikal **Slim** — nothing tested on a Slim yet.
 
+
+## Guardrails (2026-12-27, after b296 try 1)
+
+b296 try 1 died before /init with boot files byte-identical to b295. It was launched right after a soft reboot from an Android session where live experiments had left `ps4-cec` deadlocked and the Marvell card reset. The same bytes booted on the next launch, after a full power-off. **Console state survives a soft reboot and is a boot factor.**
+
+| Rule | Enforced by |
+|---|---|
+| Reboot Android only with `scripts/ps4-android-reboot.sh`. It unmounts the Orbis drive and **refuses** while experiment traces exist: `cec`/`ps4_cec` loaded, an `atv-*` helper stuck in D state, a Wi-Fi/BT card reset this session, or the `/dev/atv-dirty` marker. Refused → full power-off (hold the power button) | script + `test_reboot_guard_checks`, `test_only_the_reboot_script_reboots_android` |
+| Live experiment tools mark the session: `atv-icc-cq-peek` and `atv-cec-remote` write `/dev/atv-dirty` (tmpfs, cleared every boot) | `test_experiment_tools_mark_session_dirty`, `test_dirty_marker_is_on_tmpfs_not_data` |
+| A boot verdict counts only from a clean start. Every experiment-log row states what preceded the launch | experiment log |
+| Nothing experimental loads at boot: no CEC/ICC drivers or tools in the HDD overlay until proven | `test_overlay_ships_no_experimental_drivers` |
+| Secret scan only via `scripts/atv-secret-scan.sh` (C-locale text mode + positive control; ugrep went silent on a diff with a binary) | `test_secret_scan_*` |
+| Every built PKG is kept in `build/pkg-archive` (the release step empties `build/android-tv-dist`) | `test_build_k1_keeps_every_pkg` |
 
 ## Initramfs rule (2026-12-27, b292/b293 investigation)
 

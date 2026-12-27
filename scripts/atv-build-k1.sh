@@ -31,5 +31,9 @@ grep -E 'stamp OK|size OK' tmp/android-tv-release-live.log
 echo "== diff vs known-good"
 bash scripts/atv-diff-vs-known-good.sh
 id=$(sed -n 's/^#define ATV_BUILD_ID "1\.1-\(.*\)"$/\1/p' releases/release-1.0/source/build-id.h)
-cp build/android-tv-dist/Android-TV-for-PS4.pkg "build/android-tv-dist/Android-TV-$id.pkg"
-echo "PKG: build/android-tv-dist/Android-TV-$id.pkg"
+# The release step empties build/android-tv-dist on every run (b295's copy was lost
+# that way), so each named PKG is kept in build/pkg-archive (hard link, no extra space).
+mkdir -p build/pkg-archive
+cp build/android-tv-dist/Android-TV-for-PS4.pkg "build/pkg-archive/Android-TV-$id.pkg"
+ln -f "build/pkg-archive/Android-TV-$id.pkg" "build/android-tv-dist/Android-TV-$id.pkg"
+echo "PKG: build/android-tv-dist/Android-TV-$id.pkg (kept in build/pkg-archive)"

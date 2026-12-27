@@ -47,6 +47,18 @@ static void log_line(const char *fmt, ...)
 	fflush(stdout);
 }
 
+/* Guardrail: mark this boot session as experimented-on (tmpfs, cleared each boot);
+ * scripts/ps4-android-reboot.sh then refuses a soft reboot. */
+static void mark_dirty(const char *why)
+{
+	FILE *f = fopen("/dev/atv-dirty", "a");
+
+	if (f) {
+		fprintf(f, "%s; ", why);
+		fclose(f);
+	}
+}
+
 /* CEC UI command -> Linux key code (0 = ignore). */
 static int ui_to_key(unsigned char ui)
 {
@@ -209,6 +221,7 @@ int main(void)
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	log_line("starting (receive only; transmit is never attempted)");
+	mark_dirty("CEC adapter was used (atv-cec-remote)");
 	cec = cec_open();
 	if (cec < 0)
 		return 0; /* oneshot: nothing to do without the adapter */

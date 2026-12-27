@@ -474,3 +474,77 @@ def test_modules_load_from_running_kernel():
 
 def test_empty_overlay_ships_base_archive_unchanged():
     assert "unchanged base archive" in (ROOT / "scripts" / "atv-hdd-overlay.py").read_text()
+
+
+# --- Guardrails (2026-12-27): b296 try 1 died pre-/init after a soft reboot from a
+# session with live hardware experiments; the same bytes booted after power-off. ---
+REBOOT = ROOT / "scripts" / "ps4-android-reboot.sh"
+SCAN = ROOT / "scripts" / "atv-secret-scan.sh"
+OVERLAY_SYS = REL / "hdd-overlay" / "system"
+
+
+def test_reboot_guard_checks():
+    s = REBOOT.read_text()
+    for needle in ('for m in cec ps4_cec', 'stuck in D state', 'Resetting per request',
+                   '/dev/atv-dirty', 'umount /data/local/tmp/ps4u', 'exit 3', 'full power-off'):
+        assert needle in s, needle
+    # The refusal must come before the reboot command.
+    assert s.index('REFUSED') < s.rindex("reboot'")
+
+
+def test_experiment_tools_mark_session_dirty():
+    for tool in ("atv-icc-cq-peek", "atv-cec-remote"):
+        s = (REL / "tools" / tool / f"{tool}.c").read_text()
+        assert '"/dev/atv-dirty"' in s and "mark_dirty(" in s.split("int main", 1)[1], tool
+
+
+def test_dirty_marker_is_on_tmpfs_not_data():
+    # /data survives power-off (it would block every later reboot); /dev is tmpfs.
+    for p in (REBOOT, *(REL / "tools").rglob("*.c")):
+        assert "/data/local/tmp/atv-dirty" not in p.read_text(), p
+
+
+def test_only_the_reboot_script_reboots_android():
+    for p in (ROOT / "scripts").glob("*.sh"):
+        if p == REBOOT:
+            continue
+        s = p.read_text()
+        assert "svc power reboot" not in s and not re.search(r"adb[^\n]*shell[^\n]*['\" ;]reboot['\";]", s), p
+
+
+def test_secret_scan_text_mode_and_positive_control():
+    s = SCAN.read_text()
+    assert "LC_ALL=C command grep -a" in s
+    assert "positive control" in s.lower() and "exit 2" in s
+
+
+def test_secret_scan_catches_planted_hit(tmp_path):
+    f = tmp_path / "blob.bin"
+    f.write_bytes(b"\x00\x01binary ghp_" + b"A" * 24 + b"\x00")
+    r = subprocess.run(["bash", str(SCAN), str(f)], capture_output=True, text=True)
+    assert r.returncode == 1, r.stdout + r.stderr
+
+
+def test_overlay_ships_no_experimental_drivers():
+    # CEC receive is unproven and the linux-pro ps4-cec soft-NACK path deadlocks:
+    # nothing CEC/ICC-experimental may load at boot.
+    names = [p.name for p in OVERLAY_SYS.rglob("*") if p.is_file()]
+    assert not any(re.search(r"cec|icc-cq", n) for n in names), names
+
+
+def test_wifi_handoff_reloads_module_for_current_wiphy():
+    s = (OVERLAY_SYS / "bin" / "atv-wifi-handoff.sh").read_text()
+    assert s.index("rmmod atv_wifi_netns") < s.index("insmod /system/lib/modules/atv/atv_wifi_netns.ko")
+    assert "exit 0" in s and "set -e" not in s  # never fatal for Android boot
+
+
+def test_build_k1_keeps_every_pkg():
+    s = (ROOT / "scripts" / "atv-build-k1.sh").read_text()
+    assert "build/pkg-archive" in s
+
+
+def test_personal_scan_patterns_stay_local():
+    # Name/email patterns must never be committed to the public repo.
+    r = subprocess.run(["git", "check-ignore", "-q", "tools/secret-scan.private"], cwd=ROOT)
+    assert r.returncode == 0
+    assert "tools/secret-scan.private" in SCAN.read_text()
