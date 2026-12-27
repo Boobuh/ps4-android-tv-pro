@@ -90,6 +90,8 @@
 #define ATV_MINIMAL_BOOT 1
 /* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
 #define ATV_WLANBT_RESET 0
+/* Stock linux-1024mb Baikal step missing from ours: MSI off on funcs 0-7 (see linux_boot.c). */
+#define ATV_STOCK_BAIKAL_MSI 0
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0

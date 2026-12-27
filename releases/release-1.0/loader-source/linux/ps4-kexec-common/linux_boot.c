@@ -608,7 +608,11 @@ static void cpu_quiesce_gate(void *arg)
         (void)BPCIE_HPET_BASE;
         (void)BPCIE_HPET_SIZE;
         /*
-         * Keep MSI off (not in stock linux-1024mb Baikal path).
+         * Correction 2026-12-27 (disassembly of linux-1024mb.elf kexec_1100):
+         * the stock Baikal path DOES disableMSI on funcs 0-7, after IOMMU off
+         * and before VRAM + GPU reset; its hook also calls wlanbt(2).
+         * ATV_STOCK_BAIKAL_MSI adds the MSI step (default 0: loader unchanged).
+         * The quiesce matrix that "ruled out" MSI ran on 6.15, never on K1.
          * b270: ATV_MINIMAL_STOCK_BAIKAL mirrors working linux-1024mb:
          *   IOMMU off + Reconfiguring VRAM + Resetting GPU.
          * b238 softreset-only (no IOMMU) hung; stock does both and works.
@@ -617,6 +621,17 @@ static void cpu_quiesce_gate(void *arg)
 #if defined(ATV_MINIMAL_STOCK_BAIKAL) && ATV_MINIMAL_STOCK_BAIKAL
         uart_write_str("kexec: ATV stock-parity Baikal (IOMMU+VRAM+GPU reset, linux-1024mb)\n");
         *(volatile u64 *)PA_TO_DM(0xfc000018) &= ~1;
+#if defined(ATV_STOCK_BAIKAL_MSI) && ATV_STOCK_BAIKAL_MSI
+        uart_write_str("kexec: stock Baikal MSI off (funcs 0-7)\n");
+        disableMSI(0xf80a00e0); /* func0 ACPI */
+        disableMSI(0xf80a10e0); /* Ethernet */
+        disableMSI(0xf80a20e0); /* SATA */
+        disableMSI(0xf80a30e0); /* SD/MMC (Wi-Fi/BT card) */
+        disableMSI(0xf80a40e0); /* PCIe glue */
+        disableMSI(0xf80a50e0); /* DMA */
+        disableMSI(0xf80a60e0); /* DDR3/SPM */
+        disableMSI(0xf80a70e0); /* xHCI */
+#endif
         baikal_gpu_vram_reset();
 #elif defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM
 #if defined(ATV_MINIMAL_GPU_SOFTRESET) && ATV_MINIMAL_GPU_SOFTRESET

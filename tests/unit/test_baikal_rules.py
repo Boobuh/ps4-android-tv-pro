@@ -127,9 +127,25 @@ def test_guard_runs_at_start_of_release():
 # --- loader: the wlanbt reset under MINIMAL did not boot (b283) ---
 
 def test_wlanbt_reset_stays_off():
-    # The loader wlanbt reset under MINIMAL killed boot pre-/init three times:
-    # b234, b283 and b297 (twice, 2nd from a full power-off, nothing else changed).
+    # b297 (wlanbt reset alone) died pre-/init twice, but b298 died the same way with
+    # unchanged boot files, so it is unproven, not disproven. Committed builds keep
+    # loader flags off; a boot experiment (ATV_BOOT_EXPERIMENT=1) flips them in the
+    # working tree only, and the tests change after it boots.
     assert _flag("ATV_WLANBT_RESET") == 0
+
+
+def test_stock_baikal_msi_step_is_plumbed_and_off():
+    # Disassembly of linux-pro's linux-1024mb.elf (kexec_1100): IOMMU off, then
+    # disableMSI on Baikal funcs 0-7, then VRAM + GPU reset; hook calls wlanbt(2).
+    assert _flag("ATV_STOCK_BAIKAL_MSI") == 0
+    src = (REL / "build-kexec.py").read_text()
+    assert "'ATV_STOCK_BAIKAL_MSI'" in src and "-DATV_STOCK_BAIKAL_MSI=" in src
+    c = (REL / "loader-source" / "linux" / "ps4-kexec-common" / "linux_boot.c").read_text()
+    stock = c[c.index("#if defined(ATV_MINIMAL_STOCK_BAIKAL) && ATV_MINIMAL_STOCK_BAIKAL"):]
+    stock = stock[:stock.index("#elif")]
+    assert stock.index("0xfc000018") < stock.index("ATV_STOCK_BAIKAL_MSI") < stock.index("baikal_gpu_vram_reset()")
+    for fn in range(8):
+        assert f"disableMSI(0xf80a{fn}0e0)" in stock
 
 
 def test_feature_builds_cannot_change_boot_files():

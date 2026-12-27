@@ -28,7 +28,7 @@ source=root/'loader-source/linux/ps4-kexec-common'
 FLAG_NAMES=('ATV_L1_PREJUMP_DRY_RUN','ATV_L2_SKIP_MTRR','ATV_L2_SKIP_ORBIS_IDENT',
     'ATV_L2_SKIP_PAGE0_MEMSET','ATV_SKIP_GPU_FW','ATV_SKIP_GPU_FREQ','ATV_MINIMAL_GPU_VRAM',
     'ATV_MINIMAL_GPU_SOFTRESET','ATV_MINIMAL_GPU_SDMA_RESET','ATV_MINIMAL_STOCK_BAIKAL',
-    'ATV_ORBIS_GPU_CLEAR','ATV_ORBIS_GPU_HALT','ATV_WLANBT_RESET')
+    'ATV_ORBIS_GPU_CLEAR','ATV_ORBIS_GPU_HALT','ATV_WLANBT_RESET','ATV_STOCK_BAIKAL_MSI')
 def _loader_flags():
     bid=(root/'source'/'build-id.h').read_text()
     return {n: ('1' if (f'#define {n} 1' in bid or f'#define {n}\t1' in bid) else '0') for n in FLAG_NAMES}
@@ -73,6 +73,7 @@ def build(define,directory):
     f=_loader_flags()
     l1,l2m,l2i,l2p,sgf,sfreq,mgv,mgs,msd,msb,ogc,ogh=(f[n] for n in FLAG_NAMES[:12])
     wbt=f['ATV_WLANBT_RESET']  # b283: Marvell WLAN/BT reset under MINIMAL
+    smsi=f['ATV_STOCK_BAIKAL_MSI']  # stock linux-1024mb: MSI off on Baikal funcs 0-7
     extra=(
         '-fcf-protection=none -mno-sse -mno-sse2 -mno-mmx -msoft-float '
         '-Wa,--noexecstack -Wl,--no-warn-rwx-segments '
@@ -82,7 +83,7 @@ def build(define,directory):
         f'-DATV_MINIMAL_GPU_VRAM={mgv} -DATV_MINIMAL_GPU_SOFTRESET={mgs} '
         f'-DATV_MINIMAL_GPU_SDMA_RESET={msd} -DATV_MINIMAL_STOCK_BAIKAL={msb} '
         f'-DATV_ORBIS_GPU_CLEAR={ogc} -DATV_ORBIS_GPU_HALT={ogh} '
-        f'-DATV_WLANBT_RESET={wbt}'
+        f'-DATV_WLANBT_RESET={wbt} -DATV_STOCK_BAIKAL_MSI={smsi}'
     )
     subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),
         'EXTRA_CFLAGS='+extra],check=True)
