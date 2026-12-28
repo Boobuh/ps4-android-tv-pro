@@ -23,6 +23,13 @@
  *   atv-pad-audio tone [SECONDS] [hidrawN]     beeps on the pad's speaker
  *   atv-pad-audio mic SECONDS OUT [hidrawN]    DualSense mic to OUT (s16le,
  *                                              48 kHz, mono) + level summary
+ *   atv-pad-audio pad SECONDS [hidrawN] [OUT]  DualSense full report: mic mute
+ *                                              button + light (PS5 style), the
+ *                                              buttons and sticks handed back to
+ *                                              Android (ds-pad.h); 0 = until the
+ *                                              pad disconnects; with OUT the mic
+ *                                              too (s16le 48 kHz mono, silence
+ *                                              while muted) + a level line a second
  * During "mic" the pad's input node is grabbed (EVIOCGRAB): mic frames reuse
  * report 0x31, which the kernel's generic HID driver would turn into phantom
  * button presses in Android (ps4-linux-pro NEVER-AGAIN 2026-12-22, Wine/WoW).
@@ -47,6 +54,11 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "ds-pad.h"
+
+_Static_assert(DS_EV_KEY == EV_KEY && DS_EV_ABS == EV_ABS && DS_EV_SYN == EV_SYN, "event types");
+_Static_assert(DS_BTN_FIRST == BTN_GAMEPAD && DS_HAT_X == ABS_HAT0X && DS_HAT_Y == ABS_HAT0Y, "event codes");
+
 enum pad_kind { PAD_NONE, PAD_DUALSENSE, PAD_DS4 };
 
 struct pad {
@@ -56,6 +68,7 @@ struct pad {
 	int fd;
 	unsigned seq, counter;
 	long drops;
+	int muted;           /* PS5-style mic mute: light on, pad mic off */
 };
 
 /* ------------------------------------------------------------------ CRC32 */
@@ -183,10 +196,9 @@ static void ds_send(struct pad *p, const uint8_t *opus, int n, int mic)
 	r[11] = 0x90; r[12] = 63;                  /* state sub-packet */
 	for (size_t i = 0; i < sizeof(ds_snapshot_set) / sizeof(ds_snapshot_set[0]); i++)
 		r[13 + ds_snapshot_set[i][0]] = ds_snapshot_set[i][1];
-	if (mic) {
+	if (mic)
 		r[13 + 6] = DS_MIC_VOLUME;
-		r[13 + 9] = 0x00;                  /* clear the mic-mute power-save bit */
-	}
+	ds_mute_state(r + 13, p->muted, mic);      /* the light and mic power follow the mute button */
 	r[76] = 0x92; r[77] = 64;                  /* haptics sub-packet: silent */
 	r[142] = 0x93; r[143] = OPUS_BYTES;        /* speaker sub-packet (0x96: headphone jack) */
 	if (n > 0)
@@ -377,7 +389,9 @@ static int cmd_tone(struct pad *p, int seconds)
 }
 
 /* The pad's evdev node, grabbed while mic frames flow (no phantom presses). */
-static int grab_input(const char *node)
+/* The pad's event node (hid-generic's input device for this hidraw node), opened
+ * read-write; grab = 1 takes it from Android (EVIOCGRAB) while the mic is on. */
+static int open_input(const char *node, int grab)
 {
 	char dir[128], path[512];
 	snprintf(dir, sizeof(dir), "/sys/class/hidraw/%s/device/input", node);
@@ -392,9 +406,10 @@ static int grab_input(const char *node)
 			if (strncmp(f->d_name, "event", 5))
 				continue;
 			snprintf(path, sizeof(path), "/dev/input/%s", f->d_name);
-			int fd = open(path, O_RDONLY | O_CLOEXEC);
-			if (fd >= 0 && ioctl(fd, EVIOCGRAB, 1) == 0) {
-				printf("mic: %s grabbed while the mic is on (no phantom presses)\n", path);
+			int fd = open(path, O_RDWR | O_CLOEXEC);
+			if (fd >= 0 && (!grab || ioctl(fd, EVIOCGRAB, 1) == 0)) {
+				if (grab)
+					printf("mic: %s grabbed while the mic is on (no phantom presses)\n", path);
 				closedir(d2);
 				closedir(d);
 				return fd;
@@ -414,7 +429,7 @@ static int cmd_mic(struct pad *p, int seconds, const char *out_path)
 {
 	if (p->kind != PAD_DUALSENSE)
 		return printf("mic: %s has no built-in mic\n", kind_name(p->kind)), 1;
-	int grab = grab_input(p->node);
+	int grab = open_input(p->node, 1);
 	if (grab < 0)
 		return printf("mic: could not grab the pad's input node; not starting (phantom presses)\n"), 1;
 	FILE *out = fopen(out_path, "wb");
@@ -429,12 +444,14 @@ static int cmd_mic(struct pad *p, int seconds, const char *out_path)
 	uint8_t silence[OPUS_BYTES], in[600];
 	int ns = opus_encode(enc, zero, OPUS_FRAMES, silence, OPUS_BYTES);
 	long period = (long)(1e9 * BLOCK / 48000), reports = (long)seconds * 48000 / BLOCK;
-	long frames = 0, bad = 0, samples = 0;
-	double sum2 = 0;
+	long frames = 0, bad = 0, samples = 0, gaps = 0, inputs = 0;
+	double sum2 = 0, first_ms = 0;
 	int peak = 0;
+	unsigned last_seq = 0;
 	ds_setup(p);
-	struct timespec next;
+	struct timespec next, t0, now;
 	clock_gettime(CLOCK_MONOTONIC, &next);
+	t0 = next;
 	for (long i = 0; i < reports; i++) {
 		add_ns(&next, period);
 		ds_send(p, silence, ns, 1);
@@ -443,12 +460,24 @@ static int cmd_mic(struct pad *p, int seconds, const char *out_path)
 			if (poll(&pf, 1, (int)ms_until(&next)) <= 0)
 				break;
 			ssize_t n = read(p->fd, in, sizeof(in));
-			if (n < 78 || in[0] != 0x31 || (in[1] & 0x0F) != 2)
-				continue;  /* gamepad state (type 1) or another report */
+			if (n < 78 || in[0] != 0x31)
+				continue;
+			/* byte 1's high nibble counts every 0x31 input report (state and mic):
+			 * a jump means reports lost on the air */
+			unsigned seq = in[1] >> 4;
+			if (inputs++)
+				gaps += (seq - last_seq - 1) & 0x0F;
+			last_seq = seq;
+			if ((in[1] & 0x0F) != 2)
+				continue;  /* gamepad state (type 1) */
 			int got = opus_decode(dec, in + 3, 71, pcm, OPUS_FRAMES, 0);
 			if (got <= 0) {
 				bad++;
 				continue;
+			}
+			if (!frames) {
+				clock_gettime(CLOCK_MONOTONIC, &now);
+				first_ms = (now.tv_sec - t0.tv_sec) * 1e3 + (now.tv_nsec - t0.tv_nsec) / 1e6;
 			}
 			frames++;
 			for (int s = 0; s < got; s++) {
@@ -467,10 +496,176 @@ static int cmd_mic(struct pad *p, int seconds, const char *out_path)
 	opus_encoder_destroy(enc);
 	opus_decoder_destroy(dec);
 	double rms = samples ? sqrt(sum2 / samples) : 0;
-	printf("mic: %ld frames in %d s (%.0f/s, expected ~100), %ld undecodable, peak %d, rms %.0f (%.1f dBFS), "
-	       "%ld reports dropped; audio in %s\n", frames, seconds, frames / (double)seconds, bad, peak, rms,
+	double flowing = seconds - first_ms / 1e3;
+	printf("mic: %ld frames in %d s (%.0f/s, expected ~100); first after %.0f ms, then %.0f/s; %ld input reports, "
+	       "%ld lost on the air (sequence); %ld undecodable, peak %d, rms %.0f (%.1f dBFS), %ld reports dropped; "
+	       "audio in %s\n", frames, seconds, frames / (double)seconds, first_ms,
+	       flowing > 0 ? frames / flowing : 0.0, inputs, gaps, bad, peak, rms,
 	       rms > 0 ? 20 * log10(rms / 32768.0) : -99.0, p->drops, out_path);
 	return frames ? 0 : 1;
+}
+
+static void ds_send_mute(struct pad *p)
+{
+	uint8_t r[78];
+	ds_mute_report(r, p->seq++, p->muted);
+	put_bt_crc(r, 74);
+	pad_write(p, r, sizeof(r));
+}
+
+/* Mic mute button and light, PS5 style: a press toggles; muted = light on and the
+ * pad's mic powered off. The full report this needs silences hid-generic, so every
+ * button, stick and trigger change is written into the pad's event node with the
+ * codes hid-generic used: Android keeps one device with the same key layout. */
+struct mic_meter {
+	OpusDecoder *dec;
+	FILE *out;
+	long frames, bad, samples;
+	double sum2;
+	int peak;
+};
+
+/* One mic report (input 0x31 type 2): decoded to OUT, silence while muted. */
+static void mic_frame(struct pad *p, struct mic_meter *m, const uint8_t *in, ssize_t n)
+{
+	int16_t pcm[OPUS_FRAMES];
+	if (n < 74)
+		return;
+	int got = opus_decode(m->dec, in + 3, 71, pcm, OPUS_FRAMES, 0);
+	if (got <= 0) {
+		m->bad++;
+		return;
+	}
+	m->frames++;
+	if (p->muted)
+		memset(pcm, 0, sizeof(pcm));
+	for (int s = 0; s < got; s++) {
+		int a = pcm[s] < 0 ? -pcm[s] : pcm[s];
+		m->peak = a > m->peak ? a : m->peak;
+		m->sum2 += (double)pcm[s] * pcm[s];
+	}
+	m->samples += got;
+	fwrite(pcm, sizeof(int16_t), (size_t)got, m->out);
+}
+
+static void mic_line(struct pad *p, struct mic_meter *m)
+{
+	double rms = m->samples ? sqrt(m->sum2 / (double)m->samples) : 0;
+	printf("mic: %ld frames/s, peak %d, %.1f dBFS%s%s\n", m->frames, m->peak,
+	       rms > 0 ? 20 * log10(rms / 32768.0) : -99.0, m->bad ? " (undecodable frames)" : "",
+	       p->muted ? " (muted: silence)" : "");
+	m->frames = m->bad = m->samples = 0;
+	m->sum2 = 0;
+	m->peak = 0;
+}
+
+static int cmd_pad(struct pad *p, int seconds, const char *mic_path)
+{
+	if (p->kind != PAD_DUALSENSE)
+		return printf("pad: %s has no mic mute button\n", kind_name(p->kind)), 1;
+	int ev_fd = open_input(p->node, 0);
+	if (ev_fd < 0)
+		return printf("pad: cannot open the pad's event node; not switching to the full report (no input)\n"), 1;
+	struct mic_meter m = {0};
+	int16_t zero[OPUS_FRAMES * 2] = {0};
+	uint8_t silence[OPUS_BYTES];
+	int ns = 0, err = 0;
+	OpusEncoder *enc = NULL;
+	if (mic_path) {
+		m.out = fopen(mic_path, "wb");
+		enc = ds_encoder();
+		m.dec = opus_decoder_create(48000, 1, &err);
+		if (!m.out || !enc || !m.dec || err != OPUS_OK)
+			return printf("pad: mic setup failed (%s)\n", m.out ? "opus" : strerror(errno)), close(ev_fd), 1;
+		ns = opus_encode(enc, zero, OPUS_FRAMES, silence, OPUS_BYTES);
+	}
+	long period = (long)(1e9 * BLOCK / 48000);
+	struct timespec next, tick;
+	uint8_t in[600];
+	struct ds_in last = {0};
+	struct ds_ev ev[DS_MAX_EVENTS];
+	struct input_event ie[DS_MAX_EVENTS];
+	long states = 0, written = 0, presses = 0, lost = 0;
+	struct timespec end;
+	clock_gettime(CLOCK_MONOTONIC, &end);
+	end.tv_sec += seconds;
+	ds_send_mute(p);  /* light off, mic on; the pad now sends its full report */
+	printf("pad: full report on; mic mute button active (light off: mic on)%s\n", mic_path ? "; mic streaming" : "");
+	clock_gettime(CLOCK_MONOTONIC, &next);
+	tick = next;
+	tick.tv_sec++;
+	int rc = 0;
+	while (!seconds || ms_until(&end) > 0) {
+		long wait = seconds && ms_until(&end) < 1000 ? ms_until(&end) : 1000;
+		if (mic_path) {
+			if (!ms_until(&next)) {  /* the mic flows only while 0x36 asks for it, at this pace */
+				ds_send(p, silence, ns, 1);
+				add_ns(&next, period);
+			}
+			if (!ms_until(&tick)) {
+				mic_line(p, &m);
+				tick.tv_sec++;
+			}
+			wait = ms_until(&next) < wait ? ms_until(&next) : wait;
+		}
+		struct pollfd pf = {.fd = p->fd, .events = POLLIN};
+		int pr = poll(&pf, 1, (int)wait);
+		if (pr < 0 && errno != EINTR)
+			break;
+		if (pr > 0 && (pf.revents & (POLLHUP | POLLERR))) {
+			printf("pad: disconnected\n");
+			break;
+		}
+		if (pr <= 0)
+			continue;
+		ssize_t n = read(p->fd, in, sizeof(in));
+		if (n < 0) {
+			if (errno == EAGAIN || errno == EINTR)
+				continue;
+			printf("pad: disconnected (%s)\n", strerror(errno));
+			break;
+		}
+		if (mic_path && n >= 2 && in[0] == 0x31 && (in[1] & 0x0F) == 2) {
+			mic_frame(p, &m, in, n);
+			continue;
+		}
+		int pressed = 0, k = ds_translate(in, n, &last, ev, &pressed);
+		if (!k && !pressed)
+			continue;
+		states++;
+		if (k) {
+			memset(ie, 0, sizeof(ie));
+			for (int i = 0; i < k; i++) {
+				ie[i].type = ev[i].type;
+				ie[i].code = ev[i].code;
+				ie[i].value = ev[i].value;
+			}
+			if (write(ev_fd, ie, sizeof(ie[0]) * (size_t)k) == (ssize_t)(sizeof(ie[0]) * (size_t)k))
+				written += k;
+			else
+				lost += k;
+		}
+		if (pressed) {
+			presses++;
+			p->muted = !p->muted;
+			if (!mic_path)
+				ds_send_mute(p);  /* while the mic streams, every 0x36 carries the light */
+			printf("pad: mic %s\n", p->muted ? "muted (mute light on)" : "on (mute light off)");
+		}
+	}
+	printf("pad: %ld state reports, %ld input events to Android, %ld not written, %ld mute presses; mic %s; "
+	       "%ld output reports dropped\n", states, written, lost, presses, p->muted ? "muted" : "on", p->drops);
+	if (lost)
+		rc = 1;
+	if (mic_path) {
+		for (int i = 0; i < 4; i++)  /* speaker only again: the pad stops sending mic frames */
+			ds_send(p, silence, ns, 0);
+		fclose(m.out);
+		opus_encoder_destroy(enc);
+		opus_decoder_destroy(m.dec);
+	}
+	close(ev_fd);
+	return rc;
 }
 
 int main(int argc, char **argv)
@@ -478,19 +673,20 @@ int main(int argc, char **argv)
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	crc_init();
 	if (argc < 2) {
-		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN]\n", argv[0]);
+		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN] | pad SECONDS [hidrawN]\n",
+			argv[0]);
 		return 2;
 	}
 	if (!strcmp(argv[1], "probe"))
 		return cmd_probe();
-	int is_tone = !strcmp(argv[1], "tone"), is_mic = !strcmp(argv[1], "mic");
-	if (!is_tone && !is_mic) {
+	int is_tone = !strcmp(argv[1], "tone"), is_mic = !strcmp(argv[1], "mic"), is_pad = !strcmp(argv[1], "pad");
+	if (!is_tone && !is_mic && !is_pad) {
 		fprintf(stderr, "unknown command %s\n", argv[1]);
 		return 2;
 	}
 	int seconds = argc > 2 ? atoi(argv[2]) : 3;
-	if (seconds < 1 || seconds > 60) {
-		fprintf(stderr, "SECONDS must be 1..60\n");
+	if (is_pad ? seconds < 0 || seconds > 86400 : seconds < 1 || seconds > 60) {
+		fprintf(stderr, is_pad ? "SECONDS must be 0..86400 (0: until the pad disconnects)\n" : "SECONDS must be 1..60\n");
 		return 2;
 	}
 	if (is_mic && argc < 4) {
@@ -503,12 +699,13 @@ int main(int argc, char **argv)
 		printf("no Bluetooth DualSense or DualShock 4%s%s\n", want ? " at " : "", want ? want : "");
 		return 1;
 	}
-	p.fd = open(p.path, (is_mic ? O_RDWR : O_WRONLY) | O_NONBLOCK | O_CLOEXEC);
+	p.fd = open(p.path, (is_tone ? O_WRONLY : O_RDWR) | O_NONBLOCK | O_CLOEXEC);
 	if (p.fd < 0) {
 		printf("cannot open %s: %s\n", p.path, strerror(errno));
 		return 1;
 	}
-	int rc = is_tone ? cmd_tone(&p, seconds) : cmd_mic(&p, seconds, argv[3]);
+	int rc = is_tone ? cmd_tone(&p, seconds) : is_mic ? cmd_mic(&p, seconds, argv[3])
+		: cmd_pad(&p, seconds, argc > 4 ? argv[4] : NULL);
 	close(p.fd);
 	return rc;
 }

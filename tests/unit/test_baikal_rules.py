@@ -941,15 +941,25 @@ def test_wlanbt_boot_op_skips_the_dirty_marker_only_for_the_boot_step():
 
 
 def test_shipped_tools_are_built_from_committed_sources():
+    # Tools go to system/bin; lib* tools are shared libraries for Android processes
+    # and go to system/lib64 (b309: libbt-vendor). Every ELF in either comes from
+    # tools/<name>/<name>.c through the one build script.
     b = (ROOT / "scripts" / "atv-runtime-tools-build.sh").read_text()
     shipped = b.split('SHIPPED="', 1)[1].split('"', 1)[0].split()
+    tools = sorted(n for n in shipped if not n.startswith("lib"))
+    libs = sorted(n for n in shipped if n.startswith("lib"))
     bins = sorted(p.name for p in (OVERLAY_SYS / "bin").iterdir()
                   if p.is_file() and not p.name.endswith(".sh") and not p.read_bytes().startswith(b"#!"))
-    assert bins == sorted(shipped), (bins, shipped)
+    assert bins == tools, (bins, tools)
+    lib64 = OVERLAY_SYS / "lib64"
+    have = sorted(p.name for p in lib64.iterdir()) if lib64.is_dir() else []
+    assert have == [f"{n}.so" for n in libs], (have, libs)
     for n in shipped:
         assert (REL / "tools" / n / f"{n}.c").is_file(), n
-        head = (OVERLAY_SYS / "bin" / n).read_bytes()[:20]
+        f = lib64 / f"{n}.so" if n.startswith("lib") else OVERLAY_SYS / "bin" / n
+        head = f.read_bytes()[:20]
         assert head[:4] == b"\x7fELF" and head[4] == 2, n  # 64-bit ELF
+        assert head[16] == (3 if n.startswith("lib") else 2), n  # ET_DYN library / ET_EXEC static tool
     assert "-static" in b and "-Werror" in b
 
 
@@ -1520,7 +1530,7 @@ def test_pad_audio_mic_never_runs_without_grabbing_the_pad_input():
     # Mic frames reuse report 0x31; hid-generic would turn them into phantom presses in Android.
     c = PAD_AUDIO.read_text()
     mic = c[c.index("static int cmd_mic("):c.index("int main(")]
-    assert mic.index("grab_input(p->node)") < mic.index("ds_send(p, silence, ns, 1)")
+    assert mic.index("open_input(p->node, 1)") < mic.index("ds_send(p, silence, ns, 1)")
     assert "if (grab < 0)" in mic and "not starting (phantom presses)" in mic
     assert "EVIOCGRAB, 1" in c
 

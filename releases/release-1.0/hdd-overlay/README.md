@@ -14,7 +14,11 @@ Rules:
 - Empty is fine: with no files the archive ships unchanged.
 - Nothing experimental: no CEC/ICC drivers or test tools here until proven on the console (a test checks this).
   Proven tools ship as static binaries built only by `scripts/atv-runtime-tools-build.sh` (its SHIPPED list):
-  `atv-wlanbt-power` and `atv-hci` (Bluetooth, proven on b299).
+  `atv-wlanbt-power` and `atv-hci` (Bluetooth, proven on b299). Shared libraries for Android processes
+  (tools named `lib*`) go to `system/lib64/`, mode 0644: `libbt-vendor.so` (b309, the Bluetooth HAL's
+  vendor library with the pairing gate and sniff off; proven live 2026-12-28). A library here must never
+  replace a base file: the linker searches `/system/lib64` before `/vendor/lib64`, so the same name
+  there wins over the base file (the base library stays at `/vendor/lib64`).
 - Boot order is strict: steps that must finish before the next one, or before the framework starts, run
   with `exec_start` from one ordered list (`atv-bt-power.rc`). No heal or fallback services.
 - Nothing before the first frame may cost more boot time than it must: the frozen start script reboots
