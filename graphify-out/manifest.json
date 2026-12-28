@@ -39,9 +39,9 @@
     "semantic_hash": ""
   },
   "docs/KERNEL-BUILD-TIMING.json": {
-    "mtime": 1798347924.5369122,
-    "seen": 1798349599.200175,
-    "ast_hash": "4f0c8975ed4c14aed6063f946757360a",
+    "mtime": 1798408700.0472717,
+    "seen": 1798429630.411644,
+    "ast_hash": "6688922e8d8e541ac744e493738b5382",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/additional-asset-sources.json": {
@@ -52,22 +52,22 @@
     "ast_empty": true
   },
   "releases/release-1.0/artwork/build-menu-assets.py": {
-    "mtime": 1796614861.948299,
-    "seen": 1797796355.8704152,
-    "ast_hash": "d3504f7a4d996e0010c508682f6a5cc8",
-    "semantic_hash": "d3504f7a4d996e0010c508682f6a5cc8"
+    "mtime": 1798354618.5447257,
+    "seen": 1798429630.411647,
+    "ast_hash": "16a3694b836c622aa09e9bf555db0593",
+    "semantic_hash": ""
   },
   "releases/release-1.0/artwork/build-pro-branding.py": {
-    "mtime": 1798344852.4677238,
-    "seen": 1798349599.20018,
-    "ast_hash": "a2f836b144fd696546ba7fe0301584bf",
+    "mtime": 1798354637.9854755,
+    "seen": 1798429630.411648,
+    "ast_hash": "57a9cbeb7998db639a8dabd427c8bc6c",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/build-slides.py": {
-    "mtime": 1796660172.3543303,
-    "seen": 1797796355.8705,
-    "ast_hash": "3eff227fa683c1222c748b6c510fa748",
-    "semantic_hash": "3eff227fa683c1222c748b6c510fa748"
+    "mtime": 1798354638.0117164,
+    "seen": 1798429630.411649,
+    "ast_hash": "cf683f67f50cf7ec95764717cecac576",
+    "semantic_hash": ""
   },
   "releases/release-1.0/artwork/official-asset-sources.json": {
     "mtime": 1795434653.0,
@@ -77,8 +77,8 @@
     "ast_empty": true
   },
   "releases/release-1.0/artwork/shell-asset-sources.json": {
-    "mtime": 1798347944.393287,
-    "seen": 1798349599.2001832,
+    "mtime": 1798408718.883657,
+    "seen": 1798429630.4116511,
     "ast_hash": "c5945c18670172f428508721f6d99f41",
     "semantic_hash": ""
   },
@@ -95,16 +95,16 @@
     "semantic_hash": "6a4e8e7d34fea743bec5536894d8fb3c"
   },
   "releases/release-1.0/atv_lib/kexec.py": {
-    "mtime": 1795910735.4322472,
-    "seen": 1797796355.8705869,
-    "ast_hash": "00e7bd5c3bd60859847707d678aa741c",
-    "semantic_hash": "00e7bd5c3bd60859847707d678aa741c"
+    "mtime": 1798354637.9773154,
+    "seen": 1798429630.411654,
+    "ast_hash": "1aec1028cbc7d431211fc2267b52d21b",
+    "semantic_hash": ""
   },
   "releases/release-1.0/atv_lib/patch_split.py": {
-    "mtime": 1795489967.894809,
-    "seen": 1797796355.870614,
-    "ast_hash": "9faf71b8081e769a155f4f278cecf5bb",
-    "semantic_hash": "9faf71b8081e769a155f4f278cecf5bb"
+    "mtime": 1798354637.979908,
+    "seen": 1798429630.411655,
+    "ast_hash": "13e1ddf5264e61c8c74fe029c627818c",
+    "semantic_hash": ""
   },
   "releases/release-1.0/atv_lib/payload.py": {
     "mtime": 1795489967.23853,
@@ -119,22 +119,22 @@
     "semantic_hash": "d608d5a597b7aafeb32f785c093b8ba7"
   },
   "releases/release-1.0/build-kexec.py": {
-    "mtime": 1798316578.9650028,
-    "seen": 1798338723.688782,
-    "ast_hash": "21cee78fc06002087e8e659fa968e759",
+    "mtime": 1798357066.4928002,
+    "seen": 1798429630.4116569,
+    "ast_hash": "ec636bef812dcb2c9c77fad5d02eb364",
     "semantic_hash": ""
   },
   "releases/release-1.0/build-payload.py": {
-    "mtime": 1795910239.6784267,
-    "seen": 1797796355.870722,
-    "ast_hash": "961756c5b3f9bab05ad9bebc4b405c28",
-    "semantic_hash": "961756c5b3f9bab05ad9bebc4b405c28"
+    "mtime": 1798354638.0107994,
+    "seen": 1798429630.411658,
+    "ast_hash": "0970c3f80ff87920a379a754ed4648f6",
+    "semantic_hash": ""
   },
   "releases/release-1.0/build-release.py": {
-    "mtime": 1796614883.564656,
-    "seen": 1797796355.8707478,
-    "ast_hash": "1f00b56fe85640b1528e8938ac302050",
-    "semantic_hash": "1f00b56fe85640b1528e8938ac302050"
+    "mtime": 1798354638.010046,
+    "seen": 1798429630.411659,
+    "ast_hash": "78edf9900d02a77b809d455a852e85ae",
+    "semantic_hash": ""
   },
   "releases/release-1.0/bundled-apps-image.json": {
     "mtime": 1795434653.0,
@@ -157,10 +157,10 @@
     "ast_empty": true
   },
   "releases/release-1.0/connectivity/build.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.870799,
-    "ast_hash": "9fcb744cd817966dbc429b6874381969",
-    "semantic_hash": "9fcb744cd817966dbc429b6874381969"
+    "mtime": 1798354638.0055711,
+    "seen": 1798429630.411662,
+    "ast_hash": "1d2416cdfe89ee83db63febc434edc7b",
+    "semantic_hash": ""
   },
   "releases/release-1.0/connectivity/src/org/androidtvps4/connectivity/ConnectivityKeeper.java": {
     "mtime": 1795434653.0,
@@ -175,16 +175,16 @@
     "semantic_hash": "bd20bf7436d4c717839ac9d57655a833"
   },
   "releases/release-1.0/embed-payload.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.870911,
-    "ast_hash": "d4c2ef7bd02371a44be5615a306629ce",
-    "semantic_hash": "d4c2ef7bd02371a44be5615a306629ce"
+    "mtime": 1798354637.9758496,
+    "seen": 1798429630.411665,
+    "ast_hash": "0c39f539dab8c6cd6cb453cb19ca40f1",
+    "semantic_hash": ""
   },
   "releases/release-1.0/export-runtime-source.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.8709362,
-    "ast_hash": "ec5208298a393ac84dd6e6d246209a51",
-    "semantic_hash": "ec5208298a393ac84dd6e6d246209a51"
+    "mtime": 1798354637.9817255,
+    "seen": 1798429630.411666,
+    "ast_hash": "3f74ce43d24b3864bda222532cc58aea",
+    "semantic_hash": ""
   },
   "releases/release-1.0/helpers/memory.c": {
     "mtime": 1795434653.0,
@@ -332,9 +332,9 @@
     "semantic_hash": "f36de67b39ae1e9dca3480efd466fd86"
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.c": {
-    "mtime": 1798316549.6040108,
-    "seen": 1798338723.688819,
-    "ast_hash": "1b9ba3f3e92aa71511592c45a45a5e2f",
+    "mtime": 1798359542.3853633,
+    "seen": 1798429630.4117131,
+    "ast_hash": "a4908b57653b672149e1ff4356a5ba53",
     "semantic_hash": ""
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.h": {
@@ -386,10 +386,10 @@
     "semantic_hash": "6a7dd287a84a62fde08de6c466a655dd"
   },
   "releases/release-1.0/name-overlay/build.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.872043,
-    "ast_hash": "d2154bf1eadd67ea4c0898dd1a919c78",
-    "semantic_hash": "d2154bf1eadd67ea4c0898dd1a919c78"
+    "mtime": 1798354637.9845943,
+    "seen": 1798429630.411721,
+    "ast_hash": "48c1afd797dec0e8653de18beaa8d2b5",
+    "semantic_hash": ""
   },
   "releases/release-1.0/power/android-supervisor.c": {
     "mtime": 1795434653.0,
@@ -398,28 +398,28 @@
     "semantic_hash": "e345da33d76fb92f4de4000824d943cf"
   },
   "releases/release-1.0/prepare-apps.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.8721,
-    "ast_hash": "45b4cb97fb47bd63eb502758eb8b6c98",
-    "semantic_hash": "45b4cb97fb47bd63eb502758eb8b6c98"
+    "mtime": 1798354637.983383,
+    "seen": 1798429630.411722,
+    "ast_hash": "77b7a75a65d40abe7f89b3934a0c681e",
+    "semantic_hash": ""
   },
   "releases/release-1.0/prepare-build.py": {
-    "mtime": 1796608365.319203,
-    "seen": 1797796355.8721259,
-    "ast_hash": "610f092b8417b20f7d2609c6e0cd8ca5",
-    "semantic_hash": "610f092b8417b20f7d2609c6e0cd8ca5"
+    "mtime": 1798354637.9882693,
+    "seen": 1798429630.411723,
+    "ast_hash": "aa9348ac5d58c865dfb301bda218313c",
+    "semantic_hash": ""
   },
   "releases/release-1.0/prepare-runtime.py": {
-    "mtime": 1798343392.4155023,
-    "seen": 1798343969.843942,
-    "ast_hash": "2660bd13afdad7727709ca29d9feb47b",
+    "mtime": 1798354638.0043485,
+    "seen": 1798429630.411724,
+    "ast_hash": "08e9dc241fee3e4c7ed08cf622572d0b",
     "semantic_hash": ""
   },
   "releases/release-1.0/repack-runtime.py": {
-    "mtime": 1796610380.1555176,
-    "seen": 1797796355.872177,
-    "ast_hash": "1a2fca700eef650dc86d36453596abd8",
-    "semantic_hash": "1a2fca700eef650dc86d36453596abd8"
+    "mtime": 1798354637.974985,
+    "seen": 1798429630.411725,
+    "ast_hash": "8c9d34bba1c49bc8c0464e5c0701bd7c",
+    "semantic_hash": ""
   },
   "releases/release-1.0/runtime-additions.json": {
     "mtime": 1796701449.854392,
@@ -573,15 +573,15 @@
     "semantic_hash": "826ddea8b40e19fff1cd1ea9286c5715"
   },
   "releases/release-1.0/source/boot-stage.c": {
-    "mtime": 1798343312.374935,
-    "seen": 1798343969.843967,
-    "ast_hash": "87d79595258350acf0469e1c0912f174",
+    "mtime": 1798408235.8295305,
+    "seen": 1798429630.4117491,
+    "ast_hash": "495611df99a25955e52535686fd086c5",
     "semantic_hash": ""
   },
   "releases/release-1.0/source/build-id.h": {
-    "mtime": 1798347509.1931956,
-    "seen": 1798349599.2002618,
-    "ast_hash": "27e078f9a59fd8f314d7a2410a1b6e87",
+    "mtime": 1798408250.0893154,
+    "seen": 1798429630.4117491,
+    "ast_hash": "20a26ea6274d473fe4dc497eb95b7529",
     "semantic_hash": ""
   },
   "releases/release-1.0/source/display-modes.c": {
@@ -615,9 +615,9 @@
     "semantic_hash": "6bd8842b2f100c98bae25a98ab0d9231"
   },
   "releases/release-1.0/source/install-prebuilt.c": {
-    "mtime": 1798344270.2540107,
-    "seen": 1798349599.200267,
-    "ast_hash": "8e64bc1c587bf4fc04905e5afe52919a",
+    "mtime": 1798408235.8266146,
+    "seen": 1798429630.411755,
+    "ast_hash": "7c6248ffdc3f8360a6724927c53a1699",
     "semantic_hash": ""
   },
   "releases/release-1.0/source/installer-artwork.h": {
@@ -639,16 +639,16 @@
     "semantic_hash": "bf74085f3fb1606f446cc017e695d4f5"
   },
   "releases/release-1.0/source/installer-ui.c": {
-    "mtime": 1798343327.6705847,
-    "seen": 1798343969.843976,
-    "ast_hash": "5e5d8a43366ab2890d1b8b34518cd977",
+    "mtime": 1798408235.8275528,
+    "seen": 1798429630.4117582,
+    "ast_hash": "a3f6652bdf496c8adfe069600a8597db",
     "semantic_hash": ""
   },
   "releases/release-1.0/source/installer-ui.h": {
-    "mtime": 1795592321.4390557,
-    "seen": 1797796355.873226,
-    "ast_hash": "bab04e78bc927ade1fae0855da3e5677",
-    "semantic_hash": "bab04e78bc927ade1fae0855da3e5677"
+    "mtime": 1798404272.467497,
+    "seen": 1798429630.4117591,
+    "ast_hash": "885bdb917889f502fbd5aae19307c295",
+    "semantic_hash": ""
   },
   "releases/release-1.0/source/launch-progress.h": {
     "mtime": 1795434653.0,
@@ -717,34 +717,34 @@
     "semantic_hash": "b842ecd6ba33391d980d30fc375ebc1c"
   },
   "releases/release-1.0/tests/test_bluetooth_adapter.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873568,
-    "ast_hash": "4da9998affcad6900b797b04f8f882c4",
-    "semantic_hash": "4da9998affcad6900b797b04f8f882c4"
+    "mtime": 1798354637.9758182,
+    "seen": 1798429630.4117692,
+    "ast_hash": "4da3ac663d38243f8dbd89549fba425a",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_boot_process.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.8735948,
-    "ast_hash": "2828ea53b6d73681ca74023231364cb6",
-    "semantic_hash": "2828ea53b6d73681ca74023231364cb6"
+    "mtime": 1798354637.978104,
+    "seen": 1798429630.41177,
+    "ast_hash": "3121fb3b8c142048d417a947b249c132",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_copy.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873622,
-    "ast_hash": "bec639daf995bbe7ad59365338382075",
-    "semantic_hash": "bec639daf995bbe7ad59365338382075"
+    "mtime": 1798354637.9742355,
+    "seen": 1798429630.4117708,
+    "ast_hash": "b563f073a24c82d8c26fb8535ce622ad",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_display_modes.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873649,
-    "ast_hash": "08a44b942f51951356b02803f06a5af5",
-    "semantic_hash": "08a44b942f51951356b02803f06a5af5"
+    "mtime": 1798354637.9775283,
+    "seen": 1798429630.411772,
+    "ast_hash": "ef7195445d1a37b9f25e77045c25eaab",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_display_release.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873675,
-    "ast_hash": "adb9fbb022a0bb5a14fe38b205c4b058",
-    "semantic_hash": "adb9fbb022a0bb5a14fe38b205c4b058"
+    "mtime": 1798354637.9793174,
+    "seen": 1798429630.411773,
+    "ast_hash": "f04d240a40502deefd6e2ad6d171a3a2",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_installer.c": {
     "mtime": 1795434653.0,
@@ -753,34 +753,34 @@
     "semantic_hash": "5432c110f80f6cb9f53a2983a3c1c72d"
   },
   "releases/release-1.0/tests/test_installer.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873729,
-    "ast_hash": "2045c23b1f4e8162ae961675c6a5b321",
-    "semantic_hash": "2045c23b1f4e8162ae961675c6a5b321"
+    "mtime": 1798354637.9821885,
+    "seen": 1798429630.4117749,
+    "ast_hash": "aaf4f6603665eab369bb95c96a78c14c",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_installer_ui.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873755,
-    "ast_hash": "fe27fb311fec6b2255880b2a7d98ef04",
-    "semantic_hash": "fe27fb311fec6b2255880b2a7d98ef04"
+    "mtime": 1798408266.8802614,
+    "seen": 1798429630.4117749,
+    "ast_hash": "2e81f5bf4415d284a3cc4a1245bdac6e",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_payload_send.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873782,
-    "ast_hash": "4d23bd1650fd6618cb2c76bf35ded6b6",
-    "semantic_hash": "4d23bd1650fd6618cb2c76bf35ded6b6"
+    "mtime": 1798354637.9864097,
+    "seen": 1798429630.411776,
+    "ast_hash": "08c10d1caef562358eb238214e1af7f7",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_power_cleanup.py": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.873808,
-    "ast_hash": "bcd0cf28ea015d2e32c4a158a2bd54e2",
-    "semantic_hash": "bcd0cf28ea015d2e32c4a158a2bd54e2"
+    "mtime": 1798354637.9742155,
+    "seen": 1798429630.411777,
+    "ast_hash": "e5809e73552013adbaeff033b77b7414",
+    "semantic_hash": ""
   },
   "releases/release-1.0/tests/test_sender_stage.py": {
-    "mtime": 1795592321.5317872,
-    "seen": 1797796355.873835,
-    "ast_hash": "1dc063f160b06b3b8b786c4b4e13e44a",
-    "semantic_hash": "1dc063f160b06b3b8b786c4b4e13e44a"
+    "mtime": 1798404569.7150733,
+    "seen": 1798429630.411778,
+    "ast_hash": "f4312fe0e7217e2079e6d3f79c10cc49",
+    "semantic_hash": ""
   },
   "scripts/android-tv-baikal-quiesce-cell.sh": {
     "mtime": 1796593973.0095842,
@@ -801,10 +801,10 @@
     "semantic_hash": ""
   },
   "scripts/android-tv-build-probe-initramfs.sh": {
-    "mtime": 1796595779.8928988,
-    "seen": 1797796355.87393,
-    "ast_hash": "23eeeeb79f829d8cfe976858d6f50ff2",
-    "semantic_hash": "23eeeeb79f829d8cfe976858d6f50ff2"
+    "mtime": 1798354553.9946735,
+    "seen": 1798429630.411787,
+    "ast_hash": "198f4a2f3ed5678da5118deee9149f69",
+    "semantic_hash": ""
   },
   "scripts/android-tv-console-bust-boot-cache.sh": {
     "mtime": 1795499025.5689101,
@@ -819,10 +819,10 @@
     "semantic_hash": "e77fa27a1e97efa66f2b48e714c6e3a4"
   },
   "scripts/android-tv-console-pull-deep.sh": {
-    "mtime": 1796783311.5198221,
-    "seen": 1797796355.873997,
-    "ast_hash": "96802a9302b222699864f080c760c391",
-    "semantic_hash": "96802a9302b222699864f080c760c391"
+    "mtime": 1798354566.3065412,
+    "seen": 1798429630.4117901,
+    "ast_hash": "6a488862655a36590335a059a9ba438f",
+    "semantic_hash": ""
   },
   "scripts/android-tv-console-pull-screenshots.sh": {
     "mtime": 1796218415.570619,
@@ -831,10 +831,10 @@
     "semantic_hash": "ecb5ef5ca7511f5eea7b6c2459594799"
   },
   "scripts/android-tv-console-set-boot-profile.sh": {
-    "mtime": 1795592321.4237916,
-    "seen": 1797796355.874043,
-    "ast_hash": "3f15bfbb5f36938a0e5597eafd3fc974",
-    "semantic_hash": "3f15bfbb5f36938a0e5597eafd3fc974"
+    "mtime": 1798354553.9953876,
+    "seen": 1798429630.411791,
+    "ast_hash": "ddb9123ef4b35eb904b199ef61cf93a9",
+    "semantic_hash": ""
   },
   "scripts/android-tv-console-verify-boot.sh": {
     "mtime": 1795608851.0540752,
@@ -849,10 +849,10 @@
     "semantic_hash": "6b09025f178a7db5a2cbf75406803e1d"
   },
   "scripts/android-tv-console-wipe-install.sh": {
-    "mtime": 1795592321.4567654,
-    "seen": 1797796355.874109,
-    "ast_hash": "0f15aeaa4ba2f258eece15ce7012ecdc",
-    "semantic_hash": "0f15aeaa4ba2f258eece15ce7012ecdc"
+    "mtime": 1798354553.9955037,
+    "seen": 1798429630.411794,
+    "ast_hash": "1580e90967e1d88075605b5e8f7df1e6",
+    "semantic_hash": ""
   },
   "scripts/android-tv-docker-pkg-only.sh": {
     "mtime": 1795488546.750707,
@@ -861,10 +861,10 @@
     "semantic_hash": "ab9476fabc611640d9f0d4e09ef56fd9"
   },
   "scripts/android-tv-docker-release.sh": {
-    "mtime": 1797473046.9429283,
-    "seen": 1797796355.874153,
-    "ast_hash": "c678fe918f7379bf70d47bb49334ef3c",
-    "semantic_hash": "c678fe918f7379bf70d47bb49334ef3c"
+    "mtime": 1798354553.9958134,
+    "seen": 1798429630.4117959,
+    "ast_hash": "2ba7a998ffb1291efbb7ac4c8be62fe6",
+    "semantic_hash": ""
   },
   "scripts/android-tv-download-pkg.sh": {
     "mtime": 1795451653.0,
@@ -909,10 +909,10 @@
     "semantic_hash": "395874bc8a42c94ec3f1cbbf8ff244fe"
   },
   "scripts/android-tv-install-libssl11-docker.sh": {
-    "mtime": 1795488301.7533827,
-    "seen": 1797796355.874329,
-    "ast_hash": "75b5d93e03a37b5cb131ebd865438be5",
-    "semantic_hash": "75b5d93e03a37b5cb131ebd865438be5"
+    "mtime": 1798354553.99616,
+    "seen": 1798429630.4118028,
+    "ast_hash": "dabe66fa55f8f4d97d599424abec352b",
+    "semantic_hash": ""
   },
   "scripts/android-tv-k1a-prepare-assets.sh": {
     "mtime": 1796797824.851676,
@@ -921,9 +921,9 @@
     "semantic_hash": "446ce08e1123524391a9b4bf92d8017d"
   },
   "scripts/android-tv-kernel-baikal-build.sh": {
-    "mtime": 1797819743.6569266,
-    "seen": 1797823795.673055,
-    "ast_hash": "e5159895d495745e2bddfbc22decaaf3",
+    "mtime": 1798354553.9966397,
+    "seen": 1798429630.411804,
+    "ast_hash": "39944c479ce5d8301d89f9c00b5983fa",
     "semantic_hash": ""
   },
   "scripts/android-tv-kernel-build-wait-hint.sh": {
@@ -945,10 +945,10 @@
     "semantic_hash": "d618cca95a431577a9ad9b313c6e40fe"
   },
   "scripts/android-tv-kernel-verify-bzImage.sh": {
-    "mtime": 1796217546.6299655,
-    "seen": 1797796355.87446,
-    "ast_hash": "0b0b5836cf2f9c9ece6ccced1c831fb0",
-    "semantic_hash": "0b0b5836cf2f9c9ece6ccced1c831fb0"
+    "mtime": 1798354553.9969382,
+    "seen": 1798429630.411809,
+    "ast_hash": "cae889ca19bfab417e415a73dfbf365a",
+    "semantic_hash": ""
   },
   "scripts/android-tv-link-linux-pro-shared.sh": {
     "mtime": 1795488529.7808182,
@@ -1005,9 +1005,9 @@
     "semantic_hash": "1221ea8773dc3d65d5529f94b7a3212a"
   },
   "scripts/android-tv-upload-pkg.sh": {
-    "mtime": 1798345848.2122552,
-    "seen": 1798349599.200325,
-    "ast_hash": "106e9e7110a57a65ba0fb9a814b2d27d",
+    "mtime": 1798409974.1050222,
+    "seen": 1798429630.411817,
+    "ast_hash": "2f0d26406cda6ab1a5ebeabcbca9d092",
     "semantic_hash": ""
   },
   "scripts/android-tv-verify-hdd-only.sh": {
@@ -1035,10 +1035,10 @@
     "semantic_hash": ""
   },
   "scripts/lib/atv-build-live.sh": {
-    "mtime": 1795485552.0,
-    "seen": 1797796355.874801,
-    "ast_hash": "c8f43d26f22eabe3b6e49ac389ddca91",
-    "semantic_hash": "c8f43d26f22eabe3b6e49ac389ddca91"
+    "mtime": 1798354554.0017142,
+    "seen": 1798429630.411835,
+    "ast_hash": "0b8ee916a52370bf5b0d8315676bfcfa",
+    "semantic_hash": ""
   },
   "scripts/lib/atv-bzimage-initrd-max.py": {
     "mtime": 1795593835.9120057,
@@ -1047,22 +1047,22 @@
     "semantic_hash": "1c0ed46042ef7a98e613ba4fb7e0100f"
   },
   "scripts/lib/atv-docker-volumes.sh": {
-    "mtime": 1795488543.7959867,
-    "seen": 1797796355.8748531,
-    "ast_hash": "be88f55196499d53151386d8452ff97f",
-    "semantic_hash": "be88f55196499d53151386d8452ff97f"
+    "mtime": 1798354554.002198,
+    "seen": 1798429630.411838,
+    "ast_hash": "37657545f8050d3d5a924aff59bd61c4",
+    "semantic_hash": ""
   },
   "scripts/lib/atv-kernel-crashniels-tree.sh": {
-    "mtime": 1796701753.6895638,
-    "seen": 1797796355.8748832,
-    "ast_hash": "e63b98e4aaadda3cd218c7286a75bd18",
-    "semantic_hash": "e63b98e4aaadda3cd218c7286a75bd18"
+    "mtime": 1798354554.0023592,
+    "seen": 1798429630.411838,
+    "ast_hash": "77df3b1f7e0c8b6adbc6806cb1a78896",
+    "semantic_hash": ""
   },
   "scripts/lib/atv-kernel-patch-flow.sh": {
-    "mtime": 1796699989.8131175,
-    "seen": 1797796355.8749068,
-    "ast_hash": "2862fcd6663203d3ceb74f0f8be567f5",
-    "semantic_hash": "2862fcd6663203d3ceb74f0f8be567f5"
+    "mtime": 1798354554.0030754,
+    "seen": 1798429630.411839,
+    "ast_hash": "e483bc1f504a0949aff2c27db82df21c",
+    "semantic_hash": ""
   },
   "scripts/lib/atv-kernel-timing.sh": {
     "mtime": 1796709211.4192312,
@@ -1071,70 +1071,70 @@
     "semantic_hash": "22049ca4a7ef86a812313eb634724a67"
   },
   "scripts/lib/atv-payload-preflight.sh": {
-    "mtime": 1796698074.4828372,
-    "seen": 1797796355.874957,
-    "ast_hash": "a99166b915984ad8386d4eb5d8c3a57b",
-    "semantic_hash": "a99166b915984ad8386d4eb5d8c3a57b"
+    "mtime": 1798354554.0039885,
+    "seen": 1798429630.411841,
+    "ast_hash": "248a3cb7d180b5e6413f30b925a853a1",
+    "semantic_hash": ""
   },
   "scripts/lib/atv-repack-prereqs.sh": {
-    "mtime": 1795487792.0,
-    "seen": 1797796355.8749819,
-    "ast_hash": "bc8ca9e698d9eece7edc475bcf0bc8e0",
-    "semantic_hash": "bc8ca9e698d9eece7edc475bcf0bc8e0"
+    "mtime": 1798354554.004559,
+    "seen": 1798429630.411841,
+    "ast_hash": "3560331490ce52ac6732aa0358f0b06c",
+    "semantic_hash": ""
   },
   "scripts/lib/atv-runtime-preflight.sh": {
-    "mtime": 1796598278.9606206,
-    "seen": 1797796355.875006,
-    "ast_hash": "01144a00a6b7a07bbf86598cb0e4670b",
-    "semantic_hash": "01144a00a6b7a07bbf86598cb0e4670b"
+    "mtime": 1798354554.0051324,
+    "seen": 1798429630.411842,
+    "ast_hash": "d3de26e0e11d242ccba600e0dea1a0dc",
+    "semantic_hash": ""
   },
   "scripts/lib/docker-debian-image.sh": {
-    "mtime": 1795592321.4077756,
-    "seen": 1797796355.875031,
-    "ast_hash": "718114d3939ca416c9ac6ab79e417482",
-    "semantic_hash": "718114d3939ca416c9ac6ab79e417482"
+    "mtime": 1798354554.0054839,
+    "seen": 1798429630.411843,
+    "ast_hash": "c863856ddb1eff028fab6570459ed2f1",
+    "semantic_hash": ""
   },
   "scripts/lib/docker-env.sh": {
-    "mtime": 1795488006.4772065,
-    "seen": 1797796355.875055,
-    "ast_hash": "3d1acfd065aae8d4e658c76b8b0d98f0",
-    "semantic_hash": "3d1acfd065aae8d4e658c76b8b0d98f0"
+    "mtime": 1798354554.0058575,
+    "seen": 1798429630.411844,
+    "ast_hash": "69f9c099cb231f56ccaf73c74aced068",
+    "semantic_hash": ""
   },
   "scripts/lib/docker-incontainer-bootstrap.sh": {
-    "mtime": 1796699992.8650765,
-    "seen": 1797796355.8750799,
-    "ast_hash": "28a57a69bc67b6ef381f3464bf48531a",
-    "semantic_hash": "28a57a69bc67b6ef381f3464bf48531a"
+    "mtime": 1798354554.0060248,
+    "seen": 1798429630.411844,
+    "ast_hash": "f0d9e75e0e4600fe615f8807980d97c5",
+    "semantic_hash": ""
   },
   "scripts/lib/docker-ubuntu-build-image.sh": {
-    "mtime": 1796699991.5687523,
-    "seen": 1797796355.8751051,
-    "ast_hash": "c834563ef06e7e5da63d37319c7eeb6e",
-    "semantic_hash": "c834563ef06e7e5da63d37319c7eeb6e"
+    "mtime": 1798354554.0063949,
+    "seen": 1798429630.4118452,
+    "ast_hash": "e348e4335c2ef7af44e6d6ea33c7cb8d",
+    "semantic_hash": ""
   },
   "scripts/lib/macos-brew.sh": {
-    "mtime": 1795937155.957814,
-    "seen": 1797796355.8751302,
-    "ast_hash": "7b23ba30ac5c61ebf627587ad6572cbc",
-    "semantic_hash": "7b23ba30ac5c61ebf627587ad6572cbc"
+    "mtime": 1798354554.0067225,
+    "seen": 1798429630.411846,
+    "ast_hash": "2aeddf4a584968efa7bafeda716a12e0",
+    "semantic_hash": ""
   },
   "scripts/lib/ps4-android-log-inventory.sh": {
-    "mtime": 1796613924.4685047,
-    "seen": 1797796355.875155,
-    "ast_hash": "ef0a09e46f099621f9edb0e0dc857ae5",
-    "semantic_hash": "ef0a09e46f099621f9edb0e0dc857ae5"
+    "mtime": 1798354553.9994297,
+    "seen": 1798429630.4118469,
+    "ast_hash": "78b4a21b96fa568658fcc0c02ffba108",
+    "semantic_hash": ""
   },
   "scripts/lib/repo-path.sh": {
-    "mtime": 1795937156.1198194,
-    "seen": 1797796355.875179,
-    "ast_hash": "c92703062e2a3534840748bf35234767",
-    "semantic_hash": "c92703062e2a3534840748bf35234767"
+    "mtime": 1798354554.0070329,
+    "seen": 1798429630.4118478,
+    "ast_hash": "23ddfba21a2bb01d2956a3e4882420b9",
+    "semantic_hash": ""
   },
   "scripts/lib/split-git-patch.py": {
-    "mtime": 1795592321.0966492,
-    "seen": 1797796355.8752031,
-    "ast_hash": "af11ee2f5a8edf14cb338f6742b11b8b",
-    "semantic_hash": "af11ee2f5a8edf14cb338f6742b11b8b"
+    "mtime": 1798354638.01369,
+    "seen": 1798429630.411849,
+    "ast_hash": "4e03c1fabd0d1e847841486dabac2c6a",
+    "semantic_hash": ""
   },
   "scripts/macos-brew-path.sh": {
     "mtime": 1795937155.9689562,
@@ -1161,16 +1161,16 @@
     "semantic_hash": "0a05af81ec42d8a75590118b002d4d39"
   },
   "scripts/macos-install-gh.sh": {
-    "mtime": 1796782637.5620222,
-    "seen": 1797796355.875316,
-    "ast_hash": "5f011aeaa077c0111acada5fa67317fd",
-    "semantic_hash": "5f011aeaa077c0111acada5fa67317fd"
+    "mtime": 1798354554.0002933,
+    "seen": 1798429630.411853,
+    "ast_hash": "32110c006d8959b78dd6db13531598f4",
+    "semantic_hash": ""
   },
   "scripts/macos-install-homebrew.sh": {
-    "mtime": 1796782592.546354,
-    "seen": 1797796355.875338,
-    "ast_hash": "1e8d3382ce969f33db1b2bdef3fb51db",
-    "semantic_hash": "1e8d3382ce969f33db1b2bdef3fb51db"
+    "mtime": 1798354554.0007997,
+    "seen": 1798429630.411854,
+    "ast_hash": "08741535365e3ac7f403abf7f10dcaba",
+    "semantic_hash": ""
   },
   "scripts/macos-install-ripgrep.sh": {
     "mtime": 1795937156.1399865,
@@ -1191,22 +1191,22 @@
     "semantic_hash": "0bab55542777964cb99272ddd203aa4e"
   },
   "scripts/run-unit-tests.sh": {
-    "mtime": 1795491343.2446084,
-    "seen": 1797796355.875424,
-    "ast_hash": "1367ca1772196e453e09414b1250272f",
-    "semantic_hash": "1367ca1772196e453e09414b1250272f"
+    "mtime": 1798354554.0013795,
+    "seen": 1798429630.411859,
+    "ast_hash": "e523f70ebf6caf9cc26229d50777a5aa",
+    "semantic_hash": ""
   },
   "tests/unit/test_atv_lib_kexec.py": {
-    "mtime": 1795491363.7670653,
-    "seen": 1797796355.875446,
-    "ast_hash": "06211529f9021ced8068dd832de7d78a",
-    "semantic_hash": "06211529f9021ced8068dd832de7d78a"
+    "mtime": 1798354638.015089,
+    "seen": 1798429630.41186,
+    "ast_hash": "bdc1b353e7d9ae12f3e76df899ab7299",
+    "semantic_hash": ""
   },
   "tests/unit/test_atv_lib_misc.py": {
-    "mtime": 1795491371.6041527,
-    "seen": 1797796355.875471,
-    "ast_hash": "24d2f62f442d0a4a35d1680410d07af3",
-    "semantic_hash": "24d2f62f442d0a4a35d1680410d07af3"
+    "mtime": 1798354638.015884,
+    "seen": 1798429630.411861,
+    "ast_hash": "ebefad39a1e82c67930509425a4f9bc2",
+    "semantic_hash": ""
   },
   "tools/bin/brew": {
     "mtime": 1795937156.029909,
@@ -1269,9 +1269,9 @@
     "semantic_hash": ""
   },
   "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md": {
-    "mtime": 1798349406.362985,
-    "seen": 1798349599.200373,
-    "ast_hash": "c10604fe38172772bd73de48a31e05d1",
+    "mtime": 1798415561.937391,
+    "seen": 1798429630.411873,
+    "ast_hash": "dcfd1d6b777811f29666e2708dc1cd30",
     "semantic_hash": ""
   },
   "docs/BAIKAL-BOOT-LOGGING.md": {
@@ -1287,9 +1287,9 @@
     "semantic_hash": ""
   },
   "docs/BAIKAL-PRO-ANDROID-ROADMAP.md": {
-    "mtime": 1798349571.4171963,
-    "seen": 1798349599.200376,
-    "ast_hash": "491f85330edc415749550895303d9021",
+    "mtime": 1798429588.5352407,
+    "seen": 1798429630.411875,
+    "ast_hash": "1bffcc043b7f30f71d4a1b248f5190c5",
     "semantic_hash": ""
   },
   "docs/BAIKAL-PRO-KERNEL-BLOCKER.md": {
@@ -1521,8 +1521,8 @@
     "semantic_hash": ""
   },
   "branding/icon-official-assets-v6.png": {
-    "mtime": 1798347944.3881712,
-    "seen": 1798349599.200414,
+    "mtime": 1798408718.8789349,
+    "seen": 1798429630.411913,
     "ast_hash": "384fd7db0cf0fb9a019e3fcf7faf5f62",
     "semantic_hash": ""
   },
@@ -1593,14 +1593,14 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/icon0.png": {
-    "mtime": 1798347939.1089492,
-    "seen": 1798349599.200426,
+    "mtime": 1798408713.6210673,
+    "seen": 1798429630.411925,
     "ast_hash": "384fd7db0cf0fb9a019e3fcf7faf5f62",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/pic0.png": {
-    "mtime": 1798347940.819655,
-    "seen": 1798349599.200427,
+    "mtime": 1798408715.2981815,
+    "seen": 1798429630.411926,
     "ast_hash": "62aa7d51f41ee4272f3b4604d09c57f9",
     "semantic_hash": ""
   },
@@ -1611,8 +1611,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/pic1.png": {
-    "mtime": 1798347941.6599798,
-    "seen": 1798349599.200429,
+    "mtime": 1798408716.106996,
+    "seen": 1798429630.4119282,
     "ast_hash": "62aa7d51f41ee4272f3b4604d09c57f9",
     "semantic_hash": ""
   },
@@ -1623,8 +1623,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/pkg-launch-backdrop.png": {
-    "mtime": 1798347939.995044,
-    "seen": 1798349599.200432,
+    "mtime": 1798408714.493231,
+    "seen": 1798429630.4119308,
     "ast_hash": "4c0253ed6f009c808451b030a68769a2",
     "semantic_hash": ""
   },
@@ -1647,8 +1647,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/ps4-pro-mark.png": {
-    "mtime": 1798347938.7324386,
-    "seen": 1798349599.200438,
+    "mtime": 1798408713.239134,
+    "seen": 1798429630.411936,
     "ast_hash": "022dca6f1c8f078c77f7d242fa8fe818",
     "semantic_hash": ""
   },
@@ -1659,14 +1659,14 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/ps4-pro-official.png": {
-    "mtime": 1798347944.0824792,
-    "seen": 1798349599.2004402,
+    "mtime": 1798408718.5461118,
+    "seen": 1798429630.411938,
     "ast_hash": "022dca6f1c8f078c77f7d242fa8fe818",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/ps4-pro-pill-official.png": {
-    "mtime": 1798347938.7588956,
-    "seen": 1798349599.2004411,
+    "mtime": 1798408713.2699099,
+    "seen": 1798429630.4119391,
     "ast_hash": "0a71d13d2ec697b853a64aa3171f841a",
     "semantic_hash": ""
   },
@@ -1683,8 +1683,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-0.png": {
-    "mtime": 1798347942.0571923,
-    "seen": 1798349599.200444,
+    "mtime": 1798408716.5149906,
+    "seen": 1798429630.411943,
     "ast_hash": "552c3e072f40e68b1e06c5fd4789689e",
     "semantic_hash": ""
   },
@@ -1701,8 +1701,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-1.png": {
-    "mtime": 1798347942.8605113,
-    "seen": 1798349599.200448,
+    "mtime": 1798408717.3101933,
+    "seen": 1798429630.411946,
     "ast_hash": "aacfe3ae49d9bb20d396cb4252dbc784",
     "semantic_hash": ""
   },
@@ -1719,8 +1719,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-2.png": {
-    "mtime": 1798347943.6330214,
-    "seen": 1798349599.2004511,
+    "mtime": 1798408718.0862355,
+    "seen": 1798429630.41195,
     "ast_hash": "49fdf9379e2f3a3c0a2b230098057702",
     "semantic_hash": ""
   },
@@ -1737,8 +1737,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-3.png": {
-    "mtime": 1798347944.0802743,
-    "seen": 1798349599.200455,
+    "mtime": 1798408718.5444944,
+    "seen": 1798429630.411953,
     "ast_hash": "b7c8859a9c17fa3d4066a1ba5f25a34e",
     "semantic_hash": ""
   },
@@ -1779,9 +1779,9 @@
     "semantic_hash": ""
   },
   "scripts/fix-shared-permissions.sh": {
-    "mtime": 1798312206.8324397,
-    "seen": 1798338723.688926,
-    "ast_hash": "45d3a0f1c7afe1429346de5f983e62e3",
+    "mtime": 1798354553.9974155,
+    "seen": 1798429630.411832,
+    "ast_hash": "0725021c96c0072b7ded660b061b6c9c",
     "semantic_hash": ""
   },
   "scripts/graph-add-discoveries.py": {
@@ -1803,9 +1803,9 @@
     "semantic_hash": ""
   },
   "apps/tv-shims/crop_wordmark.py": {
-    "mtime": 1798325930.2722843,
-    "seen": 1798338723.688755,
-    "ast_hash": "a0f0db2e496ccaeb129f95d8d9817769",
+    "mtime": 1798354637.98071,
+    "seen": 1798429630.411633,
+    "ast_hash": "49c9f7af6a587d1f2e68495b2ad30c44",
     "semantic_hash": ""
   },
   "apps/tv-shims/fetch-icons.sh": {
@@ -1827,9 +1827,9 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/build-std-branding.py": {
-    "mtime": 1798328395.1290748,
-    "seen": 1798338723.6887732,
-    "ast_hash": "e207e13208c3cf0815b04ee2bdc4571e",
+    "mtime": 1798354638.0109384,
+    "seen": 1798429630.411649,
+    "ast_hash": "e7ac86f5971c5f818cdcacfe0692d18d",
     "semantic_hash": ""
   },
   "scripts/atv-diff-vs-known-good.sh": {
@@ -1839,9 +1839,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_baikal_rules.py": {
-    "mtime": 1798349441.804047,
-    "seen": 1798349599.200364,
-    "ast_hash": "31aac5765a89c34e4e2039e22f683b4e",
+    "mtime": 1798429502.8859713,
+    "seen": 1798429630.4118621,
+    "ast_hash": "1b241ae4863e22fa5cbe670b86a42816",
     "semantic_hash": ""
   },
   "tests/unit/test_tv_shims_and_graph.py": {
@@ -1905,27 +1905,27 @@
     "semantic_hash": ""
   },
   "docs/BAIKAL-WHAT-WORKS.md": {
-    "mtime": 1798349385.4555311,
-    "seen": 1798349599.2003782,
-    "ast_hash": "e27b7585374210254eb61756a3b3a7fd",
+    "mtime": 1798429570.589548,
+    "seen": 1798429630.4118772,
+    "ast_hash": "538e1de8c14c59edf5f36396f7a08121",
     "semantic_hash": ""
   },
   "scripts/atv-build-k1.sh": {
-    "mtime": 1798348333.4142106,
-    "seen": 1798349599.2003279,
-    "ast_hash": "574bb6bab79e3fe5698456bfc46dd384",
+    "mtime": 1798353670.88937,
+    "seen": 1798429630.4118211,
+    "ast_hash": "53efe595896b322554ab47c9b6859d59",
     "semantic_hash": ""
   },
   "scripts/atv-initramfs-drop.py": {
-    "mtime": 1798341173.1502185,
-    "seen": 1798343969.844037,
-    "ast_hash": "e9f01bb2665d2361b8d0d529cfdefb80",
+    "mtime": 1798354637.9804935,
+    "seen": 1798429630.4118242,
+    "ast_hash": "9cd890cc0309bd0c5634cbf05abfadd4",
     "semantic_hash": ""
   },
   "releases/release-1.0/hdd-overlay/system/bin/atv-wifi-handoff.sh": {
-    "mtime": 1798347646.0043013,
-    "seen": 1798349599.2001998,
-    "ast_hash": "d8b4dcee92963c556e16040633af7a27",
+    "mtime": 1798400932.0140283,
+    "seen": 1798429630.411684,
+    "ast_hash": "0b26107afc29fed38caceaae38f4627a",
     "semantic_hash": ""
   },
   "releases/release-1.0/kernel/modules/atv_wifi_netns.c": {
@@ -1946,12 +1946,6 @@
     "ast_hash": "cbf3e16e5eb3fc735977186bfe7952d8",
     "semantic_hash": ""
   },
-  "scripts/atv-cec-remote-build.sh": {
-    "mtime": 1798347034.8968413,
-    "seen": 1798349599.2003279,
-    "ast_hash": "8a2e97b8adefdff1077475aa6327a842",
-    "semantic_hash": ""
-  },
   "scripts/atv-hdd-overlay.py": {
     "mtime": 1798344896.2984207,
     "seen": 1798349599.20033,
@@ -1959,27 +1953,261 @@
     "semantic_hash": ""
   },
   "scripts/atv-runtime-modules-build.sh": {
-    "mtime": 1798346682.1213915,
-    "seen": 1798349599.200332,
-    "ast_hash": "53ceafd1ae75ef8170b1d89ecfc7a47a",
+    "mtime": 1798383942.9172146,
+    "seen": 1798429630.411828,
+    "ast_hash": "ee6bf058036845daf4b63192a601b530",
     "semantic_hash": ""
   },
   "scripts/atv-secret-scan.sh": {
-    "mtime": 1798349433.0453868,
-    "seen": 1798349599.200333,
-    "ast_hash": "440fe0725cb8dd22feb47ab24850dbba",
+    "mtime": 1798396593.0581918,
+    "seen": 1798429630.41183,
+    "ast_hash": "ea5e8b214cd3df3842f6a356be8d392c",
     "semantic_hash": ""
   },
   "scripts/ps4-android-reboot.sh": {
-    "mtime": 1798349292.7152524,
-    "seen": 1798349599.2003598,
-    "ast_hash": "44c89cdf452f9664c5845a0007539584",
+    "mtime": 1798387625.600638,
+    "seen": 1798429630.411857,
+    "ast_hash": "91d7f470ceb77eb5c9a1ea6937909993",
     "semantic_hash": ""
   },
   "releases/release-1.0/hdd-overlay/README.md": {
-    "mtime": 1798349385.4561138,
-    "seen": 1798349599.2004008,
-    "ast_hash": "f44fb14ae1b90b16687c3e46951f7232",
+    "mtime": 1798422405.1701298,
+    "seen": 1798429630.4118998,
+    "ast_hash": "8794c7261aa496c210d61f0d16ffa2fe",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay-staging/system/bin/atv-dns-autofix.sh": {
+    "mtime": 1798353883.5486975,
+    "seen": 1798429630.4116669,
+    "ast_hash": "ece4699a7bcbe1c6c5bdc67b75c00d15",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-audio-loopback.sh": {
+    "mtime": 1798401050.7678452,
+    "seen": 1798429630.411668,
+    "ast_hash": "8021f7e84b3e8047be66ae5a28ac8aee",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-audio-out.sh": {
+    "mtime": 1798429474.0889294,
+    "seen": 1798429630.411669,
+    "ast_hash": "f915c56780c86cecf00aa7db081d6d24",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-boot-report.sh": {
+    "mtime": 1798404501.4715765,
+    "seen": 1798429630.41167,
+    "ast_hash": "55a7afcb5232d3e10de021d9cdf08b9f",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-boot-times.sh": {
+    "mtime": 1798404181.194462,
+    "seen": 1798429630.411671,
+    "ast_hash": "a49e1ad7938c955feec29b0e3292000d",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-bt-components": {
+    "mtime": 1798396245.4741287,
+    "seen": 1798429630.411671,
+    "ast_hash": "f463218d1f508021a3c6de054c02c7b1",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-bt-power.sh": {
+    "mtime": 1798383455.1592886,
+    "seen": 1798429630.411672,
+    "ast_hash": "43c74be837d67bae8a0f4742e26b3216",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-bt-status.sh": {
+    "mtime": 1798400993.4856415,
+    "seen": 1798429630.411673,
+    "ast_hash": "c443e8bb28b9df2c70c05724ec1efe92",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-console.sh": {
+    "mtime": 1798389863.2908323,
+    "seen": 1798429630.411674,
+    "ast_hash": "b80073c6c2ccfc73c27a3a29e8405a91",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-hid-policy.sh": {
+    "mtime": 1798425280.5483499,
+    "seen": 1798429630.411674,
+    "ast_hash": "a1d4ec700e3f87cc5d7ab6f406480f35",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-kmsg.sh": {
+    "mtime": 1798400897.665076,
+    "seen": 1798429630.411675,
+    "ast_hash": "4256b7d892c7abbaaad03db229d20710",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-log": {
+    "mtime": 1798414578.4610221,
+    "seen": 1798429630.411676,
+    "ast_hash": "a2a5d94749295075bc892553531c0d45",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-logbuf.sh": {
+    "mtime": 1798393444.8917372,
+    "seen": 1798429630.411677,
+    "ast_hash": "8fc94fecfb162355641290631dac0b4c",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-net-status.sh": {
+    "mtime": 1798383965.906721,
+    "seen": 1798429630.4116778,
+    "ast_hash": "3891f8478afcf4f630fb2cab7572d95d",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-run": {
+    "mtime": 1798395967.802862,
+    "seen": 1798429630.4116821,
+    "ast_hash": "db85e1a0dbe3de5dea2d8616d61583e4",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-storage.sh": {
+    "mtime": 1798415456.553043,
+    "seen": 1798429630.411683,
+    "ast_hash": "6871ddc4b81d05777d31ee2ffe79068d",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-wifi-powersave.sh": {
+    "mtime": 1798355773.5856783,
+    "seen": 1798429630.4116852,
+    "ast_hash": "78cc240d77ae11a71c954ea1e43233d1",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/vendor/brtdtv/mount.sh": {
+    "mtime": 1798404501.446325,
+    "seen": 1798429630.4116852,
+    "ast_hash": "c5e7ae1754cbbabcc56768b2b9dace66",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/vendor/brtdtv/tweaks.sh": {
+    "mtime": 1798404501.434785,
+    "seen": 1798429630.411686,
+    "ast_hash": "8c1fe0f7c71e7b917433b9acfec74765",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/vendor/brtdtv/tweaks2.sh": {
+    "mtime": 1798408361.8557377,
+    "seen": 1798429630.411687,
+    "ast_hash": "ef38703736e3ebd04308c79ae2689529",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/kernel/modules/atv_wifi_stainfo.c": {
+    "mtime": 1798349803.8869517,
+    "seen": 1798429630.4116979,
+    "ast_hash": "270f125c63193666352cafa2a063ce25",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tools/atv-hci/atv-hci.c": {
+    "mtime": 1798383095.4212942,
+    "seen": 1798429630.4117792,
+    "ast_hash": "c1c41cb9087a3ce2d218f33d25054c70",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tools/atv-pad-audio/atv-pad-audio.c": {
+    "mtime": 1798428730.163895,
+    "seen": 1798429630.411781,
+    "ast_hash": "d013baf40e77372310c597d8b7172210",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tools/atv-pad-audio/ds-pad.h": {
+    "mtime": 1798421822.5123699,
+    "seen": 1798429630.4117818,
+    "ast_hash": "1a71712fe022156a2391e7aca9a82b53",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tools/atv-wlanbt-power/atv-wlanbt-power.c": {
+    "mtime": 1798383095.4211047,
+    "seen": 1798429630.411783,
+    "ast_hash": "e32ff0f1f76758095741c29964b68a08",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tools/libbt-vendor/libbt-vendor.c": {
+    "mtime": 1798420540.3714905,
+    "seen": 1798429630.411784,
+    "ast_hash": "6c551d58f2221d1bc5e53eab4eaf8f45",
+    "semantic_hash": ""
+  },
+  "scripts/android-tv-extract-native-libs.sh": {
+    "mtime": 1798385047.6235898,
+    "seen": 1798429630.411799,
+    "ast_hash": "ba8dcafab0180d45b7f6ba557492402c",
+    "semantic_hash": ""
+  },
+  "scripts/atv-boot-timing.sh": {
+    "mtime": 1798398378.0256782,
+    "seen": 1798429630.41182,
+    "ast_hash": "6dbaac0e9bc2620f71c969d9bba0aa46",
+    "semantic_hash": ""
+  },
+  "scripts/atv-google-check.sh": {
+    "mtime": 1798353904.9304838,
+    "seen": 1798429630.411823,
+    "ast_hash": "77ceef8f3c5f7f33a4f04a976fe524ed",
+    "semantic_hash": ""
+  },
+  "scripts/atv-lint.sh": {
+    "mtime": 1798383446.3785856,
+    "seen": 1798429630.411825,
+    "ast_hash": "00ab0f016a51cc5eb991ec36cf59bf99",
+    "semantic_hash": ""
+  },
+  "scripts/atv-overlay-stage-test.sh": {
+    "mtime": 1798425424.2420635,
+    "seen": 1798429630.411826,
+    "ast_hash": "2ff6b11cd79abeea1323f65ba1c77afe",
+    "semantic_hash": ""
+  },
+  "scripts/atv-pull-boot-logs.sh": {
+    "mtime": 1798402339.2842436,
+    "seen": 1798429630.4118268,
+    "ast_hash": "a366af2704aec165f263df66f61bf132",
+    "semantic_hash": ""
+  },
+  "scripts/atv-remote.sh": {
+    "mtime": 1798353904.9007468,
+    "seen": 1798429630.4118268,
+    "ast_hash": "037d05e68b103ce2f307462ec9ed8ada",
+    "semantic_hash": ""
+  },
+  "scripts/atv-runtime-tools-build.sh": {
+    "mtime": 1798421380.9304128,
+    "seen": 1798429630.411829,
+    "ast_hash": "37e73a4c8ef7507ea571cee0871a2022",
+    "semantic_hash": ""
+  },
+  "scripts/atv-upload-progress.sh": {
+    "mtime": 1798401951.5909753,
+    "seen": 1798429630.4118311,
+    "ast_hash": "64666ddc66f2afadc7a1e5f19596613e",
+    "semantic_hash": ""
+  },
+  "scripts/lib/atv-console-hosts.sh": {
+    "mtime": 1798401951.5891228,
+    "seen": 1798429630.4118369,
+    "ast_hash": "7906291abd92000a4261f3e0853bb97c",
+    "semantic_hash": ""
+  },
+  "tests/unit/test_bt_vendor_gate.py": {
+    "mtime": 1798422343.727085,
+    "seen": 1798429630.4118621,
+    "ast_hash": "e3c31f5ae25d4dbed60336761b74d263",
+    "semantic_hash": ""
+  },
+  "tests/unit/test_pad_mute.py": {
+    "mtime": 1798422305.41368,
+    "seen": 1798429630.411863,
+    "ast_hash": "3132dc9b9dc9e8410e018be4df37c5f5",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay-staging/README.md": {
+    "mtime": 1798383382.378682,
+    "seen": 1798429630.4118998,
+    "ast_hash": "434bc1b06c9fd2cf2d1b83d648c67488",
     "semantic_hash": ""
   }
 }
