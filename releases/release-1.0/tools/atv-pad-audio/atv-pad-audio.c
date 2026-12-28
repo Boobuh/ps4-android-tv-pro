@@ -30,6 +30,12 @@
  *                                              pad disconnects; with OUT the mic
  *                                              too (s16le 48 kHz mono, silence
  *                                              while muted) + a level line a second
+ *   atv-pad-audio speaker [hidrawN]            stream s16le 48 kHz stereo from
+ *                                              stdin to the DualSense speaker
+ *   atv-pad-audio router [hidrawN]             drain the snd-aloop loopback
+ *                                              capture to the DualSense speaker
+ *                                              (the baked audio-picker output):
+ *                                              Android -> HAL -> loopback -> pad
  * During "mic" the pad's input node is grabbed (EVIOCGRAB): mic frames reuse
  * report 0x31, which the kernel's generic HID driver would turn into phantom
  * button presses in Android (ps4-linux-pro NEVER-AGAIN 2026-12-22, Wine/WoW).
@@ -46,6 +52,7 @@
 #include <opus/opus.h>
 #include <poll.h>
 #include <sbc/sbc.h>
+#include <sound/asound.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,6 +76,7 @@ struct pad {
 	unsigned seq, counter;
 	long drops;
 	int muted;           /* PS5-style mic mute: light on, pad mic off */
+	int gone;            /* a write failed fatally: the pad went away, stop */
 };
 
 /* ------------------------------------------------------------------ CRC32 */
@@ -151,8 +159,11 @@ static int find_pad(struct pad *p, const char *want)
 
 static void pad_write(struct pad *p, const uint8_t *r, size_t n)
 {
-	if (write(p->fd, r, n) != (ssize_t)n)
+	if (write(p->fd, r, n) != (ssize_t)n) {
 		p->drops++;  /* Bluetooth queue full for a moment: drop this report */
+		if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+			p->gone = 1;  /* ENODEV/ENXIO: the pad disconnected, not backpressure */
+	}
 }
 
 /* ------------------------------------------------------------------ DualSense */
@@ -449,6 +460,232 @@ static int cmd_speaker(struct pad *p)
 	return 0;
 }
 
+/* ---------------------------------------------------------------- ALSA (hw)
+ * A small, self-contained ALSA PCM hw layer: open a /dev/snd/pcmC*D* node, set
+ * S16_LE at a rate/channels with the SNDRV_PCM ioctls, and read interleaved
+ * frames. The hw_params mask/interval helpers and the ioctl order are the ones
+ * tinyalsa uses (github.com/tinyalsa/tinyalsa, BSD), reimplemented here so the
+ * router is one shipped binary with no extra library. Reads block, so they pace
+ * the router at real time while Android feeds the loopback, and simply wait when
+ * it is idle. The SNDRV structs come from the kernel's <sound/asound.h>. */
+static int param_is_mask(int n)
+{
+	return n >= SNDRV_PCM_HW_PARAM_FIRST_MASK && n <= SNDRV_PCM_HW_PARAM_LAST_MASK;
+}
+
+static int param_is_interval(int n)
+{
+	return n >= SNDRV_PCM_HW_PARAM_FIRST_INTERVAL && n <= SNDRV_PCM_HW_PARAM_LAST_INTERVAL;
+}
+
+static struct snd_mask *param_to_mask(struct snd_pcm_hw_params *p, int n)
+{
+	return &p->masks[n - SNDRV_PCM_HW_PARAM_FIRST_MASK];
+}
+
+static struct snd_interval *param_to_interval(struct snd_pcm_hw_params *p, int n)
+{
+	return &p->intervals[n - SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];
+}
+
+static void param_set_mask(struct snd_pcm_hw_params *p, int n, unsigned int bit)
+{
+	if (bit < SNDRV_MASK_MAX && param_is_mask(n)) {
+		struct snd_mask *m = param_to_mask(p, n);
+		m->bits[0] = 0;
+		m->bits[1] = 0;
+		m->bits[bit >> 5] |= (1u << (bit & 31));
+	}
+}
+
+static void param_set_min(struct snd_pcm_hw_params *p, int n, unsigned int val)
+{
+	if (param_is_interval(n))
+		param_to_interval(p, n)->min = val;
+}
+
+static void param_set_int(struct snd_pcm_hw_params *p, int n, unsigned int val)
+{
+	if (param_is_interval(n)) {
+		struct snd_interval *i = param_to_interval(p, n);
+		i->min = i->max = val;
+		i->integer = 1;
+	}
+}
+
+static void param_init(struct snd_pcm_hw_params *p)
+{
+	memset(p, 0, sizeof(*p));
+	for (int n = SNDRV_PCM_HW_PARAM_FIRST_MASK; n <= SNDRV_PCM_HW_PARAM_LAST_MASK; n++) {
+		struct snd_mask *m = param_to_mask(p, n);
+		m->bits[0] = ~0u;
+		m->bits[1] = ~0u;
+	}
+	for (int n = SNDRV_PCM_HW_PARAM_FIRST_INTERVAL; n <= SNDRV_PCM_HW_PARAM_LAST_INTERVAL; n++) {
+		struct snd_interval *i = param_to_interval(p, n);
+		i->min = 0;
+		i->max = ~0u;
+	}
+	p->rmask = ~0u;
+	p->cmask = 0;
+	p->info = ~0u;
+}
+
+struct alsa {
+	int fd;
+};
+
+/* Open pcmC<card>D<device>{c|p} for blocking S16_LE rate/chans transfer. */
+static int alsa_open(struct alsa *a, int card, int device, int capture,
+		     unsigned int rate, unsigned int chans, unsigned int period, unsigned int periods)
+{
+	char path[48];
+	snprintf(path, sizeof(path), "/dev/snd/pcmC%dD%d%c", card, device, capture ? 'c' : 'p');
+	int fd = open(path, O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	struct snd_pcm_hw_params hw;
+	param_init(&hw);
+	param_set_mask(&hw, SNDRV_PCM_HW_PARAM_ACCESS, SNDRV_PCM_ACCESS_RW_INTERLEAVED);
+	param_set_mask(&hw, SNDRV_PCM_HW_PARAM_FORMAT, SNDRV_PCM_FORMAT_S16_LE);
+	param_set_min(&hw, SNDRV_PCM_HW_PARAM_PERIOD_SIZE, period);
+	param_set_int(&hw, SNDRV_PCM_HW_PARAM_CHANNELS, chans);
+	param_set_int(&hw, SNDRV_PCM_HW_PARAM_PERIODS, periods);
+	param_set_int(&hw, SNDRV_PCM_HW_PARAM_RATE, rate);
+	if (ioctl(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &hw)) {
+		close(fd);
+		return -1;
+	}
+	struct snd_pcm_sw_params sw;
+	memset(&sw, 0, sizeof(sw));
+	sw.tstamp_mode = SNDRV_PCM_TSTAMP_ENABLE;
+	sw.period_step = 1;
+	sw.avail_min = period;
+	sw.start_threshold = capture ? 1 : (snd_pcm_uframes_t)period * periods / 2;
+	sw.stop_threshold = (snd_pcm_uframes_t)period * periods * (capture ? 10u : 1u);
+	sw.xfer_align = period / 2;
+	if (ioctl(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &sw) || ioctl(fd, SNDRV_PCM_IOCTL_PREPARE)) {
+		close(fd);
+		return -1;
+	}
+	a->fd = fd;
+	return 0;
+}
+
+/* Read up to `frames` interleaved frames. Returns frames read, 0 after a
+ * recovered overrun/interrupt, -1 on a fatal error. */
+static int alsa_read(struct alsa *a, void *buf, unsigned int frames)
+{
+	struct snd_xferi x;
+	x.buf = buf;
+	x.frames = frames;
+	x.result = 0;
+	if (ioctl(a->fd, SNDRV_PCM_IOCTL_READI_FRAMES, &x) == 0)
+		return (int)x.result;
+	if (errno == EPIPE || errno == ESTRPIPE) {
+		ioctl(a->fd, SNDRV_PCM_IOCTL_PREPARE);  /* overrun: re-arm, next read auto-starts */
+		return 0;
+	}
+	if (errno == EINTR)
+		return 0;
+	return -1;
+}
+
+static void alsa_close(struct alsa *a)
+{
+	if (a->fd >= 0) {
+		ioctl(a->fd, SNDRV_PCM_IOCTL_DROP);
+		close(a->fd);
+		a->fd = -1;
+	}
+}
+
+/* The number of the sound card named `id` (e.g. "Loopback"), or -1. */
+static int find_card(const char *id)
+{
+	for (int c = 0; c < 32; c++) {
+		char path[48], name[64] = {0};
+		snprintf(path, sizeof(path), "/proc/asound/card%d/id", c);
+		FILE *f = fopen(path, "r");
+		if (!f)
+			continue;
+		char *got = fgets(name, sizeof(name), f);
+		fclose(f);
+		if (!got)
+			continue;
+		name[strcspn(name, "\r\n")] = 0;
+		size_t len = strlen(name);
+		while (len && name[len - 1] == ' ')
+			name[--len] = 0;
+		if (!strcmp(name, id))
+			return c;
+	}
+	return -1;
+}
+
+/* router: drain the snd-aloop loopback capture -- what Android plays, once the
+ * primary HAL is pointed at the loopback (hal.audio.out=pcmC<loop>D0p) -- and
+ * stream it to the DualSense speaker in real time. This is the baked audio-picker
+ * output path, 'tinycap | speaker' collapsed into one shipped binary. DualSense
+ * only for now (the DS4 needs 48 k -> 32 k, roadmap T29); HDMI fan-out for
+ * simultaneous output is T32. Runs until the pad disconnects or it is killed;
+ * while Android is idle it keeps the speaker armed with silence (low latency when
+ * audio resumes), never spinning. */
+static int cmd_router(struct pad *p)
+{
+	if (p->kind != PAD_DUALSENSE)
+		return printf("router: the %s needs 48 k -> 32 k (roadmap T29); DualSense only\n",
+			      kind_name(p->kind)), 1;
+	int card = find_card("Loopback");
+	if (card < 0)
+		return printf("router: no Loopback sound card (snd-aloop not loaded)\n"), 1;
+	struct alsa cap = {.fd = -1};
+	if (alsa_open(&cap, card, 1, 1, 48000, 2, BLOCK, 4))
+		return printf("router: cannot open loopback capture card %d dev 1: %s\n",
+			      card, strerror(errno)), 1;
+	OpusEncoder *enc = ds_encoder();
+	if (!enc) {
+		alsa_close(&cap);
+		return printf("opus encoder failed\n"), 1;
+	}
+	int16_t block[BLOCK * 2], frame[OPUS_FRAMES * 2] = {0};
+	uint8_t opus[OPUS_BYTES], silence[OPUS_BYTES];
+	int ns = opus_encode(enc, frame, OPUS_FRAMES, silence, OPUS_BYTES);
+	long blocks = 0, gaps = 0, period_ns = (long)(1e9 * BLOCK / 48000.0);
+	struct timespec next;
+	clock_gettime(CLOCK_MONOTONIC, &next);
+	printf("router: DualSense %s <- Loopback card %d dev 1 (48 kHz stereo)\n", p->node, card);
+	ds_setup(p);
+	for (int i = 0; i < DS_PREROLL; i++)
+		ds_send(p, silence, ns, 0);
+	while (!p->gone) {
+		int got = alsa_read(&cap, block, BLOCK);
+		if (got < 0)
+			break;
+		if (got == 0) {  /* idle / recovered: pace a silent block, keep the speaker alive */
+			add_ns(&next, period_ns);
+			clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+			ds_send(p, silence, ns, 0);
+			gaps++;
+			blocks++;
+			continue;
+		}
+		clock_gettime(CLOCK_MONOTONIC, &next);  /* active: the blocking read paces us */
+		if ((unsigned int)got < BLOCK)
+			memset(block + got * 2, 0, (size_t)(BLOCK - (unsigned int)got) * 2 * sizeof(int16_t));
+		ds_resample(block, frame);
+		int n = opus_encode(enc, frame, OPUS_FRAMES, opus, OPUS_BYTES);
+		ds_send(p, n > 0 ? opus : silence, n > 0 ? n : ns, 0);
+		blocks++;
+	}
+	opus_encoder_destroy(enc);
+	alsa_close(&cap);
+	printf("router: stopped -- %ld blocks (%.1f s), %ld gaps, %ld dropped%s\n",
+	       blocks, blocks * (double)BLOCK / 48000, gaps, p->drops,
+	       p->gone ? " (pad disconnected)" : "");
+	return p->gone ? 1 : 0;
+}
+
 /* The pad's evdev node, grabbed while mic frames flow (no phantom presses). */
 /* The pad's event node (hid-generic's input device for this hidraw node), opened
  * read-write; grab = 1 takes it from Android (EVIOCGRAB) while the mic is on. */
@@ -735,14 +972,15 @@ int main(int argc, char **argv)
 	crc_init();
 	if (argc < 2) {
 		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN] | "
-			"pad SECONDS [hidrawN] | speaker [hidrawN]\n", argv[0]);
+			"pad SECONDS [hidrawN] | speaker [hidrawN] | router [hidrawN]\n", argv[0]);
 		return 2;
 	}
 	if (!strcmp(argv[1], "probe"))
 		return cmd_probe();
 	int is_tone = !strcmp(argv[1], "tone"), is_mic = !strcmp(argv[1], "mic"),
-	    is_pad = !strcmp(argv[1], "pad"), is_speaker = !strcmp(argv[1], "speaker");
-	if (is_speaker) {
+	    is_pad = !strcmp(argv[1], "pad"), is_speaker = !strcmp(argv[1], "speaker"),
+	    is_router = !strcmp(argv[1], "router");
+	if (is_speaker || is_router) {
 		struct pad sp;
 		if (find_pad(&sp, argc > 2 ? argv[2] : NULL))
 			return printf("no Bluetooth DualSense or DualShock 4%s%s\n",
@@ -750,7 +988,7 @@ int main(int argc, char **argv)
 		sp.fd = open(sp.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
 		if (sp.fd < 0)
 			return printf("cannot open %s: %s\n", sp.path, strerror(errno)), 1;
-		int rc = cmd_speaker(&sp);
+		int rc = is_router ? cmd_router(&sp) : cmd_speaker(&sp);
 		close(sp.fd);
 		return rc;
 	}

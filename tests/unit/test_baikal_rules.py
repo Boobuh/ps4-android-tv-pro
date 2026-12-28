@@ -1594,6 +1594,101 @@ def test_pad_audio_is_built_statically_with_its_codecs_and_not_shipped_yet():
     assert not (OVERLAY_SYS / "bin" / "atv-pad-audio").exists()
 
 
+def test_pad_audio_router_drains_the_loopback_to_the_pad():
+    # T31: the baked audio-picker output path -- 'tinycap | speaker' in one binary.
+    # It reads the snd-aloop loopback capture with the SNDRV_PCM ioctls directly
+    # (no extra library) and reuses the proven speaker path (ds_resample/ds_send).
+    c = PAD_AUDIO.read_text()
+    router = c[c.index("static int cmd_router("):c.index("/* The pad's evdev node")]
+    assert 'find_card("Loopback")' in router             # loopback found by name (universal)
+    assert "alsa_open(&cap, card, 1, 1, 48000, 2, BLOCK, 4)" in router  # card <loop> dev 1, capture
+    assert "ds_resample(block, frame)" in router and "ds_send(p, n > 0 ? opus" in router  # proven path
+    assert "p->kind != PAD_DUALSENSE" in router          # DualSense only (DS4 is T29)
+    for ioctl in ("SNDRV_PCM_IOCTL_HW_PARAMS", "SNDRV_PCM_IOCTL_SW_PARAMS",
+                  "SNDRV_PCM_IOCTL_PREPARE", "SNDRV_PCM_IOCTL_READI_FRAMES"):
+        assert ioctl in c, ioctl
+    assert "#include <sound/asound.h>" in c
+    # a fatal write marks the pad gone so the router stops (no heal, no respawn)
+    assert "p->gone = 1;" in c and "while (!p->gone)" in router
+
+
+AUDIO_OUT = OVERLAY_SYS / "bin" / "atv-audio-out.sh"
+
+
+def _run_audio_out(tmp_path, sel, cur_out="pcmC0D3p", loopback=True, router_up=False, picker=""):
+    _run_audio_out.n = getattr(_run_audio_out, "n", 0) + 1
+    work = tmp_path / f"run{_run_audio_out.n}"       # a fresh dir per call: no state leaks between them
+    work.mkdir()
+    props = work / "props"
+    seed = "hal.audio.out " + cur_out + "\nhal.audio.out.hdmi pcmC0D3p\n"
+    if picker != "":
+        seed += "persist.atv.audiopicker " + picker + "\n"
+    props.write_text(seed)
+    fake = work / "bin"
+    fake.mkdir()
+    (fake / "getprop").write_text('#!/bin/sh\ngrep "^$1 " "$PROPS" 2>/dev/null | tail -1 | cut -d" " -f2-\n')
+    (fake / "setprop").write_text('#!/bin/sh\necho "$1 $2" >> "$PROPS"\n')
+    (fake / "pgrep").write_text(f"#!/bin/sh\nexit {0 if router_up else 1}\n")
+    (fake / "pkill").write_text('#!/bin/sh\necho "$@" >> "$PKILL"\nexit 0\n')
+    (fake / "atv-pad-audio").write_text('#!/bin/sh\necho "$@" >> "$LAUNCH"\nexit 0\n')
+    for f in ("getprop", "setprop", "pgrep", "pkill", "atv-pad-audio"):
+        (fake / f).chmod(0o755)
+    asound = work / "asound"
+    asound.mkdir()
+    if loopback:
+        for n, name in ((0, "Generic"), (1, "Loopback")):
+            (asound / f"card{n}").mkdir()
+            (asound / f"card{n}" / "id").write_text(name + "\n")
+    run = work / "atv-audio-out.sh"
+    run.write_text(AUDIO_OUT.read_text().replace("/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log")))
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "PROPS": str(props), "PKILL": str(work / "pk"),
+           "LAUNCH": str(work / "la"), "ATV_PAD_AUDIO": str(fake / "atv-pad-audio"),
+           "ATV_ASOUND": str(asound), "ATV_LOG_KMSG": str(work / "k"), "ATV_LOG_DIR": str(work / "s"),
+           "ATV_LOG_RUN": str(work / "r"), "ATV_LOG_TTY": "/dev/null"}
+    r = subprocess.run([ANDROID_SH, str(run), sel], capture_output=True, text=True, env=env, check=False)
+    assert r.returncode == 0, r.stderr
+    return props.read_text(), (work / "k").read_text(), (work / "pk").read_text() if (work / "pk").exists() else ""
+
+
+def test_audio_out_picker_routes_hdmi_and_dualsense(tmp_path):
+    # T31: one source of truth (persist.atv.audio.out). HDMI is the HAL's own card,
+    # the pad goes through the snd-aloop loopback + the router. Proven live 2026-12-28.
+    props, log, _ = _run_audio_out(tmp_path, "dualsense")
+    assert "persist.atv.audio.out dualsense" in props
+    assert "hal.audio.out pcmC1D0p" in props          # HAL -> loopback card 1 device 0
+    assert "ctl.restart" not in props                  # no audioserver restart: no heal (strict-order rule)
+    assert ">>> atv-audio-out: output = DualSense" in log
+
+    props, log, pk = _run_audio_out(tmp_path, "hdmi", cur_out="pcmC1D0p", router_up=True)
+    assert "hal.audio.out pcmC0D3p" in props and ">>> atv-audio-out: output = HDMI" in log
+    assert "atv-pad-audio router" in pk                 # the router is stopped on the way to HDMI
+
+
+def test_audio_out_is_idempotent_and_needs_the_loopback(tmp_path):
+    # Already on HDMI: the HAL node is not rewritten (set_hal_out returns early).
+    props, log, _ = _run_audio_out(tmp_path, "hdmi", cur_out="pcmC0D3p")
+    assert "HAL output" not in log  # nothing to change, so nothing is touched or logged
+    # No snd-aloop: the picker says so and does NOT reroute to a loopback (no silent revert).
+    props, log, _ = _run_audio_out(tmp_path, "dualsense", loopback=False)
+    assert "no Loopback card" in log and "pcmC1D0p" not in props
+
+
+def test_audio_out_kill_switch_forces_hdmi(tmp_path):
+    # Same-build A/B: persist.atv.audiopicker=0 keeps the stock HDMI path, whatever
+    # output is selected -- so a pad-routing regression can be ruled out instantly.
+    props, log, _ = _run_audio_out(tmp_path, "dualsense", picker="0")
+    assert "picker disabled" in log and ">>> atv-audio-out: output = HDMI" in log
+    assert "pcmC1D0p" not in props  # never touches the loopback route when killed
+
+
+def test_audio_out_is_the_one_place_that_sets_hal_audio_out():
+    hits = sorted(p.name for p in (OVERLAY_SYS / "bin").glob("*.sh")
+                  if re.search(r"setprop hal\.audio\.out\b", p.read_text()))
+    assert hits == ["atv-audio-out.sh"], hits
+    # Guardrail: not wired to boot yet (no init service). Boot-file changes are separate.
+    assert not (OVERLAY_SYS / "etc" / "init" / "atv-audio-out.rc").exists()
+
+
 def test_upload_survives_stopping_its_progress_printer():
     # b308: "wait" on the stopped progress job returned 143 inside "[[ ]] && { }", which
     # ended the set -e upload script silently right after the transfer, before the
