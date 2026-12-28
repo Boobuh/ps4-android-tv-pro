@@ -388,6 +388,67 @@ static int cmd_tone(struct pad *p, int seconds)
 	return p->drops * 10 > reports ? 1 : 0;
 }
 
+/* Read exactly n bytes from fd (handles short reads); returns bytes read, < n at EOF. */
+static size_t read_full(int fd, void *buf, size_t n)
+{
+	size_t got = 0;
+	while (got < n) {
+		ssize_t r = read(fd, (char *)buf + got, n - got);
+		if (r <= 0)
+			break;
+		got += (size_t)r;
+	}
+	return got;
+}
+
+/* Stream s16le 48 kHz stereo from stdin to the pad speaker, until end of input.
+ * This is the bridge target: Android plays to the snd-aloop loopback, tinycap (or
+ * the daemon) reads the mirror PCM and pipes it here. The blocking read paces it
+ * (the loopback delivers at real time). DualSense only for now; the DS4 needs a
+ * 48 k -> 32 k step (roadmap T29). */
+static int cmd_speaker(struct pad *p)
+{
+	if (p->kind != PAD_DUALSENSE)
+		return printf("speaker: streaming to the %s is not wired yet (needs 48 k->32 k); use tone\n",
+			      kind_name(p->kind)), 1;
+	OpusEncoder *enc = ds_encoder();
+	if (!enc)
+		return printf("opus encoder failed\n"), 1;
+	int16_t block[BLOCK * 2], frame[OPUS_FRAMES * 2] = {0};
+	uint8_t opus[OPUS_BYTES], silence[OPUS_BYTES];
+	int ns = opus_encode(enc, frame, OPUS_FRAMES, silence, OPUS_BYTES);
+	long period = (long)(1e9 * BLOCK / 48000), blocks = 0, under = 0;
+	ds_setup(p);
+	struct timespec next;
+	clock_gettime(CLOCK_MONOTONIC, &next);
+	for (int i = 0; i < DS_PREROLL; i++) {
+		add_ns(&next, period);
+		ds_send(p, silence, ns, 0);
+		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+	}
+	for (;;) {
+		size_t got = read_full(0, block, sizeof(block));
+		if (got < sizeof(block)) {  /* EOF: pad the last partial block with silence */
+			memset((char *)block + got, 0, sizeof(block) - got);
+			if (got == 0)
+				break;
+			under++;
+		}
+		add_ns(&next, period);
+		ds_resample(block, frame);
+		int n = opus_encode(enc, frame, OPUS_FRAMES, opus, OPUS_BYTES);
+		ds_send(p, n > 0 ? opus : silence, n > 0 ? n : ns, 0);
+		clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+		if (got == 0)
+			break;
+		blocks++;
+	}
+	opus_encoder_destroy(enc);
+	printf("speaker: %s %s, %ld blocks (%.1f s), %ld short, %ld reports dropped\n", kind_name(p->kind),
+	       p->node, blocks, blocks * (double)BLOCK / 48000, under, p->drops);
+	return 0;
+}
+
 /* The pad's evdev node, grabbed while mic frames flow (no phantom presses). */
 /* The pad's event node (hid-generic's input device for this hidraw node), opened
  * read-write; grab = 1 takes it from Android (EVIOCGRAB) while the mic is on. */
@@ -673,13 +734,26 @@ int main(int argc, char **argv)
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	crc_init();
 	if (argc < 2) {
-		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN] | pad SECONDS [hidrawN]\n",
-			argv[0]);
+		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN] | "
+			"pad SECONDS [hidrawN] | speaker [hidrawN]\n", argv[0]);
 		return 2;
 	}
 	if (!strcmp(argv[1], "probe"))
 		return cmd_probe();
-	int is_tone = !strcmp(argv[1], "tone"), is_mic = !strcmp(argv[1], "mic"), is_pad = !strcmp(argv[1], "pad");
+	int is_tone = !strcmp(argv[1], "tone"), is_mic = !strcmp(argv[1], "mic"),
+	    is_pad = !strcmp(argv[1], "pad"), is_speaker = !strcmp(argv[1], "speaker");
+	if (is_speaker) {
+		struct pad sp;
+		if (find_pad(&sp, argc > 2 ? argv[2] : NULL))
+			return printf("no Bluetooth DualSense or DualShock 4%s%s\n",
+				      argc > 2 ? " at " : "", argc > 2 ? argv[2] : ""), 1;
+		sp.fd = open(sp.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+		if (sp.fd < 0)
+			return printf("cannot open %s: %s\n", sp.path, strerror(errno)), 1;
+		int rc = cmd_speaker(&sp);
+		close(sp.fd);
+		return rc;
+	}
 	if (!is_tone && !is_mic && !is_pad) {
 		fprintf(stderr, "unknown command %s\n", argv[1]);
 		return 2;
