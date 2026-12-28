@@ -1,5 +1,5 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b309-audout"
+#define ATV_BUILD_ID "1.1-b310-dstrsv"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
 #define ATV_APP_VER "02.17"
 /* The system the launcher starts, as every launcher screen and launcher log line names
@@ -9,7 +9,25 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b309: b308 boot files byte-for-byte + a 15-char launcher stamp + HDD overlay only.
+/* b310: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1) -- the ONLY change vs b309 is the
+ * loader (kexec.bin); the HDD overlay, initramfs and the other four boot files are
+ * b309 byte-for-byte, so every b309 feature (audio picker, DualSense/DS4 audio,
+ * TV+pad fan-out, atv-audio-boot) ships unchanged. May not boot: needs a cold-boot
+ * A/B from a block-free state; b309/known-good stays on the console as fallback.
+ * Fix (loader-source/.../kexec.c): the transition stub gathers the kernel into a
+ * FIXED destination [ATV_KERNEL_DEST, dest_end) that the loader never reserved, so a
+ * busy/fragmented Orbis holding live pages there made the gather clobber them and
+ * Linux died before /init (the "no free block" deaths: no free block -> 7 of 8 died).
+ * b310 reserves that whole window up front via kernel_alloc_contig_in (it can only
+ * land at ATV_KERNEL_DEST; M_WAITOK also makes Orbis RECLAIM the range), so the gather
+ * owns its destination. Never-freeze guard: if the destination cannot be reserved AND
+ * no free block exists, prepare refuses with ENOMEM (rc 12) BEFORE arming the jump, so
+ * the runner shows the "could not reserve startup memory; installation preserved"
+ * notice and warm-reboots to Orbis instead of freezing on a blue screen -- a full
+ * power-off then clears the fragmentation. Payload kept under the 1024241 B ceiling by
+ * trimming UART-only diagnostic strings (no boot-behaviour change); loader rebuild is
+ * byte-reproducible in the pinned Docker toolchain (unchanged source == known-good).
+ * b309: b308 boot files byte-for-byte + a 15-char launcher stamp + HDD overlay only.
  * Overlay: DualSense/DualShock audio ships as a tool (atv-pad-audio, static, built with
  * its codecs) and the output picker atv-audio-out -- HDMI (default, stock path), the
  * DualSense, or both at once via the snd-aloop loopback + router (T31/T32, proven live

@@ -321,8 +321,7 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
             stack[pos++] = *p;
         for (p = decode; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
-        src = "\nnote=b204 dual NVS@7efe8000+RAM@7f000000; soft-power ONLY (unplug wipes); "
-              "ATV0=cpus ATV4=prejump ATV1=thunk ATV2=extract ATV5=decomp ATV6=enter ATV3=start\n";
+        src = "\nnote=soft-power only (unplug wipes NVS)\n";
         for (p = src; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         stack[pos] = 0;
@@ -414,10 +413,31 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
             allocation_high);
     prepared.old_method = probe ? 1 : 2;
     kern.printf("ATV old method check: one %zu-byte block %s\n", uap->image_size,
-                probe ? "was free" : "was not free (the old loader had to wait and often failed with code 12)");
+                probe ? "was free" : "was not free (code 12)");
     kern.printf("ATV layout: kernel %llx, initramfs %llx, end %llx; staging %llx..%llx and %llx..%llx\n",
                 ATV_KERNEL_DEST, initrd_dst, dest_end, stage_low[0], stage_high[0],
                 stage_low[1], stage_high[1]);
+
+    /* b310: reserve the gather destination [ATV_KERNEL_DEST, dest_end) up front.
+     * The transition stub copies the kernel there after Orbis is gone; if Orbis
+     * still owns live pages in that range the gather clobbers them and Linux dies
+     * before /init (the "no free block" deaths). A whole-window request can only
+     * land at ATV_KERNEL_DEST, and M_WAITOK makes Orbis reclaim the range if it
+     * can, so a busy console boots instead of freezing. Held through to the jump
+     * (freed only on cleanup). */
+    u64 dest_span = dest_end - ATV_KERNEL_DEST;
+    void *dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST, dest_end, 2);
+    kern.printf("ATV dest %llx..%llx %s\n", ATV_KERNEL_DEST, dest_end,
+                dest_hold ? "held" : "nofit");
+    if (!dest_hold && !probe) {
+        /* No free block and the destination cannot be reclaimed: arming would
+         * gather onto live memory and freeze before /init. Refuse here so the
+         * runner returns to Orbis with a notice (rc 12), not a frozen screen; a
+         * full power-off clears the fragmentation. */
+        kern.printf("ATV refuse doomed launch; staying in Orbis\n");
+        err = ENOMEM;
+        goto cleanup;
+    }
 
     kern.printf("sys_kexec invoked\n");
     kexec_print_banner(fw_ver, vram_mb, sb_id);
@@ -557,13 +577,9 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     }
     cmd_line[cmd_line_maxlen - 1] = 0;
 
-    kern.printf("\nkexec parameters:\n");
-    kern.printf("    Kernel image size:   %zu bytes\n", uap->image_size);
-    kern.printf("    Initramfs size:      %zu bytes (%zu from user)\n",
-                initramfs_size, uap->initramfs_size);
-    kern.printf("    Kernel command line: %s\n", cmd_line);
-    kern.printf("    Kernel setup buffer: %p\n", image);
-    kern.printf("    Initramfs at:        %llx\n", initrd_dst);
+    kern.printf("kexec: kernel %zu B, initramfs %zu B (%zu user) at %llx; cmd=%s\n",
+                uap->image_size, initramfs_size, uap->initramfs_size,
+                initrd_dst, cmd_line);
 
     // Allocate our boot params
     bp = alloc_whole(sizeof(*bp));
