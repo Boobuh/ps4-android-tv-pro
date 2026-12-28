@@ -1,10 +1,9 @@
 #!/system/bin/sh
 # Audio output picker (roadmap T31), the one place that routes Android's sound.
 #
-# NOT yet wired to boot: this build proves it as a tool only. The init service
-# that applies the saved choice at boot and the Settings trigger that re-applies
-# it on change are a separate, boot-tested change (guardrail: boot-file changes
-# are announced, A/B'd experiments).
+# Applied at boot by the atv-audio-boot init service (b309), which runs this once at
+# sys.boot_completed with the saved persist.atv.audio.out, so the chosen output comes
+# up out of the box. A Settings trigger that re-applies it on change is still to come.
 #
 # Model: the primary audio HAL (audio.primary.x86_celadon) plays to exactly one
 # card -- the PCM node in hal.audio.out. HDMI is that node by default (pcmC0D3p),

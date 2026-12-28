@@ -1,0 +1,15 @@
+# Apply the saved audio-output choice at boot (roadmap T31). atv-audio-out is the one
+# source of truth for routing; this re-applies persist.atv.audio.out once at
+# boot_completed so the console comes up on the chosen output out of the box. Default
+# is HDMI, the stock path left untouched (system/bin/atv-audio-boot.sh).
+service atv-audio-boot /system/bin/sh /system/bin/atv-run atv-audio-boot
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+# A plain start, long after the fragile early boot: pads connect after boot, nothing
+# in the boot path waits on audio, and the step cannot touch the HDMI failsafe budget.
+on property:sys.boot_completed=1
+    start atv-audio-boot

@@ -1,5 +1,5 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b308-atvlog"
+#define ATV_BUILD_ID "1.1-b309-audout"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
 #define ATV_APP_VER "02.17"
 /* The system the launcher starts, as every launcher screen and launcher log line names
@@ -9,7 +9,16 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b308: b307 boot files byte-for-byte + a launcher text change + HDD overlay only.
+/* b309: b308 boot files byte-for-byte + a 15-char launcher stamp + HDD overlay only.
+ * Overlay: DualSense/DualShock audio ships as a tool (atv-pad-audio, static, built with
+ * its codecs) and the output picker atv-audio-out -- HDMI (default, stock path), the
+ * DualSense, or both at once via the snd-aloop loopback + router (T31/T32, proven live
+ * 2026-12-28: full chain to the pad, and TV+pad fan-out 74.4 s, 0 gaps/underruns). Wired
+ * to boot here: atv-audio-boot (late_start, oneshot) applies the saved
+ * persist.atv.audio.out once at sys.boot_completed so the chosen output comes up out of
+ * the box. No heal, no watcher: there is no connect hook on this platform, so a pad
+ * output re-applies when the picker is run with a pad connected (Settings UI later).
+ * b308: b307 boot files byte-for-byte + a launcher text change + HDD overlay only.
  * Launcher: every screen and log line says Android TV instead of Linux (ATV_OS_NAME).
  * Overlay: the kernel log relay runs (atv-log -k ended under Android's mksh at the
  * "shift" with no arguments left, so b306/b307 never relayed a line); kernel warnings

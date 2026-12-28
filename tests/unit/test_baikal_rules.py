@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -1698,8 +1699,55 @@ def test_audio_out_is_the_one_place_that_sets_hal_audio_out():
     hits = sorted(p.name for p in (OVERLAY_SYS / "bin").glob("*.sh")
                   if re.search(r"setprop hal\.audio\.out\b", p.read_text()))
     assert hits == ["atv-audio-out.sh"], hits
-    # Guardrail: not wired to boot yet (no init service). Boot-file changes are separate.
+    # The picker is not a service of its own; the boot step (atv-audio-boot) invokes it,
+    # so routing stays in exactly one place even once it is wired to boot.
     assert not (OVERLAY_SYS / "etc" / "init" / "atv-audio-out.rc").exists()
+    boot = (OVERLAY_SYS / "bin" / "atv-audio-boot.sh").read_text()
+    assert "setprop hal.audio.out" not in boot  # it delegates to the picker, never routes itself
+
+
+def test_audio_boot_applies_the_saved_choice_once_at_boot_completed():
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-audio-boot.rc").read_text()
+    assert "on property:sys.boot_completed=1" in rc and "start atv-audio-boot" in rc
+    assert "class late_start" in rc  # long after the fragile early boot, nothing waits on it
+    assert "\non boot" not in rc and "exec_start atv-audio-boot" not in rc  # plain start, not in the boot path
+
+    sh = (OVERLAY_SYS / "bin" / "atv-audio-boot.sh").read_text()
+    # It is only the init half of the picker: it runs atv-audio-out (the one router) once.
+    assert re.search(r'sh "\$PICKER"', sh) and 'PICKER=${ATV_AUDIO_OUT:-/system/bin/atv-audio-out}' in sh
+    # No heal / no watcher: exactly one apply, no retry loop, no connect poll.
+    assert "while" not in sh and "sleep" not in sh and "ctl.restart" not in sh
+
+
+def test_audio_boot_applies_or_skips_by_the_saved_choice_and_kill_switch(tmp_path):
+    # hdmi stays HDMI; a pad choice is passed to the picker verbatim; kill switch skips.
+    def run(sel, audioboot):
+        work = tmp_path / f"b{run.n}"
+        run.n += 1
+        work.mkdir()
+        props = work / "props"
+        props.write_text(f"persist.atv.audio.out={sel}\npersist.atv.audioboot={audioboot}\n")
+        called = work / "called"
+        bindir = work / "bin"
+        bindir.mkdir()
+        (bindir / "getprop").write_text(
+            '#!/bin/sh\ngrep "^$1=" "$PROPS" 2>/dev/null | head -1 | cut -d= -f2-\n')
+        (bindir / "atv-log").write_text('#!/bin/sh\nexit 0\n')
+        (bindir / "atv-audio-out").write_text(f'#!/bin/sh\necho "$@" >> "{called}"\n')
+        for f in ("getprop", "atv-log", "atv-audio-out"):
+            (bindir / f).chmod(0o755)
+        s = (OVERLAY_SYS / "bin" / "atv-audio-boot.sh").read_text()
+        s = s.replace("sh /system/bin/atv-log", str(bindir / "atv-log"))
+        script = work / "atv-audio-boot.sh"
+        script.write_text(s)
+        env = dict(os.environ, PROPS=str(props), PATH=f"{bindir}:{os.environ['PATH']}",
+                   ATV_AUDIO_OUT=str(bindir / "atv-audio-out"))
+        subprocess.run([ANDROID_SH, str(script)], env=env, check=True, timeout=20)
+        return called.exists()
+    run.n = 0
+    assert run("hdmi", "") is True           # default output: picker runs
+    assert run("hdmi,dualsense", "") is True  # pad choice: still delegated verbatim
+    assert run("dualsense", "0") is False     # kill switch: picker never runs
 
 
 def test_upload_survives_stopping_its_progress_printer():
