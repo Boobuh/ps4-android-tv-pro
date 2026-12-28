@@ -32,10 +32,13 @@
  *                                              while muted) + a level line a second
  *   atv-pad-audio speaker [hidrawN]            stream s16le 48 kHz stereo from
  *                                              stdin to the DualSense speaker
- *   atv-pad-audio router [hidrawN]             drain the snd-aloop loopback
+ *   atv-pad-audio router [hidrawN] [pcmCxDyp]  drain the snd-aloop loopback
  *                                              capture to the DualSense speaker
  *                                              (the baked audio-picker output):
- *                                              Android -> HAL -> loopback -> pad
+ *                                              Android -> HAL -> loopback -> pad.
+ *                                              With an HDMI playback node it also
+ *                                              writes HDMI, so TV + pad play at
+ *                                              once (T32).
  * During "mic" the pad's input node is grabbed (EVIOCGRAB): mic frames reuse
  * report 0x31, which the kernel's generic HID driver would turn into phantom
  * button presses in Android (ps4-linux-pro NEVER-AGAIN 2026-12-22, Wine/WoW).
@@ -591,6 +594,26 @@ static int alsa_read(struct alsa *a, void *buf, unsigned int frames)
 	return -1;
 }
 
+/* Write `frames` interleaved frames. Returns 0, or -1 on a fatal error; an
+ * underrun is recovered (PREPARE) and the block is written once more. */
+static int alsa_write(struct alsa *a, const void *buf, unsigned int frames)
+{
+	struct snd_xferi x;
+	x.buf = (void *)buf;
+	x.frames = frames;
+	x.result = 0;
+	if (ioctl(a->fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x) == 0)
+		return 0;
+	if (errno == EPIPE || errno == ESTRPIPE) {
+		ioctl(a->fd, SNDRV_PCM_IOCTL_PREPARE);  /* underrun: re-arm and retry once */
+		x.buf = (void *)buf;
+		x.frames = frames;
+		x.result = 0;
+		return ioctl(a->fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x) == 0 ? 0 : -1;
+	}
+	return errno == EINTR ? 0 : -1;
+}
+
 static void alsa_close(struct alsa *a)
 {
 	if (a->fd >= 0) {
@@ -627,11 +650,17 @@ static int find_card(const char *id)
  * primary HAL is pointed at the loopback (hal.audio.out=pcmC<loop>D0p) -- and
  * stream it to the DualSense speaker in real time. This is the baked audio-picker
  * output path, 'tinycap | speaker' collapsed into one shipped binary. DualSense
- * only for now (the DS4 needs 48 k -> 32 k, roadmap T29); HDMI fan-out for
- * simultaneous output is T32. Runs until the pad disconnects or it is killed;
- * while Android is idle it keeps the speaker armed with silence (low latency when
- * audio resumes), never spinning. */
-static int cmd_router(struct pad *p)
+ * only for now (the DS4 needs 48 k -> 32 k, roadmap T29).
+ *
+ * With hdmi_node ("pcmC<c>D<d>", the HDA HDMI playback node) the same block is
+ * also written to HDMI, so the TV and the pad play at once (T32): the HAL feeds
+ * the loopback and the router fans one stream out to both. The blocking loopback
+ * read paces us; the blocking HDMI write keeps HDMI fed. The two cards run off
+ * different clocks, so a slow drift eventually under/overruns one side -- each
+ * recovers (PREPARE) with at most a tiny click, acceptable until an async
+ * resampler (later). Runs until the pad disconnects or it is killed; with no HDMI
+ * sink it keeps the speaker armed with silence while Android is idle. */
+static int cmd_router(struct pad *p, const char *hdmi_node)
 {
 	if (p->kind != PAD_DUALSENSE)
 		return printf("router: the %s needs 48 k -> 32 k (roadmap T29); DualSense only\n",
@@ -639,13 +668,22 @@ static int cmd_router(struct pad *p)
 	int card = find_card("Loopback");
 	if (card < 0)
 		return printf("router: no Loopback sound card (snd-aloop not loaded)\n"), 1;
-	struct alsa cap = {.fd = -1};
+	struct alsa cap = {.fd = -1}, hdmi = {.fd = -1};
 	if (alsa_open(&cap, card, 1, 1, 48000, 2, BLOCK, 4))
 		return printf("router: cannot open loopback capture card %d dev 1: %s\n",
 			      card, strerror(errno)), 1;
+	if (hdmi_node) {
+		int hc = -1, hd = -1;
+		if (sscanf(hdmi_node, "pcmC%dD%d", &hc, &hd) != 2 ||
+		    alsa_open(&hdmi, hc, hd, 0, 48000, 2, BLOCK, 4)) {
+			alsa_close(&cap);
+			return printf("router: cannot open HDMI playback %s: %s\n", hdmi_node, strerror(errno)), 1;
+		}
+	}
 	OpusEncoder *enc = ds_encoder();
 	if (!enc) {
 		alsa_close(&cap);
+		alsa_close(&hdmi);
 		return printf("opus encoder failed\n"), 1;
 	}
 	int16_t block[BLOCK * 2], frame[OPUS_FRAMES * 2] = {0};
@@ -654,7 +692,8 @@ static int cmd_router(struct pad *p)
 	long blocks = 0, gaps = 0, period_ns = (long)(1e9 * BLOCK / 48000.0);
 	struct timespec next;
 	clock_gettime(CLOCK_MONOTONIC, &next);
-	printf("router: DualSense %s <- Loopback card %d dev 1 (48 kHz stereo)\n", p->node, card);
+	printf("router: DualSense %s <- Loopback card %d dev 1%s (48 kHz stereo)\n",
+	       p->node, card, hdmi_node ? " + HDMI" : "");
 	ds_setup(p);
 	for (int i = 0; i < DS_PREROLL; i++)
 		ds_send(p, silence, ns, 0);
@@ -662,17 +701,22 @@ static int cmd_router(struct pad *p)
 		int got = alsa_read(&cap, block, BLOCK);
 		if (got < 0)
 			break;
-		if (got == 0) {  /* idle / recovered: pace a silent block, keep the speaker alive */
-			add_ns(&next, period_ns);
-			clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
-			ds_send(p, silence, ns, 0);
-			gaps++;
-			blocks++;
+		if (got == 0) {
+			if (hdmi.fd < 0) {  /* no HDMI: pace a silent block, keep the speaker armed */
+				add_ns(&next, period_ns);
+				clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL);
+				ds_send(p, silence, ns, 0);
+				blocks++;
+			}
+			gaps++;  /* with HDMI the write paces us; a loopback overrun just skips a block */
 			continue;
 		}
-		clock_gettime(CLOCK_MONOTONIC, &next);  /* active: the blocking read paces us */
+		if (hdmi.fd < 0)
+			clock_gettime(CLOCK_MONOTONIC, &next);  /* active: the blocking read paces us */
 		if ((unsigned int)got < BLOCK)
 			memset(block + got * 2, 0, (size_t)(BLOCK - (unsigned int)got) * 2 * sizeof(int16_t));
+		if (hdmi.fd >= 0 && alsa_write(&hdmi, block, BLOCK) < 0)
+			break;  /* HDMI went away */
 		ds_resample(block, frame);
 		int n = opus_encode(enc, frame, OPUS_FRAMES, opus, OPUS_BYTES);
 		ds_send(p, n > 0 ? opus : silence, n > 0 ? n : ns, 0);
@@ -680,6 +724,7 @@ static int cmd_router(struct pad *p)
 	}
 	opus_encoder_destroy(enc);
 	alsa_close(&cap);
+	alsa_close(&hdmi);
 	printf("router: stopped -- %ld blocks (%.1f s), %ld gaps, %ld dropped%s\n",
 	       blocks, blocks * (double)BLOCK / 48000, gaps, p->drops,
 	       p->gone ? " (pad disconnected)" : "");
@@ -972,7 +1017,7 @@ int main(int argc, char **argv)
 	crc_init();
 	if (argc < 2) {
 		fprintf(stderr, "usage: %s probe | tone [SECONDS] [hidrawN] | mic SECONDS OUT [hidrawN] | "
-			"pad SECONDS [hidrawN] | speaker [hidrawN] | router [hidrawN]\n", argv[0]);
+			"pad SECONDS [hidrawN] | speaker [hidrawN] | router [hidrawN] [pcmC0D3p]\n", argv[0]);
 		return 2;
 	}
 	if (!strcmp(argv[1], "probe"))
@@ -981,14 +1026,21 @@ int main(int argc, char **argv)
 	    is_pad = !strcmp(argv[1], "pad"), is_speaker = !strcmp(argv[1], "speaker"),
 	    is_router = !strcmp(argv[1], "router");
 	if (is_speaker || is_router) {
+		const char *want = NULL, *hdmi = NULL;  /* "pcmC..." is the HDMI node, else the pad */
+		for (int i = 2; i < argc; i++) {
+			if (!strncmp(argv[i], "pcmC", 4))
+				hdmi = argv[i];
+			else
+				want = argv[i];
+		}
 		struct pad sp;
-		if (find_pad(&sp, argc > 2 ? argv[2] : NULL))
+		if (find_pad(&sp, want))
 			return printf("no Bluetooth DualSense or DualShock 4%s%s\n",
-				      argc > 2 ? " at " : "", argc > 2 ? argv[2] : ""), 1;
+				      want ? " at " : "", want ? want : ""), 1;
 		sp.fd = open(sp.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC);
 		if (sp.fd < 0)
 			return printf("cannot open %s: %s\n", sp.path, strerror(errno)), 1;
-		int rc = is_router ? cmd_router(&sp) : cmd_speaker(&sp);
+		int rc = is_router ? cmd_router(&sp, hdmi) : cmd_speaker(&sp);
 		close(sp.fd);
 		return rc;
 	}

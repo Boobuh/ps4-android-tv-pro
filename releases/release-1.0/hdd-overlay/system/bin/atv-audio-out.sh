@@ -11,18 +11,20 @@
 # wired straight through with no daemon in the path, so HDMI stays pristine. To
 # send sound to a pad we point the HAL at the snd-aloop loopback instead and run
 # atv-pad-audio's router, which drains the loopback mirror (pcmC<loop>D1c) to the
-# pad speaker in real time. One source of truth for the choice:
+# pad speaker in real time. For both at once the router is also given the HDMI
+# node, so it writes the TV too (T32). One source of truth for the choice, a list:
 #
-#   setprop persist.atv.audio.out hdmi        (default) HAL -> HDMI, no router
-#   setprop persist.atv.audio.out dualsense             HAL -> loopback -> DualSense
-#   atv-audio-out                             apply persist.atv.audio.out now
-#   atv-audio-out hdmi | dualsense            set it and apply in one step
+#   setprop persist.atv.audio.out hdmi             (default) HAL -> HDMI, no router
+#   setprop persist.atv.audio.out dualsense                  HAL -> loopback -> pad
+#   setprop persist.atv.audio.out hdmi,dualsense            router -> HDMI + pad
+#   atv-audio-out                                  apply persist.atv.audio.out now
+#   atv-audio-out "hdmi,dualsense"                 set it and apply in one step
 #
-# No heal, no fallback: the choice is applied as asked. If "dualsense" is chosen
+# No heal, no fallback: the choice is applied as asked. If a pad output is chosen
 # while no DualSense is connected, that output is silent until one is (the picker
-# never silently reverts to HDMI). Simultaneous HDMI+pad is T32; the DualShock 4
-# (needs 48 k -> 32 k) is T29. Universal for every Baikal console: the HDMI node
-# comes from the HAL's own property and the loopback card is found by name.
+# never silently reverts to HDMI). The DualShock 4 as an output (needs 48 k ->
+# 32 k) is T29. Universal for every Baikal console: the HDMI node comes from the
+# HAL's own property and the loopback card is found by name.
 L() { sh /system/bin/atv-log atv-audio-out "$@"; }
 W() { sh /system/bin/atv-log -w atv-audio-out "$@"; }
 
@@ -74,20 +76,24 @@ apply_hdmi() {
 	L "output = HDMI ($HDMI_NODE)"
 }
 
-apply_dualsense() {
+# Route a pad output. $1 is the extra router arg: the HDMI node for TV+pad, or empty
+# for pad-only. The router is always restarted so its sinks match the new choice.
+apply_pad() {
 	loop=$(card_num Loopback)
 	if [ -z "$loop" ]; then
-		W "no Loopback card (snd-aloop not loaded): cannot route to a pad, leaving HDMI"
+		W "no Loopback card (snd-aloop not loaded): cannot route to a pad, leaving the current output"
 		return 1
 	fi
 	set_hal_out "pcmC${loop}D0p"
-	if router_running; then
-		L "output = DualSense (router already running)"
-		return 0
-	fi
+	stop_router
 	# The router's own lines go through the one logger (-s: one line per stdin line).
-	"$PAD_AUDIO" router 2>&1 | sh /system/bin/atv-log -s atv-audio-router &
-	L "output = DualSense (HAL -> loopback card $loop, router started)"
+	# shellcheck disable=SC2086  # $1 is one optional PCM node, the word-split is intended
+	"$PAD_AUDIO" router $1 2>&1 | sh /system/bin/atv-log -s atv-audio-router &
+	if [ -n "$1" ]; then
+		L "output = HDMI + DualSense (HAL -> loopback card $loop, router -> HDMI $1 + pad)"
+	else
+		L "output = DualSense (HAL -> loopback card $loop, router -> pad)"
+	fi
 }
 
 sel=${1:-$(getprop persist.atv.audio.out)}
@@ -104,16 +110,20 @@ if [ "$(getprop persist.atv.audiopicker)" = 0 ]; then
 	exit 0
 fi
 
-case "$sel" in
-hdmi)
+# The choice is a list (comma, plus or space separated): which sinks are active.
+norm=$(echo "$sel" | tr '+ ' ',,')
+want_pad=; want_hdmi=
+case ",$norm," in *,dualsense,*) want_pad=1 ;; esac
+case ",$norm," in *,hdmi,*) want_hdmi=1 ;; esac
+
+if [ -n "$want_pad" ] && [ -n "$want_hdmi" ]; then
+	apply_pad "$HDMI_NODE"
+elif [ -n "$want_pad" ]; then
+	apply_pad ""
+elif [ -n "$want_hdmi" ]; then
 	apply_hdmi
-	;;
-dualsense)
-	apply_dualsense
-	;;
-*)
-	W "unknown output '$sel' (want hdmi or dualsense): applying hdmi"
+else
+	W "unknown output '$sel' (want hdmi, dualsense or hdmi,dualsense): applying hdmi"
 	apply_hdmi
-	;;
-esac
+fi
 exit 0

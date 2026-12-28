@@ -18,8 +18,10 @@ SRC="$ROOT/releases/release-1.0/tools"
 OUT="$ROOT/build/runtime-tools"
 BIN="$ROOT/releases/release-1.0/hdd-overlay/system/bin"
 # Proven on the console (Bluetooth, b299 2026-12-27; libbt-vendor, b309 2026-12-28:
-# pairing gate and no sniff, live on the running console); the rest are experiment tools.
-SHIPPED="atv-wlanbt-power atv-hci libbt-vendor"
+# pairing gate and no sniff; atv-pad-audio, b309 2026-12-28: DualSense speaker, the
+# router draining the loopback to the pad, and HDMI+pad fan-out 74 s with 0 gaps,
+# all live on the running console). The audio picker (atv-audio-out) uses the router.
+SHIPPED="atv-wlanbt-power atv-hci libbt-vendor atv-pad-audio"
 mkdir -p "$OUT"
 docker run -i --rm --platform=linux/amd64 -v "$SRC:/src:ro" -v "$OUT:/out" \
 	-e DEBIAN_FRONTEND=noninteractive ubuntu:24.04 bash -s <<'INNER'

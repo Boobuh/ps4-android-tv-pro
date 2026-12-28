@@ -1585,13 +1585,16 @@ def test_pad_audio_mic_never_runs_without_grabbing_the_pad_input():
     assert "EVIOCGRAB, 1" in c
 
 
-def test_pad_audio_is_built_statically_with_its_codecs_and_not_shipped_yet():
+def test_pad_audio_is_shipped_built_statically_with_its_codecs():
+    # Shipped at b309 after the console proved it live (DualSense speaker, the router,
+    # and 74 s of HDMI+pad fan-out with 0 gaps). The ELF/committed-source checks are in
+    # test_shipped_tools_are_built_from_committed_sources.
     b = (ROOT / "scripts" / "atv-runtime-tools-build.sh").read_text()
     assert "libopus-dev libsbc-dev" in b and '[ -f "$d/$n.libs" ] && libs=$(cat "$d/$n.libs")' in b
     assert (PAD_AUDIO.parent / "atv-pad-audio.libs").read_text().split() == ["-lopus", "-lsbc", "-lm"]
     shipped = re.search(r'^SHIPPED="([^"]*)"', b, re.MULTILINE).group(1).split()
-    assert "atv-pad-audio" not in shipped  # guardrail: nothing in the overlay until the console proves it
-    assert not (OVERLAY_SYS / "bin" / "atv-pad-audio").exists()
+    assert "atv-pad-audio" in shipped
+    assert (OVERLAY_SYS / "bin" / "atv-pad-audio").exists()  # baked binary
 
 
 def test_pad_audio_router_drains_the_loopback_to_the_pad():
@@ -1604,12 +1607,14 @@ def test_pad_audio_router_drains_the_loopback_to_the_pad():
     assert "alsa_open(&cap, card, 1, 1, 48000, 2, BLOCK, 4)" in router  # card <loop> dev 1, capture
     assert "ds_resample(block, frame)" in router and "ds_send(p, n > 0 ? opus" in router  # proven path
     assert "p->kind != PAD_DUALSENSE" in router          # DualSense only (DS4 is T29)
-    for ioctl in ("SNDRV_PCM_IOCTL_HW_PARAMS", "SNDRV_PCM_IOCTL_SW_PARAMS",
-                  "SNDRV_PCM_IOCTL_PREPARE", "SNDRV_PCM_IOCTL_READI_FRAMES"):
+    for ioctl in ("SNDRV_PCM_IOCTL_HW_PARAMS", "SNDRV_PCM_IOCTL_SW_PARAMS", "SNDRV_PCM_IOCTL_PREPARE",
+                  "SNDRV_PCM_IOCTL_READI_FRAMES", "SNDRV_PCM_IOCTL_WRITEI_FRAMES"):
         assert ioctl in c, ioctl
     assert "#include <sound/asound.h>" in c
     # a fatal write marks the pad gone so the router stops (no heal, no respawn)
     assert "p->gone = 1;" in c and "while (!p->gone)" in router
+    # T32: with an HDMI node the same block is also written to HDMI (TV + pad at once)
+    assert 'sscanf(hdmi_node, "pcmC%dD%d"' in router and "alsa_write(&hdmi, block, BLOCK)" in router
 
 
 AUDIO_OUT = OVERLAY_SYS / "bin" / "atv-audio-out.sh"
@@ -1662,6 +1667,14 @@ def test_audio_out_picker_routes_hdmi_and_dualsense(tmp_path):
     props, log, pk = _run_audio_out(tmp_path, "hdmi", cur_out="pcmC1D0p", router_up=True)
     assert "hal.audio.out pcmC0D3p" in props and ">>> atv-audio-out: output = HDMI" in log
     assert "atv-pad-audio router" in pk                 # the router is stopped on the way to HDMI
+
+
+def test_audio_out_runs_both_at_once(tmp_path):
+    # T32: hdmi,dualsense -> HAL to the loopback and the router fans out to HDMI + pad.
+    props, log, _ = _run_audio_out(tmp_path, "hdmi,dualsense")
+    assert "hal.audio.out pcmC1D0p" in props            # HAL -> loopback (the router owns HDMI)
+    # the router is given the HDMI node, so it writes the TV too (logged synchronously)
+    assert ">>> atv-audio-out: output = HDMI + DualSense" in log and "router -> HDMI pcmC0D3p + pad" in log
 
 
 def test_audio_out_is_idempotent_and_needs_the_loopback(tmp_path):
