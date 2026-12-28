@@ -1440,6 +1440,56 @@ def test_storage_after_boot_measures_iowait_read_only(tmp_path):
     assert (vm / "dirty_bytes").read_text().strip() == "0"  # measuring changes nothing
 
 
+def _run_hid_policy(tmp_path, cur="0", hidgeneric="", writable=True):
+    param = tmp_path / "ignore_special_drivers"
+    param.write_text(cur + "\n")
+    if not writable:
+        param.chmod(0o444)
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "getprop").write_text('#!/bin/sh\ncase "$1" in persist.atv.hidgeneric) echo "$HG";; esac\n')
+    (fake / "log").write_text("#!/bin/sh\nexit 0\n")
+    for f in ("getprop", "log"):
+        (fake / f).chmod(0o755)
+    run = tmp_path / "atv-hid-policy.sh"
+    run.write_text((OVERLAY_SYS / "bin" / "atv-hid-policy.sh").read_text().replace(
+        "/system/bin/atv-log", str(OVERLAY_SYS / "bin" / "atv-log")))
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "HG": hidgeneric, "ATV_HID_PARAM": str(param),
+           "ATV_LOG_KMSG": str(tmp_path / "k"), "ATV_LOG_DIR": str(tmp_path / "s"),
+           "ATV_LOG_RUN": str(tmp_path / "r"), "ATV_LOG_TTY": "/dev/null"}
+    r = subprocess.run([ANDROID_SH, str(run)], capture_output=True, text=True, env=env, check=False)
+    assert r.returncode == 0, r.stderr
+    return param.read_text().strip(), (tmp_path / "k").read_text()
+
+
+def test_hid_policy_puts_every_pad_on_hid_generic(tmp_path):
+    # T28: the DS4 (and DS3) enumerate only when hid-sony is skipped. One overlay
+    # knob at boot, no boot-file change. Proven live 2026-12-28 on b308.
+    val, k = _run_hid_policy(tmp_path, cur="0")
+    assert val == "1"
+    assert ">>> atv-hid-policy: every HID device now uses hid-generic" in k
+    # the service runs at post-fs-data, before any pad connects, as a plain start
+    rc = (OVERLAY_SYS / "etc" / "init" / "atv-hid-policy.rc").read_text()
+    assert "class core" in rc and "on post-fs-data\n    start atv-hid-policy" in rc
+    assert "exec_start atv-hid-policy" not in rc  # nothing in the boot path waits on it
+
+
+def test_hid_policy_kill_switch_and_idempotence(tmp_path):
+    off_val, off_k = _run_hid_policy(tmp_path, cur="0", hidgeneric="0")
+    assert off_val == "0" and "left on (persist.atv.hidgeneric=0)" in off_k  # A/B: kernel default
+    done_val, done_k = _run_hid_policy(tmp_path, cur="1")
+    assert done_val == "1" and "already uses hid-generic" in done_k  # idempotent
+    ro_val, ro_k = _run_hid_policy(tmp_path, cur="0", writable=False)
+    assert ro_val == "0" and "no HID driver switch" in ro_k  # never fails the boot
+
+
+def test_hid_policy_is_the_one_place_that_sets_the_switch():
+    # One source of truth: no other overlay script touches ignore_special_drivers.
+    hits = sorted(p.name for p in (OVERLAY_SYS / "bin").glob("*.sh")
+                  if "ignore_special_drivers" in p.read_text())
+    assert hits == ["atv-hid-policy.sh"], hits
+
+
 def test_boot_times_report_how_long_init_sh_held_init(tmp_path):
     s = (OVERLAY_SYS / "bin" / "atv-boot-times.sh").read_text()
     fake = tmp_path / "bin"

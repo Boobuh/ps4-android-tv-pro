@@ -15,7 +15,7 @@ ADB="${ADB:-$ROOT/tools/dl-platform-tools/platform-tools/adb}"
 STAGE="$ROOT/releases/release-1.0/hdd-overlay-staging/system/bin"
 LOGGER="$ROOT/releases/release-1.0/hdd-overlay/system/bin/atv-log"
 T=/data/local/tmp/atv-stage
-TAGS="atv-boot atv-wifi atv-bt atv-dns atv-net atv-audio atv-storage atv-vendor"
+TAGS="atv-boot atv-wifi atv-bt atv-dns atv-net atv-audio atv-storage atv-vendor atv-hid"
 what="${1:-all}"
 log() { printf '[%s] >>> stage-test: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 case "$what" in
@@ -32,7 +32,7 @@ sh_() { "$ADB" -s "$HOST:5555" shell "$1"; }
 # bash 3.2 on macOS: no ';;&' fall-through, so plain ifs
 if [[ $what == shipped || $what == all ]]; then
 	log "service states"
-	sh_ 'for s in atv-console atv-kmsg atv-logbuf atv-storage atv-bt-power atv-wifi-handoff atv-boot-report atv-wifi-powersave atv-bt-status atv-net-status atv-audio-loopback atv-boot-times; do echo "$s=$(getprop init.svc.$s)"; done'
+	sh_ 'for s in atv-console atv-kmsg atv-logbuf atv-storage atv-hid-policy atv-bt-power atv-wifi-handoff atv-boot-report atv-wifi-powersave atv-bt-status atv-net-status atv-audio-loopback atv-boot-times; do echo "$s=$(getprop init.svc.$s)"; done'
 	log "HDMI console level and overlay lines in the kernel log"
 	sh_ 'echo "ignore_loglevel=$(cat /sys/module/printk/parameters/ignore_loglevel) printk=$(cat /proc/sys/kernel/printk)"; dmesg | grep " >>> atv-" | tail -n 20'
 	log "Bluetooth controller"

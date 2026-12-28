@@ -1,0 +1,15 @@
+# Universal PlayStation-pad driver policy (system/bin/atv-hid-policy.sh, roadmap
+# T28): make every HID device use hid-generic so the DualShock 4 and DualShock 3
+# enumerate like the DualSense (speaker + input), instead of hid-sony failing the
+# DS4's calibration over Bluetooth and leaving it with no node.
+service atv-hid-policy /system/bin/sh /system/bin/atv-run atv-hid-policy
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+
+# post-fs-data, long before any pad connects (pads connect after boot on a PS
+# button). A plain start, not exec_start: nothing in the boot path waits on it.
+on post-fs-data
+    start atv-hid-policy
