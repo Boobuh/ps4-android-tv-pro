@@ -39,9 +39,9 @@
     "semantic_hash": ""
   },
   "docs/KERNEL-BUILD-TIMING.json": {
-    "mtime": 1798408700.0472717,
-    "seen": 1798429630.411644,
-    "ast_hash": "6688922e8d8e541ac744e493738b5382",
+    "mtime": 1798506836.275252,
+    "seen": 1798507608.70068,
+    "ast_hash": "ac325ccb0606601bff8c116455b7b9eb",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/additional-asset-sources.json": {
@@ -77,8 +77,8 @@
     "ast_empty": true
   },
   "releases/release-1.0/artwork/shell-asset-sources.json": {
-    "mtime": 1798408718.883657,
-    "seen": 1798429630.4116511,
+    "mtime": 1798506854.527258,
+    "seen": 1798507608.700688,
     "ast_hash": "c5945c18670172f428508721f6d99f41",
     "semantic_hash": ""
   },
@@ -272,10 +272,10 @@
     "semantic_hash": "92168efa3cad1289589ea8a6277d116f"
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/contiguous-allocation.h": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.871436,
-    "ast_hash": "a4d894321052ec58c1802cc8105f4301",
-    "semantic_hash": "a4d894321052ec58c1802cc8105f4301"
+    "mtime": 1798507212.682089,
+    "seen": 1798507608.700748,
+    "ast_hash": "bdd8e6b6f5ab679c9620d9c233582935",
+    "semantic_hash": ""
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/crc32.c": {
     "mtime": 1795434653.0,
@@ -314,16 +314,16 @@
     "semantic_hash": "335f6a6d62557e1d7228c26597b48911"
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/kernel.h": {
-    "mtime": 1795434653.0,
-    "seen": 1797796355.8716621,
-    "ast_hash": "452801f130a86ad8725e8b17ffac8cb3",
-    "semantic_hash": "452801f130a86ad8725e8b17ffac8cb3"
+    "mtime": 1798507333.32882,
+    "seen": 1798507608.700754,
+    "ast_hash": "34cb90cb2b9cc1eefa8157b4bbe7ee9d",
+    "semantic_hash": ""
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c": {
-    "mtime": 1797062984.5583618,
-    "seen": 1797796355.871694,
-    "ast_hash": "4e5b2c936e2847788594399aeed31ad5",
-    "semantic_hash": "4e5b2c936e2847788594399aeed31ad5"
+    "mtime": 1798507298.5467134,
+    "seen": 1798507608.700755,
+    "ast_hash": "cb0aeb7678d2bad2bb5b2d77f5f57ad8",
+    "semantic_hash": ""
   },
   "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.h": {
     "mtime": 1795434653.0,
@@ -549,10 +549,10 @@
     "semantic_hash": "989c51f19ce4411e0933666034de721e"
   },
   "releases/release-1.0/source/boot-payload.c": {
-    "mtime": 1796617534.78669,
-    "seen": 1797796355.87279,
-    "ast_hash": "89bcac70e3065475b48f21ff9be4b4d6",
-    "semantic_hash": "89bcac70e3065475b48f21ff9be4b4d6"
+    "mtime": 1798502585.9879951,
+    "seen": 1798507608.700788,
+    "ast_hash": "b902fcf6ecff9fa02ecb40711bbe0f79",
+    "semantic_hash": ""
   },
   "releases/release-1.0/source/boot-profile-data.h": {
     "mtime": 1796295350.5377252,
@@ -573,15 +573,15 @@
     "semantic_hash": "826ddea8b40e19fff1cd1ea9286c5715"
   },
   "releases/release-1.0/source/boot-stage.c": {
-    "mtime": 1798408235.8295305,
-    "seen": 1798429630.4117491,
-    "ast_hash": "495611df99a25955e52535686fd086c5",
+    "mtime": 1798506566.7921956,
+    "seen": 1798507608.700792,
+    "ast_hash": "20bb500f54c632e7c3f15991800689de",
     "semantic_hash": ""
   },
   "releases/release-1.0/source/build-id.h": {
-    "mtime": 1798408250.0893154,
-    "seen": 1798429630.4117491,
-    "ast_hash": "20a26ea6274d473fe4dc497eb95b7529",
+    "mtime": 1798507586.9284234,
+    "seen": 1798507608.700793,
+    "ast_hash": "96af774d4d1abd7535039b9008dc94f9",
     "semantic_hash": ""
   },
   "releases/release-1.0/source/display-modes.c": {
@@ -657,10 +657,10 @@
     "semantic_hash": "d465496bc03eefd037ae74bd514285c2"
   },
   "releases/release-1.0/source/launch-protocol.h": {
-    "mtime": 1796610382.1142807,
-    "seen": 1797796355.87328,
-    "ast_hash": "5e0e324d0a8602405c74314322220968",
-    "semantic_hash": "5e0e324d0a8602405c74314322220968"
+    "mtime": 1798497745.6061223,
+    "seen": 1798507608.700804,
+    "ast_hash": "d3fe4d5d8af44cd8a9031a68833be820",
+    "semantic_hash": ""
   },
   "releases/release-1.0/source/payload-send.c": {
     "mtime": 1795434653.0,
@@ -1269,9 +1269,9 @@
     "semantic_hash": ""
   },
   "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md": {
-    "mtime": 1798415561.937391,
-    "seen": 1798429630.411873,
-    "ast_hash": "dcfd1d6b777811f29666e2708dc1cd30",
+    "mtime": 1798506743.9545634,
+    "seen": 1798507608.700922,
+    "ast_hash": "61d4547eb0c2b9e0cd6e9d83dabd508a",
     "semantic_hash": ""
   },
   "docs/BAIKAL-BOOT-LOGGING.md": {
@@ -1287,9 +1287,9 @@
     "semantic_hash": ""
   },
   "docs/BAIKAL-PRO-ANDROID-ROADMAP.md": {
-    "mtime": 1798431420.5381095,
-    "seen": 1798431525.717797,
-    "ast_hash": "0b39340168a982c980916308a981349a",
+    "mtime": 1798433617.3339834,
+    "seen": 1798507608.7009249,
+    "ast_hash": "dea65e4d74bee2ffea2c659cc0b4c1b9",
     "semantic_hash": ""
   },
   "docs/BAIKAL-PRO-KERNEL-BLOCKER.md": {
@@ -1521,8 +1521,8 @@
     "semantic_hash": ""
   },
   "branding/icon-official-assets-v6.png": {
-    "mtime": 1798408718.8789349,
-    "seen": 1798429630.411913,
+    "mtime": 1798506854.5222306,
+    "seen": 1798507608.700963,
     "ast_hash": "384fd7db0cf0fb9a019e3fcf7faf5f62",
     "semantic_hash": ""
   },
@@ -1593,14 +1593,14 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/icon0.png": {
-    "mtime": 1798408713.6210673,
-    "seen": 1798429630.411925,
+    "mtime": 1798506849.39988,
+    "seen": 1798507608.7009752,
     "ast_hash": "384fd7db0cf0fb9a019e3fcf7faf5f62",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/pic0.png": {
-    "mtime": 1798408715.2981815,
-    "seen": 1798429630.411926,
+    "mtime": 1798506851.0712354,
+    "seen": 1798507608.7009761,
     "ast_hash": "62aa7d51f41ee4272f3b4604d09c57f9",
     "semantic_hash": ""
   },
@@ -1611,8 +1611,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/pic1.png": {
-    "mtime": 1798408716.106996,
-    "seen": 1798429630.4119282,
+    "mtime": 1798506851.853775,
+    "seen": 1798507608.7009778,
     "ast_hash": "62aa7d51f41ee4272f3b4604d09c57f9",
     "semantic_hash": ""
   },
@@ -1623,8 +1623,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/pkg-launch-backdrop.png": {
-    "mtime": 1798408714.493231,
-    "seen": 1798429630.4119308,
+    "mtime": 1798506850.2856307,
+    "seen": 1798507608.700981,
     "ast_hash": "4c0253ed6f009c808451b030a68769a2",
     "semantic_hash": ""
   },
@@ -1647,8 +1647,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/ps4-pro-mark.png": {
-    "mtime": 1798408713.239134,
-    "seen": 1798429630.411936,
+    "mtime": 1798506849.0388222,
+    "seen": 1798507608.7009869,
     "ast_hash": "022dca6f1c8f078c77f7d242fa8fe818",
     "semantic_hash": ""
   },
@@ -1659,14 +1659,14 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/ps4-pro-official.png": {
-    "mtime": 1798408718.5461118,
-    "seen": 1798429630.411938,
+    "mtime": 1798506854.2270887,
+    "seen": 1798507608.700991,
     "ast_hash": "022dca6f1c8f078c77f7d242fa8fe818",
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/ps4-pro-pill-official.png": {
-    "mtime": 1798408713.2699099,
-    "seen": 1798429630.4119391,
+    "mtime": 1798506849.063257,
+    "seen": 1798507608.700992,
     "ast_hash": "0a71d13d2ec697b853a64aa3171f841a",
     "semantic_hash": ""
   },
@@ -1683,8 +1683,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-0.png": {
-    "mtime": 1798408716.5149906,
-    "seen": 1798429630.411943,
+    "mtime": 1798506852.2459493,
+    "seen": 1798507608.7009962,
     "ast_hash": "552c3e072f40e68b1e06c5fd4789689e",
     "semantic_hash": ""
   },
@@ -1701,8 +1701,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-1.png": {
-    "mtime": 1798408717.3101933,
-    "seen": 1798429630.411946,
+    "mtime": 1798506853.0154939,
+    "seen": 1798507608.700999,
     "ast_hash": "aacfe3ae49d9bb20d396cb4252dbc784",
     "semantic_hash": ""
   },
@@ -1719,8 +1719,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-2.png": {
-    "mtime": 1798408718.0862355,
-    "seen": 1798429630.41195,
+    "mtime": 1798506853.7787046,
+    "seen": 1798507608.701003,
     "ast_hash": "49fdf9379e2f3a3c0a2b230098057702",
     "semantic_hash": ""
   },
@@ -1737,8 +1737,8 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/artwork/slide-3.png": {
-    "mtime": 1798408718.5444944,
-    "seen": 1798429630.411953,
+    "mtime": 1798506854.2247343,
+    "seen": 1798507608.7010062,
     "ast_hash": "b7c8859a9c17fa3d4066a1ba5f25a34e",
     "semantic_hash": ""
   },
@@ -1839,9 +1839,9 @@
     "semantic_hash": ""
   },
   "tests/unit/test_baikal_rules.py": {
-    "mtime": 1798431376.1894517,
-    "seen": 1798431525.7177842,
-    "ast_hash": "849267f28bb41322ddcc48bfeb8ad6fc",
+    "mtime": 1798433566.9130907,
+    "seen": 1798507608.700911,
+    "ast_hash": "bfaab2e53a04d6cc2b1f63298d2da9d7",
     "semantic_hash": ""
   },
   "tests/unit/test_tv_shims_and_graph.py": {
@@ -1905,9 +1905,9 @@
     "semantic_hash": ""
   },
   "docs/BAIKAL-WHAT-WORKS.md": {
-    "mtime": 1798431409.225771,
-    "seen": 1798431525.717799,
-    "ast_hash": "c7a4cc012332525b7f6625b980aaedb8",
+    "mtime": 1798506764.709426,
+    "seen": 1798507608.700926,
+    "ast_hash": "c26cdc4aea4694ab27e93db95d44ba8b",
     "semantic_hash": ""
   },
   "scripts/atv-build-k1.sh": {
@@ -1989,9 +1989,9 @@
     "semantic_hash": ""
   },
   "releases/release-1.0/hdd-overlay/system/bin/atv-audio-out.sh": {
-    "mtime": 1798430567.3647568,
-    "seen": 1798431525.7175748,
-    "ast_hash": "af76040c3289d67a6576170241e6db40",
+    "mtime": 1798433508.900063,
+    "seen": 1798507608.7007082,
+    "ast_hash": "594c4132d71a61a2ad4c22c59b6b1686",
     "semantic_hash": ""
   },
   "releases/release-1.0/hdd-overlay/system/bin/atv-boot-report.sh": {
@@ -2208,6 +2208,60 @@
     "mtime": 1798383382.378682,
     "seen": 1798429630.4118998,
     "ast_hash": "434bc1b06c9fd2cf2d1b83d648c67488",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-audio-boot.sh": {
+    "mtime": 1798433498.3052967,
+    "seen": 1798507608.700706,
+    "ast_hash": "bece443c1cf4b24731ded269997fc35b",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-game-perf.sh": {
+    "mtime": 1798503369.0868568,
+    "seen": 1798507608.700715,
+    "ast_hash": "b95147677e3cd214725f6618c74ca1e9",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-mem-tune.sh": {
+    "mtime": 1798503528.7214267,
+    "seen": 1798507608.700719,
+    "ast_hash": "c89da5fad928c2e2ba5304cc50d3cbd4",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-stay-awake.sh": {
+    "mtime": 1798503379.0445151,
+    "seen": 1798507608.700722,
+    "ast_hash": "ce1a22114327c9cefac647f6adeec580",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-ui-tune.sh": {
+    "mtime": 1798503408.4771206,
+    "seen": 1798507608.700724,
+    "ast_hash": "7f3ef6be18efcc9c7158b9cffa90175e",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/hdd-overlay/system/bin/atv-usb-storage.sh": {
+    "mtime": 1798503386.7866166,
+    "seen": 1798507608.700725,
+    "ast_hash": "4b21256ce85f48675cf6e65eed089a66",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/source/atv-boot-log.h": {
+    "mtime": 1798472425.9341588,
+    "seen": 1798507608.700783,
+    "ast_hash": "49a9864c9e5ac48cee7b35ca734d337e",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tests/test_boot_log.c": {
+    "mtime": 1798472435.222304,
+    "seen": 1798507608.700813,
+    "ast_hash": "290065d8573f356a4a13a8db4208569a",
+    "semantic_hash": ""
+  },
+  "releases/release-1.0/tests/test_boot_log.py": {
+    "mtime": 1798472443.0994089,
+    "seen": 1798507608.700814,
+    "ast_hash": "0ed406a08532a704b78638051b3894dd",
     "semantic_hash": ""
   }
 }
