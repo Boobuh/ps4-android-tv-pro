@@ -637,6 +637,62 @@
    "follows": [
     "b294-boots-identity-zram"
    ]
+  },
+  {
+   "id": "b316-relocation-boots",
+   "label": "b316 relocation loader BOOTS Android (2 MiB align + no M_WAITOK)",
+   "date": "2026-12-29",
+   "status": "works",
+   "summary": "First confirmed Android boot through the relocation loader, first try from a cold start. b313/b315 hung at stage 4 (M_WAITOK blocks on 50 MiB, field code 60 = ETIMEDOUT); b314 refused rc 12 (M_NOWAIT at 16 MiB align found nothing). Two fixes: align the gather destination to the bzImage min_alignment (2 MiB, relocatable=1), not the over-strict 16 MiB kernel_alignment (8x more legal start positions); and M_NOWAIT-only (never M_WAITOK, which cannot bound a 50 MiB contig on this Orbis). Loader kexec.bin only; refuse-fast if no 2 MiB-aligned 50 MiB run is free.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/contiguous-allocation.h",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "console-state-boot-factor"
+   ]
+  },
+  {
+   "id": "b316-postboot-triage",
+   "label": "b316 post-boot triage: logs unified, services OK, kernel noise benign, perf knobs absent",
+   "date": "2026-12-29",
+   "status": "confirmed",
+   "summary": "Live adb on b316. boot.log (/data/misc/atv/boot.log) is 100% unified >>> format (338/338, zero raw). All atv-* overlay services report step ok. Kernel kmsg 'errors' are benign: mwifiex cmd 0x223/0x242 and Bluetooth module_cfg_cmd(f1) are pre-power-cycle (atv-bt then reports hci0 ready, paired=2; atv-net reports Wi-Fi validated, LAN-first); DP clock-recovery failed but screen is up at forced 1080p; ahci -22 / ACPI mutex / ueventd aliases / init apex are PS4-firmware+AOSP noise. edid/my_edid.bin err=-2 is cosmetic (display works). Post-boot iowait 81.7%/load 45 was one-time settling (now load ~4.6, iowait ~0). Perf no-ops on this kernel: atv-gpu-perf (no amdgpu DPM sysfs), atv-net-tune (bbr/tcp_low_latency/rmem_max/wmem_max absent), atv-game-perf (no cpufreq governor). HDD I/O sched mq-deadline, read-ahead 128 KB.",
+   "files": [
+    "releases/release-1.0/hdd-overlay/system/bin/atv-log",
+    "docs/BAIKAL-WHAT-WORKS.md"
+   ],
+   "follows": [
+    "b316-relocation-boots"
+   ]
+  },
+  {
+   "id": "boot-screen-two-log-sources",
+   "label": "Boot screen shows raw kernel printk early, then our >>> relay (two sources)",
+   "date": "2026-12-29",
+   "status": "open",
+   "summary": "User noticed on-screen boot logs come from different sources. Confirmed: cmdline console=tty0 loglevel=7 ignore_loglevel makes the KERNEL print all printk raw to tty0 for the first ~50 s; atv-boot then lowers it (ignore_loglevel=N, printk 4 5 1 7) and the atv-kmsg >>> relay draws warnings/errors with Nazky colours. So early boot = raw kernel text, later = unified >>>. Making the screen single-source (our logger) means quieting the kernel console earlier (cmdline quiet/lower loglevel) and starting the >>> relay sooner — a boot-file (bootargs) change, to weigh against the HDMI-failsafe need to show early failures.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "docs/BAIKAL-BOOT-LOGGING.md"
+   ],
+   "follows": [
+    "b316-postboot-triage"
+   ]
+  },
+  {
+   "id": "dualsense-ui-disconnected-mic",
+   "label": "DualSense shows Disconnected in BT UI and mic button dead; DS4 connects fine",
+   "date": "2026-12-29",
+   "status": "open",
+   "summary": "BT settings shows DS4 (Wireless Controller <bt-addr>) Connected but DualSense (<bt-addr>) Disconnected, though the user reports it works. Live: hcitool con empty, only DS4 has a kernel input device (js0/event8), DualSense HidHost StateMachine=Disconnected — at the sampled instant the DualSense was genuinely not on BT (likely the known PS5-bond jump, see dualsense-bonds-to-ps5). DualSense mic-mute button does nothing because atv-hid-policy forces ignore_special_drivers=1 (hid-generic for all, required so DS4 hid-sony calibration does not fail); the mic button is a hid-playstation special feature. A per-device driver policy (hid-playstation for DualSense, hid-generic for DS4) would be needed.",
+   "files": [
+    "releases/release-1.0/hdd-overlay/system/bin/atv-hid-policy.sh"
+   ],
+   "follows": [
+    "b316-postboot-triage"
+   ]
   }
  ]
 }
