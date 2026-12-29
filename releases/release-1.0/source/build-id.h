@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b316-align2"
+#define ATV_BUILD_ID "1.1-b317-harden"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.23"
+#define ATV_APP_VER "02.24"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,18 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b316: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; b314 overlay and
+/* b317: HARDENING build - NO boot-file change (boot files byte-identical to b316, the first
+ * build to boot Android through the relocation loader). Postmortem audit of the b313-b316
+ * gather-destination relocation found it SOUND (no bug; consistent with b316 booting): shift
+ * = kernel_dest - ATV_KERNEL_DEST is always >= 0 (alloc low bound IS ATV_KERNEL_DEST), dest_end
+ * and initrd_dst shift together, 1ULL<<min_alignment is UB-guarded (&& < 64) with a 2 MiB
+ * floor, M_WAITOK is gone (no hang), and the thunk jumps at the runtime image_pa (r8)+0x200
+ * (no hardcoded 0x6000200). Added regression tests (tests/unit/test_kexec_relocation.py, 9)
+ * that lock in these invariants so a future edit cannot silently reintroduce the b313/b315
+ * stage-4 stall / code 60, the b314 over-alignment rc 12, or a hardcoded entry. Also a guard
+ * that graph-discoveries.json carries no raw BT/MAC addresses (the commit-classifier catch).
+ * Tests do not enter the PKG, so b317's boot files == b316: the safest possible build. SFO 02.24.
+ * b316: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; b314 overlay and
  * every other file b314/b315 byte-for-byte. THE fix for the b313/b315 stage-4 stall and its
  * field "code 60" (ETIMEDOUT on Orbis = a kernel watchdog killing a never-returning M_WAITOK),
  * and for b314's refuse-too-often rc 12. Two root causes, both now fixed:

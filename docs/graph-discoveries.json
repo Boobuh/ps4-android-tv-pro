@@ -694,6 +694,21 @@
    "follows": [
     "b316-postboot-triage"
    ]
+  },
+  {
+   "id": "b316-relocation-audited-tested",
+   "label": "b316 relocation audited sound; locked in with regression tests (b317)",
+   "date": "2026-12-29",
+   "status": "done",
+   "summary": "Postmortem audit of the b313-b316 kexec gather-destination relocation found it correct (consistent with b316 booting): shift = kernel_dest - ATV_KERNEL_DEST is always >= 0 (alloc low bound IS ATV_KERNEL_DEST), dest_end and initrd_dst shift together, 1ULL<<min_alignment is UB-guarded (&& < 64) with a 2 MiB floor, M_WAITOK is removed (no hang), and linux_thunk.S jumps at the runtime image_pa (r8)+0x200 (no hardcoded 0x6000200), with image_pa threaded through set_nix_info/nix_info. Added tests/unit/test_kexec_relocation.py (9 tests) locking in: M_NOWAIT-only gather-dest reserve (no M_WAITOK return), min_alignment not kernel_alignment, whole-layout non-negative shift, refuse-fast on no block, runtime image_pa jump, and a no-raw-BT/MAC-address guard on graph-discoveries.json. Suite 203 -> 212 green. Shipped as b317 (hardening, boot files byte-identical to b316 - the safest possible build).",
+   "files": [
+    "tests/unit/test_kexec_relocation.py",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/source/build-id.h"
+   ],
+   "follows": [
+    "b316-relocation-boots"
+   ]
   }
  ]
 }
