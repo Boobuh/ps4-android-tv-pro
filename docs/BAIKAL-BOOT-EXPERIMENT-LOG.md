@@ -457,6 +457,18 @@ Full table + scratch ritual: [BAIKAL-BOOT-LOGGING.md](BAIKAL-BOOT-LOGGING.md) (�
 
 Update this row when a new `ATV_BUILD_ID` ships (`releases/release-1.0/source/build-id.h`).
 
+### b318 investigation — active "clean it first" reclaim (written, DORMANT, not shipped)
+
+**Field 2026-12-29:** code 12 (`no free block`) now fires **even after a hard power-off + cold boot**, not only after heavy Orbis activity — GoldHEN + its BinLoader host + the Android TV app pin enough low RAM that no ~50 MiB 2 MiB-aligned run is free at launch, so b316's refuse-fast-or-relocate alone will never reach 100% on its own. The user's requirement stands: boot first-try every time, absorbing a fragmented Orbis.
+
+**What was written (loader source only, no stamp bump, not built — the loader cross-toolchain is not installed in this environment; Apple `gcc` emits mach-o, and the shipped `kexec.bin` is a prebuilt blob):** a **bounded** active reclaim in the relocation-failed branch. `vm_page_reclaim_contig` migrates/frees pages to *form* a 2 MiB-aligned ~50 MiB run and **returns** (up to 4 tries), then retries the **M_NOWAIT** reservation. M_NOWAIT only, never M_WAITOK — the worst case stays the instant code-12 refuse and **can never regress to the code-60 M_WAITOK stall**. Files: `kernel.h` (fn ptr), `kernel.c` (`RESOLVE_NOERR`), `contiguous-allocation.h` (`kernel_reclaim_contig`), `kexec.c` (reclaim-then-retry loop).
+
+**Why it is DORMANT (the blocker):** this loader resolves kernel symbols by **static per-firmware offset** (`-DNO_SYMTAB`), so `vm_page_reclaim_contig` needs `kern_off_vm_page_reclaim_contig` in `magic.h` — **not known for any Orbis firmware**, and the symbol is a **FreeBSD 10+** addition while Orbis is **FreeBSD 9**-based, so it **may not exist at all** (needs an Orbis 11.00 kernel dump to confirm/derive; none in-repo). It is defaulted to offset `0` → `RESOLVE_NOERR` leaves the pointer NULL → the loader logs `ATV reclaim N/4: unavailable` and behaves **exactly as b317** (zero regression). A single real per-firmware offset (or confirming the symbol and flipping on the `kernel_resolve` by-name path) activates it.
+
+**Two levers that need NO new symbol and look more promising:**
+1. **Widen the relocation search range.** The destination search is capped at `allocation_high` with `initrd_addr_max = 0x7fffffff` (2 GB). The bzImage is `relocatable_kernel=1` (any 2 MiB boundary), so extending the kernel-destination search into more usable **high** RAM makes a 50 MiB run almost always free even when low memory is fragmented — uses only already-resolved primitives.
+2. **Revisit `ATV_MINIMAL_STOCK_BAIKAL=1` (the stock Baikal cleanup).** Per the **b280** row, that path (IOMMU off + VRAM + GPU softreset — how the linux-1024mb loader boots a dirty console) produced **Android boot animation on HDMI** on the current **5.4** neocine kernel. The quiesce-matrix "IOMMU+GPU = No" verdicts were tested on **6.15** (which never reaches `/init` on any loader), so they do **not** rule this out for the shipped 5.4 kernel. This is the closest match to how ps4-linux-pro reaches 100% ([[linux-pro-boots-with-stock-loader]]).
+
 ---
 
 ## Launcher / Orbis features tried (not kernel)

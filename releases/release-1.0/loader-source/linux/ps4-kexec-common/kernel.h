@@ -71,6 +71,13 @@ struct ksym_t {
                                      unsigned long boundary,
                                      vm_memattr_t memattr);
     void (*kmem_free)(vm_map_t, vm_offset_t, vm_size_t);
+    /* b318: bounded contiguous-reclaim. Migrates/frees pages to FORM a run of
+     * npages in [low,high) at the given alignment and RETURNS (true if a run is
+     * now free) — NOT the M_WAITOK reclaim that blocks until a watchdog (code 60).
+     * NULL on firmwares whose kernel does not export it (resolved non-fatally). */
+    int (*vm_page_reclaim_contig)(int req, unsigned long npages,
+                                  vm_paddr_t low, vm_paddr_t high,
+                                  unsigned long alignment, vm_paddr_t boundary);
     vm_paddr_t (*pmap_extract)(pmap_t pmap, vm_offset_t va);
     void (*pmap_protect)(pmap_t pmap, u64 sva, u64 eva, u8 pr);
 
@@ -124,6 +131,10 @@ void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
 void kernel_free_contig(void *addr, size_t size);
 void kernel_free_all_contig(void);
 int kernel_probe_contig(size_t size, vm_paddr_t low, vm_paddr_t high);
+/* b318: bounded "clean it first". Reclaim a contiguous run of `size` bytes in
+ * [low,high) at `align`. 1 if a run is now likely free, 0 if unavailable/failed.
+ * Never blocks (vm_page_reclaim_contig returns); safe when the symbol is absent. */
+int kernel_reclaim_contig(size_t size, vm_paddr_t low, vm_paddr_t high, u64 align);
 
 void kernel_remap(void *start, void *end, int perm);
 

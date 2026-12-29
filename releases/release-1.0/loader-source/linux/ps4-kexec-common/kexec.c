@@ -485,7 +485,41 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
             dest_end += shift;
         }
     }
-    /* kernel_dest != 0x6000000 here means the b313 relocation fired. */
+    /* b318 "clean it first": if no 2 MiB-aligned ~50 MiB run is free anywhere
+     * (the residual code-12, now seen even on a cold boot because GoldHEN + the
+     * BinLoader host + the Android TV app pin enough low RAM that no run is free),
+     * actively RECLAIM one and retry. BOUNDED and M_NOWAIT only: each
+     * kernel_reclaim_contig() returns after a bounded relocation pass (it is NOT
+     * the M_WAITOK reclaim that blocks until the code-60 watchdog), and the retry
+     * reservation is still non-blocking, so the worst case is the same instant
+     * refuse below, never a stall. This is Android's substitute for the stock
+     * linux loader's VRAM/GPU-reset cleanup, which frees a big contiguous region
+     * for free (ATV_MINIMAL_STOCK_BAIKAL=1 reached Android boot animation on the
+     * 5.4 kernel at b280; the quiesce-matrix "No" verdicts b190-b239 were 6.15-only).
+     * Reclaiming system RAM directly is the no-device-cleanup alternative. Inert (and
+     * logged "unavailable") on a kernel that does not export vm_page_reclaim_contig. */
+    if (!dest_hold && high_layout) {
+        u64 ralign = header.min_alignment && header.min_alignment < 64
+                         ? (1ULL << header.min_alignment) : 0x200000ULL;
+        if (ralign < 0x200000ULL) ralign = 0x200000ULL;
+        for (unsigned r = 0; r < 4u && !dest_hold; r++) {
+            int freed = kernel_reclaim_contig(dest_span, ATV_KERNEL_DEST,
+                                              allocation_high, ralign);
+            kern.printf("ATV reclaim %u/4: %s\n", r + 1,
+                        !kern.vm_page_reclaim_contig ? "unavailable"
+                            : (freed ? "freed a run" : "no run yet"));
+            if (!kern.vm_page_reclaim_contig) break;
+            dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
+                                               allocation_high, 3, 1, ralign);
+            if (dest_hold) {
+                kernel_dest = DM_TO_ID(dest_hold);
+                u64 shift = kernel_dest - ATV_KERNEL_DEST;
+                initrd_dst += shift;
+                dest_end += shift;
+            }
+        }
+    }
+    /* kernel_dest != 0x6000000 here means the b313 relocation (or b318 reclaim) fired. */
     kern.printf("ATV dest %llx..%llx %s\n", kernel_dest, dest_end,
                 dest_hold ? "held" : "nofit");
     if (!dest_hold && !probe) {

@@ -14,6 +14,19 @@
 #include "x86.h"
 #include "../magic.h"
 
+/* b318 (DORMANT until an offset is supplied): this build resolves kernel symbols
+ * by STATIC per-firmware offset (NO_SYMTAB), so the active-reclaim "clean it first"
+ * path needs kern_off_vm_page_reclaim_contig for the running firmware in magic.h.
+ * It is not yet known for any Orbis firmware (the symbol is a FreeBSD 10+ addition;
+ * Orbis is FreeBSD 9-based, so it may not exist at all — needs a kernel-dump check).
+ * Default it to 0 so RESOLVE_NOERR leaves kern.vm_page_reclaim_contig = NULL and the
+ * loader behaves EXACTLY as before (relocate-or-refuse, code 12) on every firmware
+ * whose magic.h block does not override this. Add a real offset to that block (and/or
+ * confirm the symbol exists) to activate the reclaim path — nothing else changes. */
+#ifndef kern_off_vm_page_reclaim_contig
+#define kern_off_vm_page_reclaim_contig 0
+#endif
+
 struct ksym_t kern;
 int (*early_printf)(const char *fmt, ...) = NULL;
 
@@ -121,6 +134,9 @@ static int resolve_symbols(void)
     RESOLVE(kernel_pmap_store);
     RESOLVE(kmem_alloc_contig);
     RESOLVE(kmem_free);
+    /* b318: non-fatal — a NULL here just disables the active reclaim path, so a
+     * firmware whose kernel lacks the symbol boots exactly as before (code 12). */
+    RESOLVE_NOERR(vm_page_reclaim_contig);
     RESOLVE(pmap_extract);
     RESOLVE(pmap_protect);
     RESOLVE(sysent);

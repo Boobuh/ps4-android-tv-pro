@@ -709,6 +709,24 @@
    "follows": [
     "b316-relocation-boots"
    ]
+  },
+  {
+   "id": "b318-reclaim-clean-first-dormant",
+   "label": "b318 active-reclaim 'clean it first' written but DORMANT (blocked on kernel offset / FreeBSD-9 symbol)",
+   "date": "2026-12-29",
+   "status": "blocked",
+   "summary": "Field: code 12 ('no free block') now occurs even after a hard power-off + COLD boot, not only after heavy Orbis activity - GoldHEN + its BinLoader host + the Android TV app pin enough low RAM that no 50 MiB 2 MiB-aligned run is free, so b316's refuse-fast-or-relocate alone will never be 100%. The documented fix direction (never depend on finding a free block; clean it first) was implemented as a BOUNDED active reclaim: resolve FreeBSD's vm_page_reclaim_contig and, in the relocation-failed branch, reclaim a 2 MiB-aligned ~50 MiB run then retry the M_NOWAIT reservation, up to 4 times. M_NOWAIT only, never M_WAITOK, so the worst case stays the instant code-12 refuse and can never regress to the code-60 M_WAITOK stall. BLOCKER: this loader resolves kernel symbols by STATIC per-firmware offset (-DNO_SYMTAB), so vm_page_reclaim_contig needs kern_off_vm_page_reclaim_contig in magic.h, which is not known for any Orbis firmware - and the symbol is a FreeBSD 10+ addition while Orbis is FreeBSD 9-based, so it may not exist at all; needs an Orbis 11.00 kernel dump to confirm/derive (none in-repo). The code is wired but defaulted to offset 0 (RESOLVE_NOERR -> NULL -> logs 'unavailable' -> behaves exactly as b317), so the tree builds and a single per-firmware offset activates it. Also: the loader cross-toolchain is not installed here (Apple gcc is mach-o only), so no loader can be compiled/flashed in this environment. MORE PROMISING NEXT LEVER (uses only already-resolved symbols, no new offset): the relocation search is capped at allocation_high with initrd_addr_max 0x7fffffff (2 GB) - widening the kernel-destination search to more usable high RAM makes a 50 MiB relocatable-kernel run almost always free even when fragmented, and needs no reclaim symbol.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kernel.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kernel.h",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/contiguous-allocation.h",
+    "releases/release-1.0/loader-source/linux/magic.h",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.c"
+   ],
+   "follows": [
+    "b316-relocation-audited-tested"
+   ]
   }
  ]
 }

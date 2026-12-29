@@ -103,3 +103,23 @@ int kernel_probe_contig(size_t size, vm_paddr_t low, vm_paddr_t high)
     kern.kmem_free(*kern.kernel_map, raw, size);
     return 1;
 }
+
+/* b318 "clean it first": actively reclaim a contiguous, aligned run so a
+ * fragmented Orbis can still boot first-try, WITHOUT the M_WAITOK block that
+ * trips the code-60 watchdog. vm_page_reclaim_contig migrates/frees pages to
+ * form the run and returns bounded; the caller then retries the normal
+ * M_NOWAIT reservation. A no-op returning 0 when the kernel does not export the
+ * symbol (resolved non-fatally), so a console that lacks it never regresses.
+ * req = VM_ALLOC_SYSTEM (2) lets the reclaim dip into system reserves, matching
+ * a kernel allocation; PS4 base page is 4 KiB. */
+#ifndef VM_ALLOC_SYSTEM
+#define VM_ALLOC_SYSTEM 2
+#endif
+int kernel_reclaim_contig(size_t size, vm_paddr_t low, vm_paddr_t high, u64 align)
+{
+    if (!kern.vm_page_reclaim_contig || !size || high <= low) return 0;
+    unsigned long npages = (unsigned long)((size + 0xFFFULL) / 0x1000ULL);
+    unsigned long alignment = align ? (unsigned long)align : 0x1000UL;
+    return kern.vm_page_reclaim_contig(VM_ALLOC_SYSTEM, npages, low, high,
+                                       alignment, 0) ? 1 : 0;
+}
