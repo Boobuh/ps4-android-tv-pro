@@ -1,0 +1,11 @@
+# Memory tuning for the 1 GiB zram swap: raise swappiness so cold pages compress into
+# zram instead of thrashing the HDD. One-shot at boot_completed (system/bin/atv-mem-tune.sh).
+service atv-mem-tune /system/bin/sh /system/bin/atv-run atv-mem-tune
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-mem-tune

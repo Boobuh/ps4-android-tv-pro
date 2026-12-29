@@ -27,6 +27,11 @@
 #ifndef ATV_EARLY_SCRATCH_LOG
 #define ATV_EARLY_SCRATCH_LOG ATV_APP_ROOT "/logs/early-boot-scratch.log"
 #endif
+/* The one launcher-side boot log (b310): every pre-jump line goes here through the
+ * single emitter (atv-boot-log.h). It replaces the scattered per-topic *.log files. */
+#ifndef ATV_LAUNCHER_LOG
+#define ATV_LAUNCHER_LOG ATV_APP_ROOT "/logs/launcher.log"
+#endif
 struct atv_launch_control {
  unsigned int magic, version;
  unsigned long long nonce;

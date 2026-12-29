@@ -335,7 +335,15 @@ int _main(void){
  }
  out.stage=11;save();
  done:save();notice_failure();
- if(out.rc)
+ /* b311: the payload only reboots after the ARM commit (stage >= 8), where Orbis is
+  * already being torn down for the handoff and a black screen is the only alternative.
+  * Before ARM — the never-freeze refuse (e.g. no free block -> ENOMEM at stage 4-5) and
+  * every other pre-ARM stop — Orbis is still alive and still owns HDMI, so the launcher
+  * paints the reason on the TV (code, attempt count, what to do), holds it, then reboots
+  * itself. Rebooting here would cut that off, which is exactly what b310 did ("rebooted
+  * to Orbis without showing why"). The launcher is the one place that drives the
+  * pre-ARM reboot, so the HDMI "why" screen is shown 100% of the time Orbis survives. */
+ if(out.rc&&out.stage>=8)
   payload_warm_reboot_orbis();
  if(kernel)unmapmem(kernel,(kernel_bytes+16383)&~(size_t)16383);
  if(initrd)unmapmem(initrd,(ATV_INITRD_BYTES+16383)&~(size_t)16383);

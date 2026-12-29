@@ -1,0 +1,11 @@
+# Snappier Android TV UI: shorten the animation scales. One-shot at boot_completed
+# (system/bin/atv-ui-tune.sh).
+service atv-ui-tune /system/bin/sh /system/bin/atv-run atv-ui-tune
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-ui-tune

@@ -32,6 +32,7 @@ extern int ps4_as_root(void (*fn)(void *),void *arg);
 #define ATV_AUTOREBOOT_AFTER_PAYLOAD_US (20ULL * 1000000ULL)
 #define ATV_LAUNCH_HARD_TIMEOUT_US (300ULL * 1000000ULL)
 static int logfd=-1,controlfd=-1,resultfd=-1,access_error;
+static unsigned g_attempt; /* b311: persisted startup-attempt count, shown on the HDMI failure panel */
 static struct atv_launch_control control;
 static int regular_file(int fd){struct stat st;return fd>=0&&!fstat(fd,&st)&&S_ISREG(st.st_mode);}
 static void open_channels(void *unused){
@@ -44,6 +45,13 @@ static void open_channels(void *unused){
  logfd=open(ROOT "/logs/launcher.log",O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,0600);
  controlfd=open(ATV_CONTROL_PATH,O_RDWR|O_CREAT|O_NOFOLLOW,0600);
  resultfd=open(ATV_RESULT_PATH,O_RDWR|O_CREAT|O_NOFOLLOW,0600);
+ /* b311: bump a persisted startup-attempt count so the HDMI failure panel can show how
+  * many times startup has been tried. One small HDD file; survives reboots. */
+ {int af=open(ROOT "/logs/attempts",O_RDWR|O_CREAT|O_NOFOLLOW,0600);
+  if(af>=0){char nb[16]={0};ssize_t r=pread(af,nb,sizeof(nb)-1,0);unsigned v=0;
+   if(r>0)for(ssize_t i=0;i<r&&nb[i]>='0'&&nb[i]<='9';i++)v=v*10u+(unsigned)(nb[i]-'0');
+   g_attempt=v+1;char ob[16];int ol=snprintf(ob,sizeof(ob),"%u\n",g_attempt);
+   if(ol>0&&ftruncate(af,0)==0)(void)pwrite(af,ob,(size_t)ol,0);close(af);}}
  if(!regular_file(logfd)||!regular_file(controlfd)||!regular_file(resultfd))goto failed;
  if(ftruncate(controlfd,0)||ftruncate(resultfd,0))goto failed;
  if(write(controlfd,&control,sizeof(control))!=(ssize_t)sizeof(control)||fsync(controlfd))goto failed;
@@ -235,7 +243,7 @@ static int fail_with_detail(const char *message,const char *explanation,int code
  char detail[160],log[320];
  if(explanation)snprintf(detail,sizeof(detail),"%s (code %d)",explanation,code);
  else snprintf(detail,sizeof(detail),"Startup stopped (code %d). See logs/launcher.log.",code);
- snprintf(log,sizeof(log),"%s: %d\n",message,code);marker(log);
+ snprintf(log,sizeof(log),"%s: %d (startup attempt #%u)\n",message,code,g_attempt);marker(log);
  if(code==ECONNREFUSED){
   message="BinLoader unavailable. Press PS, fully close this app, then toggle BinLoader off and on.";
   snprintf(detail,sizeof(detail),"Reopen Android TV to continue. Installation is preserved. (code %d)",code);
@@ -279,10 +287,27 @@ static int fail_with_detail(const char *message,const char *explanation,int code
   advice="Nothing was changed. Restart the PS4, load GoldHEN and try again.";break;
  }
  if(advice)snprintf(detail,sizeof(detail),"%s (code %d)",advice,code);
+ {size_t dl=strlen(detail);if(dl<sizeof(detail)-1)snprintf(detail+dl,sizeof(detail)-dl," [attempt #%u]",g_attempt);}
  if(controlfd>=0)(void)flag_at(offsetof(struct atv_launch_control,cancelled));
  (void)installer_ui_init();installer_ui_boot_error(message,detail);close_channels();return -1;
 }
 static int fail(const char *message,int code){return fail_with_detail(message,NULL,code);}
+/* b311: a pre-ARM failure happens with Orbis — and the HDMI output — still alive. The
+ * payload no longer reboots before ARM (boot-payload.c), so the launcher is the one
+ * place that both shows the reason on the TV and returns the console to Orbis. It paints
+ * the "why" panel (fail_with_detail above), holds it readable (~15 s, panel refreshed so
+ * it stays on screen), then warm-reboots. So the failure reason is on HDMI 100% of the
+ * time Orbis survives a failed start — which, since b310's never-freeze guard refuses
+ * instead of jumping when doomed, is every dirty-state "no free block" refuse. */
+#define ATV_FAIL_HOLD_FRAMES 300 /* 300 * 50 ms = 15 s painted on HDMI before the reboot */
+static void hold_then_reboot(void){
+ for(int i=0;i<ATV_FAIL_HOLD_FRAMES;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
+ marker("HDMI showed the startup failure for 15 s; warm-rebooting to Orbis\n");
+ int rrc=atv_orbis_request_reboot();char l[80];
+ snprintf(l,sizeof(l),"atv_orbis_request_reboot rc=%d\n",rrc);marker(l);
+}
+static int fail_hold(const char *message,int code){fail_with_detail(message,NULL,code);hold_then_reboot();return -1;}
+static int fail_hold_detail(const char *message,const char *explanation,int code){fail_with_detail(message,explanation,code);hold_then_reboot();return -1;}
 /* get_sb_id returns the raw ID (0x10300 on a CUH-1102A); the family is the top byte. */
 /* The runner's result file is the launch status followed by the loader's
  * boot report; log its memory diagnostics once they are filled in. */
@@ -402,7 +427,7 @@ static const char *southbridge_name(int sb){
 static int unsupported_firmware(const struct atv_launch_status *s){
  char message[96];
  snprintf(message,sizeof(message),"Firmware %u.%02u isn't supported yet",s->firmware/100,s->firmware%100);
- return fail_with_detail(message,"The " ATV_OS_NAME " loader has no kernel offsets for this firmware. Nothing was changed.",s->rc);
+ return fail_hold_detail(message,"The " ATV_OS_NAME " loader has no kernel offsets for this firmware. Nothing was changed.",s->rc);
 }
 /* b307: one normalized title per stage, shown as "Stage N: ..." on the boot panel. */
 static const char *stage_message(int stage){
@@ -432,7 +457,7 @@ int atv_launch_with_progress(void){
  control.nonce=((unsigned long long)sceKernelGetProcessTime()<<16)^(unsigned)getpid();if(!control.nonce)control.nonce=1;
  /* Open descriptors while privileged, then restore credentials BEFORE delivery. */
  int root_rc=ps4_as_root(open_channels,NULL);
- if(root_rc||access_error)return fail("Cannot open Android TV startup controls",root_rc?root_rc:access_error);
+ if(root_rc||access_error)return fail_hold("Cannot open Android TV startup controls",root_rc?root_rc:access_error);
  marker("Android TV for PS4 " ATV_BUILD_ID "\n");
  marker("Android TV: keeping the app visible during GoldHEN loopback startup\n");
  marker("Destination 127.0.0.1:9090; payload SHA256 " ATV_PAYLOAD_SHA256 "\n");
@@ -441,9 +466,9 @@ int atv_launch_with_progress(void){
  (void)ps4_as_root(boot_install_verify_note,NULL);
  (void)ps4_as_root(fill_screen_extras,NULL);
  if (g_boot_verify_failed)
-	 return fail("Boot files on HDD do not match this package build", EIO);
+	 return fail_hold("Boot files on HDD do not match this package build", EIO);
  if (g_package_stamp_stale)
-	 return fail("Install latest PKG from Package Installer (FTP upload is not enough)", EEXIST);
+	 return fail_hold("Install latest PKG from Package Installer (FTP upload is not enough)", EEXIST);
  /* Our own notification, so the console says what is starting. GoldHEN still
   * shows its BinLoader line for the payload sent just below. */
  {
@@ -459,7 +484,7 @@ int atv_launch_with_progress(void){
  }
  size_t sent=0;int rc=atv_send_payload(atv_bundled_payload,sizeof(atv_bundled_payload),&sent),saved=errno;
  char line[256];snprintf(line,sizeof(line),"Payload delivery result=%d bytes=%zu/%zu errno=%d. Delivery alone does not confirm the " ATV_OS_NAME " boot.\n",rc,sent,sizeof(atv_bundled_payload),rc?saved:0);marker(line);
- if(rc)return fail(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
+ if(rc)return fail_hold(saved==ECONNREFUSED?"Enable GoldHEN > Servers > BinLoader, then open Android TV again.":"Android TV payload could not be sent",saved);
  unsigned long long started=sceKernelGetProcessTime(),last_draw=0,handoff_auth_at=0;
  int last_stage=0,handoff_authorized=0,display_closed=0,console_logged=0,memory_logged=0,kexec_logged=0;
 #if !(defined(ATV_MINIMAL_BOOT) && ATV_MINIMAL_BOOT)
@@ -475,7 +500,7 @@ int atv_launch_with_progress(void){
    if(status.rc==ATV_RC_UNSUPPORTED_FIRMWARE)return unsupported_firmware(&status);
    if(status.stage>=5&&!memory_logged){log_memory();memory_logged=1;}
    if(status.stage>=6&&!kexec_logged){log_kexec_prepared();kexec_logged=1;}
-   if(status.rc&&status.stage<8)return fail(ATV_OS_NAME " preparation reported an error",status.rc);
+   if(status.rc&&status.stage<8)return fail_hold(ATV_OS_NAME " preparation reported an error",status.rc);
    if(status.stage>=2&&!console_logged){
     snprintf(line,sizeof(line),"Console firmware=%u base=%u southbridge=%s (0x%x)\n",status.firmware,status.firmware_base,southbridge_name(status.southbridge),(unsigned)status.southbridge);marker(line);
     console_logged=1;

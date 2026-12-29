@@ -1,0 +1,12 @@
+# Keep the display on and never sleep (display power-off hangs system_server on this
+# console, and no input exists yet to wake it). One-shot at boot_completed
+# (system/bin/atv-stay-awake.sh).
+service atv-stay-awake /system/bin/sh /system/bin/atv-run atv-stay-awake
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-stay-awake

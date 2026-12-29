@@ -1,0 +1,11 @@
+# Mount USB mass storage present at boot into Android (roadmap "USB drives in Android").
+# One-shot at boot_completed; no watcher (system/bin/atv-usb-storage.sh).
+service atv-usb-storage /system/bin/sh /system/bin/atv-run atv-usb-storage
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-usb-storage

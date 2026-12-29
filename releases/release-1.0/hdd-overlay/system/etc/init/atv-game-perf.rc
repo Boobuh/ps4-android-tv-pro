@@ -1,0 +1,13 @@
+# Game performance profile (roadmap: optimise Mobile Legends). One-shot at boot_completed:
+# pin the CPU governor to performance for steady frame pacing (system/bin/atv-game-perf.sh).
+service atv-game-perf /system/bin/sh /system/bin/atv-run atv-game-perf
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+# A plain start long after the fragile early boot: nothing in the boot path waits on it,
+# so it cannot touch the HDMI failsafe budget.
+on property:sys.boot_completed=1
+    start atv-game-perf

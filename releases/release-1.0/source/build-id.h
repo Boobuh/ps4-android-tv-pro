@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b310-dstrsv"
+#define ATV_BUILD_ID "1.1-b311-hdmiwy"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.17"
+#define ATV_APP_VER "02.18"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,30 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b310: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1) -- the ONLY change vs b309 is the
+/* b311: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1) because it carries b310's loader
+ * (kexec.bin 6036cb43, the never-freeze reservation + guard) UNCHANGED -- still differs
+ * from the frozen known-good, so the gate flags it, but the loader bytes are b310's,
+ * already proven to never freeze. No "harder reclaim/flush" was added: b310's logs show
+ * the destination 0x6000000 is wired, so reclaim fails fast and flush cannot move it;
+ * the real dirty-state fix is relocating the load address (a separate experiment). What
+ * b311 changes vs b310 is the eboot (launcher + payload) and the HDD overlay:
+ *   CORE -- the boot outcome is now shown on HDMI 100% of the time Orbis survives a
+ *   failed start (which, thanks to b310's guard refusing instead of jumping when doomed,
+ *   is every dirty-state "no free block" refuse). The payload no longer reboots before
+ *   the ARM commit (boot-payload.c: only stage >= 8 reboots); before ARM Orbis -- and its
+ *   HDMI output -- is still alive, so the launcher paints the reason (plain-English code,
+ *   what to do, "[attempt #N]") on its own panel, holds it ~15 s, then warm-reboots to
+ *   Orbis itself (boot-stage.c fail_hold). One failure emitter feeds both launcher.log
+ *   and the on-screen panel, so they never disagree; a persisted /logs/attempts count
+ *   gives the attempt number. b310 rebooted without showing why because the payload
+ *   rebooted out from under the launcher -- fixed here.
+ *   OVERLAY (post-/init, cannot touch the pre-/init boot path): atv-game-perf (pin the
+ *   CPU governor to performance for MLBB), atv-stay-awake (keep the display on; never trip
+ *   the KEYCODE_SLEEP system_server hang), atv-usb-storage (mount USB mass storage present
+ *   at boot into Android), atv-mem-tune (raise vm.swappiness so cold pages compress into
+ *   the 1 GiB zram instead of thrashing the HDD), atv-ui-tune (snappier TV UI via
+ *   animation scales). All late_start + oneshot, kill-switched, universal, no watcher/heal.
+ * b310: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1) -- the ONLY change vs b309 is the
  * loader (kexec.bin); the HDD overlay, initramfs and the other four boot files are
  * b309 byte-for-byte, so every b309 feature (audio picker, DualSense/DS4 audio,
  * TV+pad fan-out, atv-audio-boot) ships unchanged. May not boot: needs a cold-boot
