@@ -452,16 +452,20 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
          * pre-b313 behaviour. kernel_alignment is >=2 MiB, which also keeps the
          * shifted (2 MiB-aligned) initrd address 2 MiB-aligned.
          *
-         * This reserve BLOCKS (nowait=0, M_WAITOK), unlike the fixed-window
-         * reserve above. The fixed 0x6000000 window is WIRED by Orbis, so
-         * reclaim there is pure waste (the b311 ~30 s 1 fps stall that failed
-         * anyway). A free block ELSEWHERE, by contrast, can be produced by
-         * reclaim/compaction, so a wait here is productive: it ends in Android
-         * booting, not in another refuse. Bounded to 3 tries. */
+         * This reserve is NON-BLOCKING (nowait=1, M_NOWAIT). b313-reloc1 used
+         * M_WAITOK here hoping reclaim/compaction would produce a contiguous
+         * block, but when no ~dest_span-sized contiguous run can be formed,
+         * M_WAITOK does not fail — it SLEEPS, hanging sys_kexec at payload
+         * stage 4 with the launcher still on screen (field report 2026-12-29:
+         * "stuck on stage 4"). M_NOWAIT instead takes a free aligned block
+         * immediately when one exists anywhere in [0x6000000, allocation_high)
+         * (~2 GiB of usable low RAM, far more forgiving than the single wired
+         * 0x6000000 window) and fails fast when none does, so a doomed launch
+         * refuses and paints the reason (b312 path) rather than freezing. */
         u64 align = header.kernel_alignment > 0x200000ULL
                         ? (u64)header.kernel_alignment : 0x200000ULL;
         dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
-                                           allocation_high, 3, 0, align);
+                                           allocation_high, 3, 1, align);
         if (dest_hold) {
             kernel_dest = DM_TO_ID(dest_hold);
             u64 shift = kernel_dest - ATV_KERNEL_DEST;

@@ -1,0 +1,12 @@
+# Block the Google TV system OTA (b314). One-shot at boot_completed: sets the reversible
+# AOSP flag ota_disable_automatic_update=1 so an automatic update cannot overwrite the
+# ported /system (system/bin/atv-block-ota.sh). Not a pm-disable; no package is touched.
+service atv-block-ota /system/bin/sh /system/bin/atv-run atv-block-ota
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-block-ota

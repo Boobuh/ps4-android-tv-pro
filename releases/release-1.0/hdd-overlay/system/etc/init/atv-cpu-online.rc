@@ -1,0 +1,12 @@
+# Bring every CPU core online (b314, roadmap: optimise Mobile Legends). One-shot at
+# boot_completed: online any offline Jaguar core so MLBB and the framework get all 8
+# (system/bin/atv-cpu-online.sh).
+service atv-cpu-online /system/bin/sh /system/bin/atv-run atv-cpu-online
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-cpu-online

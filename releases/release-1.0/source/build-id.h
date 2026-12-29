@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b313-reloc1"
+#define ATV_BUILD_ID "1.1-b314-nowait"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.20"
+#define ATV_APP_VER "02.21"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,27 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b313: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; eboot, initramfs,
+/* b314: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER FIX + 5 HDD-overlay features.
+ *   LOADER (kexec.bin): the b313 relocation reserve was M_WAITOK — when no ~dest_span
+ *   contiguous block can be formed it SLEEPS instead of failing, hanging sys_kexec at
+ *   payload stage 4 with the launcher still on screen (b313 field report 2026-12-29:
+ *   "stuck on stage 4"; result stage=4 rc=0 elapsed=0). b314 makes that reserve M_NOWAIT
+ *   (kexec.c: kernel_alloc_contig_in(..., nowait=1, align)): it takes a free aligned block
+ *   immediately when one exists anywhere in [0x6000000, allocation_high) (~2 GiB, far more
+ *   forgiving than the single wired 0x6000000 window) and fails fast otherwise, so a doomed
+ *   launch refuses + paints + stays (b312 path) rather than freezing. The prefer-0x6000000
+ *   path and every other b313 relocation mechanic are unchanged.
+ *   OVERLAY (post-/init, cannot touch the pre-/init boot path; all late_start + oneshot at
+ *   sys.boot_completed, kill-switched, universal, read-only unless the knob is writable,
+ *   through the one atv-log emitter, no watcher/heal): atv-gpu-perf (force amdgpu DPM to
+ *   'high' for steady MLBB frame pacing; persist.atv.gpuperf), atv-cpu-online (bring all 8
+ *   Jaguar cores online for MLBB; persist.atv.cpuonline), atv-net-tune (TCP BBR if offered +
+ *   larger socket buffers + tcp_low_latency for MLBB online and Discord/Telegram calls;
+ *   persist.atv.nettune), atv-thermal-log (read-only one-shot CPU/GPU temp + throttle
+ *   snapshot; persist.atv.thermallog), atv-block-ota (disable the Google TV system updater so
+ *   the ported setup cannot self-update and break; reversible; persist.atv.blockota).
+ *   Payload stays under the 1,024,241 B ceiling (loader change is one flag, no size growth).
+ * b313: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; eboot, initramfs,
  * kernel, bootargs and the HDD overlay are b312 byte-for-byte. The real dirty-state fix b310
  * and b312 named but deferred: RELOCATE the kernel gather destination off the wired 0x6000000.
  * Before, the stub always gathered the kernel to the FIXED [0x6000000, dest_end) window; when

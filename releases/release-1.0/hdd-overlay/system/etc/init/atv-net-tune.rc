@@ -1,0 +1,12 @@
+# Network latency/throughput tuning (b314, roadmap: MLBB online + Discord/Telegram calls).
+# One-shot at boot_completed: BBR (if offered) + tcp_low_latency + larger socket-buffer
+# maxima (system/bin/atv-net-tune.sh). LAN first, Wi-Fi fallback — does not pick the link.
+service atv-net-tune /system/bin/sh /system/bin/atv-run atv-net-tune
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-net-tune

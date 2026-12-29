@@ -1,0 +1,12 @@
+# Thermal snapshot (b314, roadmap: MLBB thermal headroom). One-shot at boot_completed:
+# READ-ONLY single snapshot of thermal zones + GPU temp (system/bin/atv-thermal-log.sh).
+# No watcher, no polling — one sample, then it exits.
+service atv-thermal-log /system/bin/sh /system/bin/atv-run atv-thermal-log
+    class late_start
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start atv-thermal-log
