@@ -685,10 +685,11 @@
    "id": "dualsense-ui-disconnected-mic",
    "label": "DualSense shows Disconnected in BT UI and mic button dead; DS4 connects fine",
    "date": "2026-12-29",
-   "status": "open",
-   "summary": "BT settings shows DS4 (Wireless Controller <bt-addr>) Connected but DualSense (<bt-addr>) Disconnected, though the user reports it works. Live: hcitool con empty, only DS4 has a kernel input device (js0/event8), DualSense HidHost StateMachine=Disconnected — at the sampled instant the DualSense was genuinely not on BT (likely the known PS5-bond jump, see dualsense-bonds-to-ps5). DualSense mic-mute button does nothing because atv-hid-policy forces ignore_special_drivers=1 (hid-generic for all, required so DS4 hid-sony calibration does not fail); the mic button is a hid-playstation special feature. A per-device driver policy (hid-playstation for DualSense, hid-generic for DS4) would be needed.",
+   "status": "confirmed",
+   "summary": "BT settings shows DS4 (Wireless Controller) Connected but DualSense Disconnected though the user reports it works. Live on b316: hcitool con empty, only DS4 has a kernel input device (js0/event8), DualSense HidHost StateMachine=Disconnected at the sampled instant (likely the known PS5-bond jump, see dualsense-bonds-to-ps5). DualSense mic-mute button does nothing and CANNOT be fixed in the overlay: kernel 5.4.247-neocine has HID drivers hid-generic, sony, logitech*, wiimote but NO hid-playstation (the 5.12-era driver that implements the DualSense mic button); hid-sony does not cover DualSense (054c:0ce6). There is no per-device driver_override and no hid quirks param - only the GLOBAL /sys/module/hid/parameters/ignore_special_drivers (currently 1, forcing hid-generic for all, kept because hid-sony fails DS4 calibration, see ds4-hidsony-cal-fail). So the mic button needs a KERNEL change (backport hid-playstation, or add 054c:0ce6 to hid-sony) - a frozen-kernel/boot-file experiment, not a feature build. To verify whether this neocine kernel backported DualSense into hid-sony, flip ignore_special_drivers=0 while the DualSense is connected and check its driver binding (a live test, not a build).",
    "files": [
-    "releases/release-1.0/hdd-overlay/system/bin/atv-hid-policy.sh"
+    "releases/release-1.0/hdd-overlay/system/bin/atv-hid-policy.sh",
+    "docs/BAIKAL-CLEARLY-BREAKS.md"
    ],
    "follows": [
     "b316-postboot-triage"
