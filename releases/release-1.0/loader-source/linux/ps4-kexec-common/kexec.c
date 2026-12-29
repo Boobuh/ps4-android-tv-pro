@@ -450,22 +450,32 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
          * destination it has not yet read. Only the high-initrd layout (the
          * one bzImage-baikal uses) relocates; the low-initrd fallback keeps its
          * pre-b313 behaviour. kernel_alignment is >=2 MiB, which also keeps the
-         * shifted (2 MiB-aligned) initrd address 2 MiB-aligned.
+         * shifted (2 MiB-aligned) initrd address 2 MiB-aligned. bzImage-baikal
+         * needs ~50 MiB contiguous, 16 MiB-aligned (init_size 38.5 MiB + initrd).
          *
-         * This reserve is NON-BLOCKING (nowait=1, M_NOWAIT). b313-reloc1 used
-         * M_WAITOK here hoping reclaim/compaction would produce a contiguous
-         * block, but when no ~dest_span-sized contiguous run can be formed,
-         * M_WAITOK does not fail — it SLEEPS, hanging sys_kexec at payload
-         * stage 4 with the launcher still on screen (field report 2026-12-29:
-         * "stuck on stage 4"). M_NOWAIT instead takes a free aligned block
-         * immediately when one exists anywhere in [0x6000000, allocation_high)
-         * (~2 GiB of usable low RAM, far more forgiving than the single wired
-         * 0x6000000 window) and fails fast when none does, so a doomed launch
-         * refuses and paints the reason (b312 path) rather than freezing. */
+         * b315 two-step reserve (fixes b313 hang AND b314 fast-refuse):
+         *   1) M_NOWAIT (nowait=1): take a ready aligned block instantly when one
+         *      already exists anywhere in [0x6000000, allocation_high) — the clean
+         *      or lightly-fragmented case, no stall.
+         *   2) M_WAITOK (nowait=0): when none is ready, let Orbis RECLAIM/COMPACT
+         *      movable pages to ASSEMBLE the block. This is what actually boots a
+         *      dirty console — the stock ps4-linux loader relies on the same
+         *      M_WAITOK contig reclaim. It works here, over the full ~2 GiB
+         *      relocatable range (mostly movable page cache), where it could NOT on
+         *      the single WIRED 0x6000000 window (b311): wired pages never free.
+         *      BOUNDED: this kernel's M_WAITOK kmem_alloc_contig gives up after
+         *      ~15 s per try and returns NULL (b311 evidence: "stalls ~15 s then
+         *      failed"), so tries=2 caps the wait at ~30 s — it CANNOT hang forever
+         *      (b313's "stuck on stage 4" was this bounded compaction running; the
+         *      launcher was quit before it returned). If both steps miss, the b312
+         *      refuse+paint+stay path still applies — no freeze. */
         u64 align = header.kernel_alignment > 0x200000ULL
                         ? (u64)header.kernel_alignment : 0x200000ULL;
         dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
-                                           allocation_high, 3, 1, align);
+                                           allocation_high, 1, 1, align);
+        if (!dest_hold)
+            dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
+                                               allocation_high, 2, 0, align);
         if (dest_hold) {
             kernel_dest = DM_TO_ID(dest_hold);
             u64 shift = kernel_dest - ATV_KERNEL_DEST;

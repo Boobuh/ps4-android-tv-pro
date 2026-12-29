@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b314-nowait"
+#define ATV_BUILD_ID "1.1-b315-reclam"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.21"
+#define ATV_APP_VER "02.22"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,24 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b314: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER FIX + 5 HDD-overlay features.
+/* b315: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; the b314 overlay
+ * (gpu-perf, cpu-online, net-tune, thermal-log, block-ota) and all other files are b314
+ * byte-for-byte. THE dirty-state boot fix: the relocation reserve now COMPACTS memory.
+ * Context (b314 field test 2026-12-29): bzImage-baikal needs ~50 MiB CONTIGUOUS, 16 MiB-
+ * aligned (init_size 38.5 MiB + 10 MiB initrd). A dirty console never has that lying free,
+ * so b314's M_NOWAIT relocation refused rc 12 in 84 ms (old_method=2: not even a 9.6 MiB
+ * single block free). b313's M_WAITOK relocation could assemble it by reclaim but LOOKED
+ * hung at stage 4. b315 does both, in order: (1) M_NOWAIT — instant when a block is ready;
+ * (2) M_WAITOK over [0x6000000, allocation_high) — Orbis reclaims/compacts movable pages to
+ * ASSEMBLE the 50 MiB run, exactly how the stock ps4-linux loader boots a dirty console. It
+ * works over the full ~2 GiB range where it could not on the single WIRED 0x6000000 window
+ * (b311). BOUNDED: this kernel's M_WAITOK contig gives up after ~15 s/try and returns NULL
+ * (b311 evidence), so tries=2 caps stage 4 at ~30 s — it canNOT hang forever; b313's "stuck"
+ * was this bounded compaction, quit early. If both miss, the b312 refuse+paint+stay applies.
+ * EXPECT on a dirty open: stage 4 may sit up to ~30 s while it compacts (NORMAL, let it run),
+ * then Android boots; or a fast refuse if the run truly cannot be assembled. Prefer-0x6000000
+ * (M_NOWAIT) and every other relocation mechanic unchanged. No size growth (flags only).
+ * b314: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER FIX + 5 HDD-overlay features.
  *   LOADER (kexec.bin): the b313 relocation reserve was M_WAITOK — when no ~dest_span
  *   contiguous block can be formed it SLEEPS instead of failing, hanging sys_kexec at
  *   payload stage 4 with the launcher still on screen (b313 field report 2026-12-29:
