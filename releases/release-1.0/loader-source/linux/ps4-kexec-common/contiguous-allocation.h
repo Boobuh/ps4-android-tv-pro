@@ -32,9 +32,10 @@ int kernel_set_allocation_range(vm_paddr_t low, vm_paddr_t high)
  * boot the window IS free and M_NOWAIT succeeds instantly, exactly as M_WAITOK did, so
  * the clean-boot path is unchanged. The reserved block is kept (as any alloc here is). */
 void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
-                             unsigned tries, int nowait)
+                             unsigned tries, int nowait, u64 align)
 {
     unsigned slot;
+    if (!align) align = 0x4000;
     for (slot = 0; slot < ATV_BOOT_SLOTS; slot++)
         if (!boot_allocations[slot].alias) break;
     if (!size || slot == ATV_BOOT_SLOTS || high <= low || size > high - low)
@@ -42,7 +43,7 @@ void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
 
     for (unsigned attempt = 1; attempt <= tries; attempt++) {
         vm_offset_t raw = kern.kmem_alloc_contig(*kern.kernel_map, size,
-                M_ZERO | (nowait ? M_NOWAIT : M_WAITOK), low, high, 0x4000, 0,
+                M_ZERO | (nowait ? M_NOWAIT : M_WAITOK), low, high, align, 0,
                 VM_MEMATTR_DEFAULT);
         if (!raw) continue;
         vm_paddr_t physical = kern.pmap_extract(kern.kernel_pmap_store, raw);
@@ -62,7 +63,7 @@ void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
 
 void *kernel_alloc_contig(size_t size)
 {
-    void *alias = kernel_alloc_contig_in(size, boot_low, boot_high, 3, 0);
+    void *alias = kernel_alloc_contig_in(size, boot_low, boot_high, 3, 0, 0);
     if (!alias)
         kern.printf("ATV boot allocation failed: %zu bytes\n", size);
     return alias;

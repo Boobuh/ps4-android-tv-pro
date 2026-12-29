@@ -24,7 +24,8 @@
 #    uintptr_t copy_list,       rdi  {src, dst, len} entries, len 0 ends
 #    uintptr_t bootargs,        rsi
 #    uintptr_t new_cr3,         rdx
-#    uintptr_t gdt_ptr          rcx
+#    uintptr_t gdt_ptr,         rcx
+#    uintptr_t image_pa         r8   physical kernel dest (b313: may be relocated)
 #);
 .globl jmp_to_linux
 jmp_to_linux:
@@ -48,8 +49,10 @@ jmp_to_linux:
     mov r13, rsi
 
     # Gather the staged pieces into place: the kernel's protected-mode code
-    # at 0x6000000 and the initramfs after the kernel's workspace. The loader
-    # guarantees no source piece overlaps any destination.
+    # at image_pa (r8; 0x6000000 or the b313-relocated base) and the initramfs
+    # after the kernel's workspace. The loader guarantees no source piece
+    # overlaps any destination. r8 is preserved below (not touched by the
+    # gather or the scratch stamp) and used for the entry jump.
     cld
 1:
     mov rcx, [r12 + 16]             # len
@@ -74,7 +77,7 @@ jmp_to_linux:
     lea rsp, [rip + jmp_to_linux_end + 0x200]
     and rsp, -0x10
     push 0x10                       # cs = GDT[2]
-    mov r14, 0x6000200              # 0x6000000 + startup_64
+    lea r14, [r8 + 0x200]           # image_pa + startup_64 (b313: relocatable)
     push r14                        # rip
     mov rsi, r13                    # bootargs
     lretq

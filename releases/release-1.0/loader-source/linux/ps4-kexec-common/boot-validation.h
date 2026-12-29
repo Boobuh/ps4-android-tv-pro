@@ -60,10 +60,13 @@ static int atv_valid_header(const struct setup_header *h, size_t bytes)
         offsetof(struct setup_header, header) + ((h->jump >> 8) & 255) <=
             sizeof(struct boot_params) - offsetof(struct boot_params, hdr);
 }
-static int atv_valid_range(u64 address, u64 bytes, u64 workspace)
+/* dest is the runtime gather destination base: ATV_KERNEL_DEST when the
+ * historical 0x6000000 window is free, otherwise the b313-relocated block.
+ * A staged buffer must stay clear of [dest, dest + workspace). */
+static int atv_valid_range(u64 address, u64 bytes, u64 dest, u64 workspace)
 {
     return bytes && address >= 0x100000 && address < 0x100000000ULL &&
         bytes <= 0x100000000ULL - address &&
-        (address + bytes <= ATV_KERNEL_DEST || address >= ATV_KERNEL_DEST + workspace);
+        (address + bytes <= dest || address >= dest + workspace);
 }
 #endif

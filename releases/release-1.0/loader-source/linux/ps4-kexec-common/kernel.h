@@ -116,9 +116,11 @@ void *kernel_resolve(const char *name);
 
 void *kernel_alloc_contig(size_t size);
 int kernel_set_allocation_range(vm_paddr_t low, vm_paddr_t high);
-/* nowait=1 reserves non-blocking (M_NOWAIT): no ~15 s M_WAITOK stall per try. */
+/* nowait=1 reserves non-blocking (M_NOWAIT): no ~15 s M_WAITOK stall per try.
+ * align is the physical-address alignment (0 => default 0x4000); b313 reserves
+ * the relocated gather destination with kernel_alignment (>=2 MiB). */
 void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
-                             unsigned tries, int nowait);
+                             unsigned tries, int nowait, u64 align);
 void kernel_free_contig(void *addr, size_t size);
 void kernel_free_all_contig(void);
 int kernel_probe_contig(size_t size, vm_paddr_t low, vm_paddr_t high);

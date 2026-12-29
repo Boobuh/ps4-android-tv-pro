@@ -60,7 +60,8 @@ struct desc_struct {
 } __attribute__((packed));
 
 typedef void (*jmp_to_linux_t)(uintptr_t copy_list, uintptr_t bootargs,
-                               uintptr_t new_cr3, uintptr_t gdt_ptr);
+                               uintptr_t new_cr3, uintptr_t gdt_ptr,
+                               uintptr_t image_pa);
 extern uint8_t *jmp_to_linux;
 extern size_t jmp_to_linux_size;
 
@@ -73,18 +74,21 @@ struct linux_boot_info {
     char *cmd_line;
     struct atv_copy copies[ATV_MAX_COPIES + 1];
     unsigned copy_count;
+    u64 image_pa;   /* b313: runtime kernel gather dest (ATV_KERNEL_DEST or relocated). */
 };
 static struct linux_boot_info nix_info;
 
 void set_nix_info(void *linux_image, struct boot_params *bp, u64 initramfs_pa,
                   size_t initramfs_size, char *cmd_line, int v,
-                  const struct atv_copy *copies, unsigned copy_count)
+                  const struct atv_copy *copies, unsigned copy_count,
+                  u64 image_pa)
 {
     nix_info.linux_image = linux_image;
     nix_info.bp = bp;
     nix_info.initramfs_pa = initramfs_pa;
     nix_info.initramfs_size = initramfs_size;
     nix_info.cmd_line = cmd_line;
+    nix_info.image_pa = image_pa;
     vram_mb = v;
     if (copy_count > ATV_MAX_COPIES) copy_count = ATV_MAX_COPIES;
     memcpy(nix_info.copies, copies, copy_count * sizeof(*copies));
@@ -680,7 +684,8 @@ static void cpu_quiesce_gate(void *arg)
             DM_TO_ID(copies_lo),
             DM_TO_ID(bp_lo),
             DM_TO_ID(pml4_base),
-            (uintptr_t)&gdt_ptr
+            (uintptr_t)&gdt_ptr,
+            (uintptr_t)nix_info.image_pa   /* b313: physical kernel dest; thunk jumps image_pa+0x200 */
             );
 
     // should never reach here

@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b312-noloop"
+#define ATV_BUILD_ID "1.1-b313-reloc1"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.19"
+#define ATV_APP_VER "02.20"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,30 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b312: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). TWO changes vs b311, both on the FAILURE
+/* b313: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; eboot, initramfs,
+ * kernel, bootargs and the HDD overlay are b312 byte-for-byte. The real dirty-state fix b310
+ * and b312 named but deferred: RELOCATE the kernel gather destination off the wired 0x6000000.
+ * Before, the stub always gathered the kernel to the FIXED [0x6000000, dest_end) window; when
+ * that window was occupied (GoldHEN + its BinLoader host + the Android TV app pin low memory,
+ * and it is WIRED so reclaim can never free it) prepare refused with rc 12 -- even on a CLEAN
+ * cold boot (field-confirmed on b312 2026-12-29, attempt #5 after a power-cycle: rc 12, 0.1 s
+ * instant refuse). b313 keeps preferring 0x6000000 (when it is free the boot is byte-identical
+ * to b312, zero regression to a path that ever worked), but when it is NOT free it allocates a
+ * kernel_alignment-aligned block of the SAME span ANYWHERE in usable low RAM via
+ * kernel_alloc_contig_in([0x6000000, allocation_high), M_WAITOK so reclaim/compaction can
+ * produce a contiguous block -- productive here, unlike the wired window), relocates the whole
+ * layout there by a fixed shift (initrd_dst, dest_end, the boot_params ramdisk address and
+ * every gather destination move together; the staged pieces are reserved-disjoint from the
+ * block, so the copy never overlaps), and jumps the kernel at image_pa+0x200. Wiring: the
+ * runtime base threads kexec.c -> set_nix_info/nix_info -> a 5th jmp_to_linux arg (r8) ->
+ * linux_thunk.S "lea r14,[r8+0x200]" (was "mov r14,0x6000200"). boot-validation.h's
+ * atv_valid_range now takes the runtime base. kernel_alloc_contig_in gained an alignment arg.
+ * Only the high-initrd layout (the one bzImage-baikal uses) relocates; the low-initrd fallback
+ * is unchanged. If neither 0x6000000 nor any relocated block fits, the b312 refuse+paint+stay
+ * path still applies (no freeze, no loop). A relocatable bzImage computes its own base from
+ * where startup_64 is loaded, so any 2 MiB-aligned destination is valid. UNTESTED until a live
+ * fire; expected to boot a dirty/occupied Orbis that b310-b312 could not.
+ * b312: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). TWO changes vs b311, both on the FAILURE
  * path only (a clean boot behaves exactly as b311/b310 did -- zero regression to the
  * working path), fixing two b311 field regressions seen 2026-12-29:
  *   LOADER (kexec.bin): the destination reserve now uses M_NOWAIT, not M_WAITOK

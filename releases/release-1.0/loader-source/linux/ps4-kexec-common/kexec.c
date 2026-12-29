@@ -175,7 +175,7 @@ static u64 stage_low[2], stage_high[2];
 static void *alloc_whole(size_t bytes)
 {
     for (unsigned w = 0; w < 2; w++) {
-        void *p = kernel_alloc_contig_in(bytes, stage_low[w], stage_high[w], 3, 0);
+        void *p = kernel_alloc_contig_in(bytes, stage_low[w], stage_high[w], 3, 0, 0);
         if (p) return p;
     }
     kern.printf("ATV boot allocation failed: %zu bytes\n", bytes);
@@ -187,7 +187,7 @@ static void *alloc_piece(size_t want, size_t *got)
     size_t size = want < ATV_PIECE_MAX ? want : ATV_PIECE_MAX;
     for (;;) {
         for (unsigned w = 0; w < 2; w++) {
-            void *p = kernel_alloc_contig_in(size, stage_low[w], stage_high[w], 1, 0);
+            void *p = kernel_alloc_contig_in(size, stage_low[w], stage_high[w], 1, 0, 0);
             if (p) { *got = size; return p; }
         }
         if (size <= ATV_PIECE_MIN) return NULL;
@@ -412,9 +412,9 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
             (ATV_KERNEL_DEST + header.init_size + 0x3fff) & ~0x3fffULL,
             allocation_high);
     prepared.old_method = probe ? 1 : 2;
-    kern.printf("ATV old method check: one %zu-byte block %s\n", uap->image_size,
-                probe ? "was free" : "was not free (code 12)");
-    kern.printf("ATV layout: kernel %llx, initramfs %llx, end %llx; staging %llx..%llx and %llx..%llx\n",
+    kern.printf("ATV old1.1 %zu B %s\n", uap->image_size,
+                probe ? "free" : "nofit12");
+    kern.printf("ATV lay k=%llx i=%llx e=%llx s=%llx..%llx,%llx..%llx\n",
                 ATV_KERNEL_DEST, initrd_dst, dest_end, stage_low[0], stage_high[0],
                 stage_low[1], stage_high[1]);
 
@@ -429,11 +429,48 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
      * "stuck on stage 4, 1 fps, not frozen"). M_NOWAIT succeeds instantly on a clean boot
      * (the window is free) and fails instantly on a dirty one, so the launcher paints the
      * reason and stays, with no stall. Held through to the jump (freed only on cleanup).
-     * The real dirty-state boot fix is relocating this window off 0x6000000 (a separate,
-     * later experiment). */
+     * b313: when 0x6000000 is NOT free we no longer refuse outright — we relocate the
+     * destination to a free aligned block and shift the layout (see just below). */
     u64 dest_span = dest_end - ATV_KERNEL_DEST;
-    void *dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST, dest_end, 2, 1);
-    kern.printf("ATV dest %llx..%llx %s\n", ATV_KERNEL_DEST, dest_end,
+    u64 kernel_dest = ATV_KERNEL_DEST;
+    int high_layout = (initrd_dst >= ATV_KERNEL_DEST);
+    /* First try the historical 0x6000000 window: when it is free the boot is
+     * byte-identical to pre-b313 (no relocation, no shift). */
+    void *dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST, dest_end, 2, 1, 0);
+    if (!dest_hold && high_layout) {
+        /* b313 "allocate where it is actually free": 0x6000000 is occupied
+         * (common even on a clean boot — GoldHEN, its BinLoader host and the
+         * Android TV app pin low memory, and reclaim cannot free WIRED pages).
+         * Reserve the gather destination anywhere it fits instead: a
+         * kernel_alignment-aligned block of the SAME span in usable low RAM,
+         * and relocate the whole layout there by a fixed shift. The gather
+         * (linux_thunk.S) and the long-mode entry jump are address-agnostic
+         * once image_pa is threaded through, and every staged piece is
+         * reserved-disjoint from this block, so the copy never overlaps a
+         * destination it has not yet read. Only the high-initrd layout (the
+         * one bzImage-baikal uses) relocates; the low-initrd fallback keeps its
+         * pre-b313 behaviour. kernel_alignment is >=2 MiB, which also keeps the
+         * shifted (2 MiB-aligned) initrd address 2 MiB-aligned.
+         *
+         * This reserve BLOCKS (nowait=0, M_WAITOK), unlike the fixed-window
+         * reserve above. The fixed 0x6000000 window is WIRED by Orbis, so
+         * reclaim there is pure waste (the b311 ~30 s 1 fps stall that failed
+         * anyway). A free block ELSEWHERE, by contrast, can be produced by
+         * reclaim/compaction, so a wait here is productive: it ends in Android
+         * booting, not in another refuse. Bounded to 3 tries. */
+        u64 align = header.kernel_alignment > 0x200000ULL
+                        ? (u64)header.kernel_alignment : 0x200000ULL;
+        dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
+                                           allocation_high, 3, 0, align);
+        if (dest_hold) {
+            kernel_dest = DM_TO_ID(dest_hold);
+            u64 shift = kernel_dest - ATV_KERNEL_DEST;
+            initrd_dst += shift;
+            dest_end += shift;
+        }
+    }
+    /* kernel_dest != 0x6000000 here means the b313 relocation fired. */
+    kern.printf("ATV dest %llx..%llx %s\n", kernel_dest, dest_end,
                 dest_hold ? "held" : "nofit");
     if (!dest_hold && !probe) {
         /* No free block and the destination is not free: arming would gather onto live
@@ -527,7 +564,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     }
     image_crc = crc32(0, image, setup_bytes);
     err = stage(copyin, (const u8 *)uap->image + setup_bytes,
-                uap->image_size - setup_bytes, ATV_KERNEL_DEST, &image_crc,
+                uap->image_size - setup_bytes, kernel_dest, &image_crc,
                 "kernel");
     if (err) goto cleanup;
 
@@ -599,7 +636,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     // TODO should probably do this from cpu_quiesce_gate, then bp doesn't
     // need to be allocated here, just placed directly into low mem
     set_nix_info(image, bp, initrd_dst, initramfs_size, cmd_line, (int)vram_mb,
-                 copies, copy_count);
+                 copies, copy_count, kernel_dest);
 
     prepare_boot_params(bp, image);
     kern.printf("ATV kexec: vram_mb=%u e820_entries=%u initrd_addr_max=%#x initrd_dst=%#llx\n",
@@ -611,15 +648,15 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         kern.printf("ATV kexec: non-9924 GPU path (Slim/Liverpool class)\n");
 
     // No staged buffer may sit inside the gathered layout.
-    u64 workspace = dest_end - ATV_KERNEL_DEST;
-    int layout_ok = atv_valid_range(DM_TO_ID(image), setup_bytes, workspace) &&
-        atv_valid_range(DM_TO_ID(bp), sizeof(*bp), workspace) &&
-        atv_valid_range(DM_TO_ID(cmd_line), cmd_line_maxlen, workspace) &&
-        (initrd_dst >= ATV_KERNEL_DEST
+    u64 workspace = dest_end - kernel_dest;
+    int layout_ok = atv_valid_range(DM_TO_ID(image), setup_bytes, kernel_dest, workspace) &&
+        atv_valid_range(DM_TO_ID(bp), sizeof(*bp), kernel_dest, workspace) &&
+        atv_valid_range(DM_TO_ID(cmd_line), cmd_line_maxlen, kernel_dest, workspace) &&
+        (initrd_dst >= kernel_dest
              ? initrd_dst + initramfs_size <= dest_end
-             : initrd_dst + initramfs_size <= ATV_KERNEL_DEST);
+             : initrd_dst + initramfs_size <= kernel_dest);
     for (unsigned i = 0; layout_ok && i < copy_count; i++)
-        layout_ok = atv_valid_range(copies[i].src, copies[i].len, workspace);
+        layout_ok = atv_valid_range(copies[i].src, copies[i].len, kernel_dest, workspace);
     if (!layout_ok) {
         kern.printf("ATV invalid physical boot layout; staying in Orbis\n");
         err = EINVAL;
@@ -633,12 +670,12 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     prepared.layout_ok = layout_ok ? 1 : 0;
     prepared.gpu_gladius = (kern.gpu_devid_is_9924 && kern.gpu_devid_is_9924()) ? 1 : 0;
     prepared.reserved_diag[0] =
-        atv_e820_region_is_ram(ATV_KERNEL_DEST, uap->image_size) ? 1 : 0;
+        atv_e820_region_is_ram(kernel_dest, uap->image_size) ? 1 : 0;
     prepared.reserved_diag[1] =
         atv_e820_region_is_ram(initrd_dst, initramfs_size) ? 1 : 0;
     prepared.magic = ATV_BOOT_REPORT_MAGIC;
     prepared.state = 1;
-    prepared.image_pa = ATV_KERNEL_DEST;
+    prepared.image_pa = kernel_dest;
     prepared.image_bytes = uap->image_size;
     prepared.initrd_pa = initrd_dst;
     prepared.initrd_bytes = initramfs_size;
