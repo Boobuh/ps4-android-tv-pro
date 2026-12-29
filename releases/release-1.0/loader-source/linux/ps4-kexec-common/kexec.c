@@ -453,29 +453,31 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
          * shifted (2 MiB-aligned) initrd address 2 MiB-aligned. bzImage-baikal
          * needs ~50 MiB contiguous, 16 MiB-aligned (init_size 38.5 MiB + initrd).
          *
-         * b315 two-step reserve (fixes b313 hang AND b314 fast-refuse):
-         *   1) M_NOWAIT (nowait=1): take a ready aligned block instantly when one
-         *      already exists anywhere in [0x6000000, allocation_high) — the clean
-         *      or lightly-fragmented case, no stall.
-         *   2) M_WAITOK (nowait=0): when none is ready, let Orbis RECLAIM/COMPACT
-         *      movable pages to ASSEMBLE the block. This is what actually boots a
-         *      dirty console — the stock ps4-linux loader relies on the same
-         *      M_WAITOK contig reclaim. It works here, over the full ~2 GiB
-         *      relocatable range (mostly movable page cache), where it could NOT on
-         *      the single WIRED 0x6000000 window (b311): wired pages never free.
-         *      BOUNDED: this kernel's M_WAITOK kmem_alloc_contig gives up after
-         *      ~15 s per try and returns NULL (b311 evidence: "stalls ~15 s then
-         *      failed"), so tries=2 caps the wait at ~30 s — it CANNOT hang forever
-         *      (b313's "stuck on stage 4" was this bounded compaction running; the
-         *      launcher was quit before it returned). If both steps miss, the b312
-         *      refuse+paint+stay path still applies — no freeze. */
-        u64 align = header.kernel_alignment > 0x200000ULL
-                        ? (u64)header.kernel_alignment : 0x200000ULL;
+         * b316 (fixes the b313/b315 stage-4 stall and its ETIMEDOUT=60 field
+         * failure, AND b314's refuse-too-often): align the relocated block to the
+         * kernel's REAL minimum, 2 MiB. bzImage-baikal has min_alignment = 2^21
+         * and relocatable_kernel=1, so it legally runs at ANY 2 MiB-aligned
+         * physical address; 16 MiB was kernel_alignment, merely the *preferred*
+         * value, ~8x stricter than required and the reason M_NOWAIT found no block
+         * on a dirty console (same ~50 MiB contiguity, 1/8 as many legal start
+         * positions). A 50 MiB run that may begin on any 2 MiB boundary is far
+         * more likely to already be free.
+         *
+         * M_NOWAIT ONLY — NEVER M_WAITOK. On this Orbis a 50 MiB M_WAITOK contig
+         * does NOT give up quickly: it blocks on page reclaim that never completes
+         * until a kernel watchdog fires ETIMEDOUT (field "code 60", b315) or it
+         * simply sits at payload stage 4 (b313). The earlier "bounded ~15 s" note
+         * was from a tiny wired-window alloc and does not hold at 50 MiB. So if no
+         * 2 MiB-aligned block is instantly free we refuse fast (b312 paint-and-stay,
+         * rc below) — control ALWAYS returns to Orbis, the screen never stalls and
+         * no timeout can fire. A console so fragmented that no 50 MiB run exists
+         * anywhere still needs a cold power-off; the loader cannot conjure
+         * contiguous RAM that is not there without blocking, so it never tries. */
+        u64 align = header.min_alignment && header.min_alignment < 64
+                        ? (1ULL << header.min_alignment) : 0x200000ULL;
+        if (align < 0x200000ULL) align = 0x200000ULL;
         dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
-                                           allocation_high, 1, 1, align);
-        if (!dest_hold)
-            dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST,
-                                               allocation_high, 2, 0, align);
+                                           allocation_high, 3, 1, align);
         if (dest_hold) {
             kernel_dest = DM_TO_ID(dest_hold);
             u64 shift = kernel_dest - ATV_KERNEL_DEST;

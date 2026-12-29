@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b315-reclam"
+#define ATV_BUILD_ID "1.1-b316-align2"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.22"
+#define ATV_APP_VER "02.23"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,25 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b315: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; the b314 overlay
+/* b316: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; b314 overlay and
+ * every other file b314/b315 byte-for-byte. THE fix for the b313/b315 stage-4 stall and its
+ * field "code 60" (ETIMEDOUT on Orbis = a kernel watchdog killing a never-returning M_WAITOK),
+ * and for b314's refuse-too-often rc 12. Two root causes, both now fixed:
+ *   (1) OVER-ALIGNMENT. The relocated gather destination was aligned to 16 MiB
+ *       (header.kernel_alignment). The bzImage is relocatable_kernel=1 with min_alignment=2^21,
+ *       so it legally runs at ANY 2 MiB boundary; 16 MiB was only the *preferred* value and made
+ *       a free ~50 MiB run 8x rarer to find. b316 aligns to 2 MiB (header.min_alignment) — same
+ *       contiguity, 8x more legal start positions, so M_NOWAIT now finds a block in far more
+ *       dirty states. shift stays a 2 MiB multiple, so the shifted initrd stays 2 MiB-aligned.
+ *   (2) BLOCKING. b315 fell back to M_WAITOK to "compact" the 50 MiB run; on this Orbis that
+ *       alloc does not give up (the "bounded ~15 s" note was from a tiny wired alloc, false at
+ *       50 MiB) — it blocks until a watchdog returns ETIMEDOUT (code 60) or sits at stage 4
+ *       (b313). b316 removes M_WAITOK entirely: M_NOWAIT only (tries=3), then if no 2 MiB-aligned
+ *       block is instantly free, the b312 refuse+paint+stay path (control returns at once, no
+ *       stall, no timeout can fire). A console so fragmented no 50 MiB run exists anywhere still
+ *       needs a cold power-off — the loader never blocks trying to force it. Prefer-0x6000000
+ *       (M_NOWAIT) and all other relocation mechanics unchanged. No size growth (flags/align).
+ * b315: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; the b314 overlay
  * (gpu-perf, cpu-online, net-tune, thermal-log, block-ota) and all other files are b314
  * byte-for-byte. THE dirty-state boot fix: the relocation reserve now COMPACTS memory.
  * Context (b314 field test 2026-12-29): bzImage-baikal needs ~50 MiB CONTIGUOUS, 16 MiB-
