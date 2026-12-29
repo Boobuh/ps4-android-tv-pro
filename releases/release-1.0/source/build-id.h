@@ -1,5 +1,5 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b317-harden"
+#define ATV_BUILD_ID "1.1-b318-decoup"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
 #define ATV_APP_VER "02.24"
 /* The system the launcher starts, as every launcher screen and launcher log line names
@@ -9,7 +9,21 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b317: HARDENING build - NO boot-file change (boot files byte-identical to b316, the first
+/* b318: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; overlay and every
+ * other boot file b317 byte-for-byte. THE code-12 ("no free block") fix for a fragmented/occupied
+ * Orbis, even on a cold boot where GoldHEN + its BinLoader host + the Android TV app pin low RAM so
+ * no single ~50 MiB (38.5 MiB init_size + ~10 MiB initrd) 2 MiB-aligned run is free. DECOUPLE: when
+ * the one coupled block cannot be reserved, kexec.c reserves the kernel (relocatable, 38.5 MiB) and
+ * the initrd (<2 GiB, ~10 MiB) as TWO separate 2 MiB-aligned M_NOWAIT blocks in [ATV_KERNEL_DEST,
+ * allocation_high); two smaller runs are far likelier both free than one 50 MiB run. Staging already
+ * builds per-piece dst, so kernel->kernel_dest / initrd->initrd_dst, image_pa = kernel block, boot_params
+ * ramdisk = initrd block; validation checks BOTH blocks. Pure fallback: a clean boot where the single
+ * block is found runs the exact b316/b317 path (zero regression). M_NOWAIT only -- worst case stays the
+ * instant code-12 refuse, never the banned code-60 M_WAITOK stall. The dormant vm_page_reclaim_contig
+ * active-reclaim stays compiled out (ATV_ENABLE_RECLAIM 0; no Orbis kern_off for the FreeBSD-10 symbol).
+ * Payload stays under the 1,024,241 B ceiling (decouple is a bounded code path, reclaim loop removed).
+ * UNTESTED until a live fire; b317/known-good stays on the console as fallback.
+ * b317: HARDENING build - NO boot-file change (boot files byte-identical to b316, the first
  * build to boot Android through the relocation loader). Postmortem audit of the b313-b316
  * gather-destination relocation found it SOUND (no bug; consistent with b316 booting): shift
  * = kernel_dest - ATV_KERNEL_DEST is always >= 0 (alloc low bound IS ATV_KERNEL_DEST), dest_end

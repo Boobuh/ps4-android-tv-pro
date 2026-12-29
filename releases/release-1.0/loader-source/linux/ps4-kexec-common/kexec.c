@@ -146,8 +146,8 @@ static const char* kexec_get_sb_name(u8 id)
 
 static void kexec_print_banner(u16 fw_ver, u16 vram_mb, u8 sb_id)
 {
-    kern.printf("========================================\n");
-    kern.printf("PS4 Linux Payloads AIO\n");
+    kern.printf("====\n");
+    kern.printf("PS4 Linux AIO\n");
     if (fw_ver) {
         kern.printf("FW %u.%02u (%u)\n",
             (unsigned int)(fw_ver / 100),
@@ -157,8 +157,8 @@ static void kexec_print_banner(u16 fw_ver, u16 vram_mb, u8 sb_id)
         kern.printf("FW unknown\n");
     }
     kern.printf("VRAM %u MB\n", (unsigned int)vram_mb);
-    kern.printf("Southbridge: %s\n", kexec_get_sb_name(sb_id));
-    kern.printf("========================================\n");
+    kern.printf("SB %s\n", kexec_get_sb_name(sb_id));
+    kern.printf("====\n");
 }
 
 static struct atv_boot_report prepared;
@@ -178,7 +178,7 @@ static void *alloc_whole(size_t bytes)
         void *p = kernel_alloc_contig_in(bytes, stage_low[w], stage_high[w], 3, 0, 0);
         if (p) return p;
     }
-    kern.printf("ATV boot allocation failed: %zu bytes\n", bytes);
+    kern.printf("ATV alloc fail %zu\n", bytes);
     return NULL;
 }
 
@@ -207,7 +207,7 @@ static int stage(copyin_t copyin, const u8 *user, size_t bytes, u64 dst,
         void *piece = copy_count < ATV_MAX_COPIES ?
             alloc_piece(bytes - done, &got) : NULL;
         if (!piece) {
-            kern.printf("ATV could not stage the %s: %zu of %zu bytes placed in %u pieces\n",
+            kern.printf("ATV stage %s fail %zu/%zu %up\n",
                         what, done, bytes, copy_count - first);
             return ENOMEM;
         }
@@ -218,12 +218,12 @@ static int stage(copyin_t copyin, const u8 *user, size_t bytes, u64 dst,
         copies[copy_count].src = DM_TO_ID(piece);
         copies[copy_count].dst = dst + done;
         copies[copy_count].len = got;
-        kern.printf("ATV %s piece %u: %zu bytes at %llx\n", what,
+        kern.printf("ATV %s p%u %zu@%llx\n", what,
                     copy_count - first, got, copies[copy_count].src);
         copy_count++;
         done += got;
     }
-    kern.printf("ATV staged the %s: %zu bytes in %u pieces\n",
+    kern.printf("ATV staged %s %zu %up\n",
                 what, bytes, copy_count - first);
     if (what[0] == 'k') prepared.kernel_pieces = copy_count - first;
     else prepared.initrd_pieces = copy_count - first;
@@ -342,7 +342,7 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
     if (!kernel_hook_install(hook_icc_query_nowait, kern.icc_query_nowait))
         return EINVAL;
     prepared.state = 2;
-    kern.printf("ATV handoff hook written and verified; ready for shutdown\n");
+    kern.printf("ATV hook ok\n");
     return 0;
 }
 
@@ -384,16 +384,16 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     size_t fw_budget = ATV_SKIP_GPU_FW ? 0 : (size_t)FW_CPIO_SIZE;
     if (atv_boot_layout(&header, uap->initramfs_size + fw_budget,
                         &initrd_dst, &dest_end, &allocation_high))
-        kern.printf("ATV layout: high initrd at %#llx (dest_end %#llx)\n",
+        kern.printf("ATV hi initrd %#llx e %#llx\n",
                     (unsigned long long)initrd_dst,
                     (unsigned long long)dest_end);
     else if (atv_boot_layout_low_initrd(&header, uap->initramfs_size + fw_budget,
                                         &initrd_dst, &dest_end, &allocation_high))
-        kern.printf("ATV layout: low initrd at %#llx (kernel workspace ends %#llx)\n",
+        kern.printf("ATV lo initrd %#llx ws %#llx\n",
                     (unsigned long long)initrd_dst,
                     (unsigned long long)dest_end);
     else {
-        kern.printf("ATV layout: neither high nor low initrd layout fits\n");
+        kern.printf("ATV no layout fits\n");
         return EINVAL;
     }
     stage_low[0] = (dest_end + 0x3fff) & ~0x3fffULL;
@@ -434,6 +434,11 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     u64 dest_span = dest_end - ATV_KERNEL_DEST;
     u64 kernel_dest = ATV_KERNEL_DEST;
     int high_layout = (initrd_dst >= ATV_KERNEL_DEST);
+    /* b318d: set when the kernel and initrd are reserved as two SEPARATE blocks
+     * (the decouple fallback), with initrd_span the initrd block's size. */
+    int decoupled = 0;
+    u64 initrd_span = high_layout ? (dest_end - initrd_dst) : 0;
+    u64 kernel_span = high_layout ? (initrd_dst - ATV_KERNEL_DEST) : dest_span;
     /* First try the historical 0x6000000 window: when it is free the boot is
      * byte-identical to pre-b313 (no relocation, no shift). */
     void *dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST, dest_end, 2, 1, 0);
@@ -497,7 +502,15 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
      * for free (ATV_MINIMAL_STOCK_BAIKAL=1 reached Android boot animation on the
      * 5.4 kernel at b280; the quiesce-matrix "No" verdicts b190-b239 were 6.15-only).
      * Reclaiming system RAM directly is the no-device-cleanup alternative. Inert (and
-     * logged "unavailable") on a kernel that does not export vm_page_reclaim_contig. */
+     * logged "unavailable") on a kernel that does not export vm_page_reclaim_contig.
+     * COMPILED OUT by default (ATV_ENABLE_RECLAIM 0): without a kern_off for the symbol
+     * it can only ever log "unavailable", and the payload size budget (~640 B headroom)
+     * has no room for dead code — the decouple fallback below is the active code-12 fix.
+     * Define ATV_ENABLE_RECLAIM=1 once a real kern_off_vm_page_reclaim_contig exists. */
+#ifndef ATV_ENABLE_RECLAIM
+#define ATV_ENABLE_RECLAIM 0
+#endif
+#if ATV_ENABLE_RECLAIM
     if (!dest_hold && high_layout) {
         u64 ralign = header.min_alignment && header.min_alignment < 64
                          ? (1ULL << header.min_alignment) : 0x200000ULL;
@@ -519,22 +532,55 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
             }
         }
     }
-    /* kernel_dest != 0x6000000 here means the b313 relocation (or b318 reclaim) fired. */
-    kern.printf("ATV dest %llx..%llx %s\n", kernel_dest, dest_end,
-                dest_hold ? "held" : "nofit");
+#endif
+    /* b318d DECOUPLE fallback: still no single ~50 MiB run even after relocation
+     * and reclaim. Split the one block in two — the kernel (init_size workspace,
+     * relocatable so it may sit at ANY 2 MiB base) and the initrd (initrd_size,
+     * must stay < initrd_addr_max) each get their OWN 2 MiB-aligned block. Two
+     * smaller runs (~38.5 MiB + ~10 MiB) are far likelier BOTH free than one
+     * 50 MiB run on a fragmented Orbis — this is the real attack on code 12. The
+     * gather already copies each staged piece to its own absolute dst (copy_list),
+     * and the kernel is staged to kernel_dest while the initrd is staged to
+     * initrd_dst, so decoupling needs only two separate reservations here; the
+     * entry jump uses image_pa = kernel_dest and boot_params ramdisk = initrd_dst.
+     * M_NOWAIT only (never blocks); if either block is missing we free and fall
+     * through to the refuse below. High (coupled) layout only. */
+    if (!dest_hold && high_layout) {
+        u64 dalign = header.min_alignment && header.min_alignment < 64
+                         ? (1ULL << header.min_alignment) : 0x200000ULL;
+        if (dalign < 0x200000ULL) dalign = 0x200000ULL;
+        void *k_hold = kernel_alloc_contig_in(kernel_span, ATV_KERNEL_DEST,
+                                              allocation_high, 3, 1, dalign);
+        void *i_hold = k_hold ? kernel_alloc_contig_in(initrd_span, ATV_KERNEL_DEST,
+                                              allocation_high, 3, 1, dalign) : NULL;
+        if (k_hold && i_hold) {
+            kernel_dest = DM_TO_ID(k_hold);
+            initrd_dst  = DM_TO_ID(i_hold);
+            dest_end    = kernel_dest + kernel_span;  /* validation span = kernel block */
+            dest_hold   = k_hold;                     /* non-NULL: skip the refuse path */
+            decoupled   = 1;
+            kern.printf("ATV decpl k@%llx i@%llx\n",
+                        (unsigned long long)kernel_dest, (unsigned long long)initrd_dst);
+        } else if (k_hold) {
+            kernel_free_contig(k_hold, kernel_span);
+        }
+    }
+    /* kernel_dest != 0x6000000 here means the b313 relocation, b318 reclaim or b318d decouple fired. */
+    kern.printf("ATV dest %llx..%llx %s%s\n", kernel_dest, dest_end,
+                dest_hold ? "held" : "nofit", decoupled ? " dc" : "");
     if (!dest_hold && !probe) {
         /* No free block and the destination is not free: arming would gather onto live
          * memory and freeze before /init. Refuse here (instantly, no stall) so the runner
          * returns to Orbis with a notice (rc 12), not a frozen or 1-fps screen; a full
          * power-off clears the fragmentation. */
-        kern.printf("ATV refuse doomed launch; staying in Orbis\n");
+        kern.printf("ATV refuse\n");
         err = ENOMEM;
         goto cleanup;
     }
 
     kern.printf("sys_kexec invoked\n");
     kexec_print_banner(fw_ver, vram_mb, sb_id);
-    kern.printf("sys_kexec(%p, %zu, %p, %zu, \"%s\")\n", uap->image,
+    kern.printf("sys_kexec %p %zu %p %zu %s\n", uap->image,
         uap->image_size, uap->initramfs, uap->initramfs_size, uap->cmd_line);
 
     // Look up our shutdown hook point
@@ -547,7 +593,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
 
 #if ATV_SKIP_GPU_FREQ
     /* b233: leave Orbis GPU clocks alone (Pro set_gpu_freq/pstate/vddnp). */
-    kern.printf("ATV kexec: SKIP GPU freq/pstate (b233)\n");
+    kern.printf("SKIP GPU freq\n");
 #else
     // Set gpu frequencies and pstate
     //                      FAT&SLIM / PRO
@@ -608,7 +654,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         ((struct boot_params *)image)->hdr.init_size != header.init_size ||
         ((struct boot_params *)image)->hdr.setup_sects != header.setup_sects ||
         uap->image_size - setup_bytes > header.init_size) {
-        kern.printf("ATV invalid Linux boot header; staying in Orbis\n");
+        kern.printf("ATV bad hdr\n");
         err = EINVAL;
         goto cleanup;
     }
@@ -638,7 +684,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
 
     err = firmware_extract(((u8*)firmware));
     if (err <= 0 || err > FW_CPIO_SIZE) {
-        kern.printf("GPU firmware extraction failed; staying in Orbis\n");
+        kern.printf("GPU fw fail\n");
         err = EINVAL;
         goto cleanup;
     } else {
@@ -670,7 +716,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     }
     cmd_line[cmd_line_maxlen - 1] = 0;
 
-    kern.printf("kexec: kernel %zu B, initramfs %zu B (%zu user) at %llx; cmd=%s\n",
+    kern.printf("kexec k=%zu i=%zu(%zu)@%llx c=%s\n",
                 uap->image_size, initramfs_size, uap->initramfs_size,
                 initrd_dst, cmd_line);
 
@@ -689,7 +735,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                  copies, copy_count, kernel_dest);
 
     prepare_boot_params(bp, image);
-    kern.printf("ATV kexec: vram_mb=%u e820_entries=%u initrd_addr_max=%#x initrd_dst=%#llx\n",
+    kern.printf("ATV vram=%u e820=%u imax=%#x idst=%#llx\n",
         (unsigned int)vram_mb, (unsigned int)bp->e820_entries,
         bp->hdr.initrd_addr_max, (unsigned long long)initrd_dst);
     if (kern.gpu_devid_is_9924 && kern.gpu_devid_is_9924())
@@ -702,13 +748,22 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     int layout_ok = atv_valid_range(DM_TO_ID(image), setup_bytes, kernel_dest, workspace) &&
         atv_valid_range(DM_TO_ID(bp), sizeof(*bp), kernel_dest, workspace) &&
         atv_valid_range(DM_TO_ID(cmd_line), cmd_line_maxlen, kernel_dest, workspace) &&
-        (initrd_dst >= kernel_dest
-             ? initrd_dst + initramfs_size <= dest_end
-             : initrd_dst + initramfs_size <= kernel_dest);
-    for (unsigned i = 0; layout_ok && i < copy_count; i++)
+        (decoupled
+             /* initrd sits in its own reserved block [initrd_dst, +initrd_span);
+              * it is disjoint from the kernel block by construction and sized to
+              * hold the FW+initramfs (initramfs_size <= initrd_span). */
+             ? (initramfs_size <= initrd_span)
+             : (initrd_dst >= kernel_dest
+                 ? initrd_dst + initramfs_size <= dest_end
+                 : initrd_dst + initramfs_size <= kernel_dest));
+    for (unsigned i = 0; layout_ok && i < copy_count; i++) {
         layout_ok = atv_valid_range(copies[i].src, copies[i].len, kernel_dest, workspace);
+        /* When decoupled, no staged source may overlap the separate initrd block either. */
+        if (layout_ok && decoupled)
+            layout_ok = atv_valid_range(copies[i].src, copies[i].len, initrd_dst, initrd_span);
+    }
     if (!layout_ok) {
-        kern.printf("ATV invalid physical boot layout; staying in Orbis\n");
+        kern.printf("ATV bad layout\n");
         err = EINVAL;
         goto cleanup;
     }
@@ -738,7 +793,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     prepared.firmware_bytes = firmware_size;
     prepared.e820_entries = bp->e820_entries;
     prepared.smallest_piece = smallest_piece;
-    kern.printf("ATV Linux prepared; shutdown hook is NOT installed\n");
+    kern.printf("ATV prepared no hook\n");
     return 0;
 
 cleanup:
@@ -762,9 +817,9 @@ int kexec_init(void *_early_printf, sys_kexec_t *sys_kexec_ptr)
         goto cleanup;
     }
 
-    kern.printf("Installing sys_kexec to system call #%d\n", SYS_KEXEC);
+    kern.printf("sys_kexec #%d\n", SYS_KEXEC);
     kernel_syscall_install(SYS_KEXEC, sys_kexec, SYS_KEXEC_NARGS);
-    kern.printf("kexec_init() successful\n\n");
+    kern.printf("kexec_init ok\n");
 
     if (sys_kexec_ptr)
         *sys_kexec_ptr = sys_kexec;

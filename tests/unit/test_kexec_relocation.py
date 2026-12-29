@@ -61,7 +61,7 @@ def test_no_mwaitok_compaction_fallback_returns():
     # b315's M_WAITOK compaction fallback (nowait=0) was removed in b316 because it
     # hung. Guard against it being reintroduced for the gather destination.
     src = KEXEC_C.read_text()
-    block = src[src.index("u64 dest_span"):src.index("ATV refuse doomed launch")]
+    block = src[src.index("u64 dest_span"):src.index("ATV refuse")]
     for parts in _dest_hold_calls(block):
         assert parts[4] != "0", f"gather-dest reserve must not use M_WAITOK (nowait=0): {parts}"
 
@@ -101,7 +101,7 @@ def test_no_free_block_refuses_fast_and_never_blocks():
     # control to Orbis, not wait - so the screen never stalls and no timeout fires.
     src = KEXEC_C.read_text()
     assert "err = ENOMEM;" in src
-    assert "ATV refuse doomed launch" in src
+    assert "ATV refuse" in src
 
 
 def test_thunk_jumps_to_runtime_image_pa_not_hardcoded():
