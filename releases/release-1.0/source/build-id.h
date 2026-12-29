@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b311-hdmiwy"
+#define ATV_BUILD_ID "1.1-b312-noloop"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.18"
+#define ATV_APP_VER "02.19"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,6 +9,31 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
+/* b312: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). TWO changes vs b311, both on the FAILURE
+ * path only (a clean boot behaves exactly as b311/b310 did -- zero regression to the
+ * working path), fixing two b311 field regressions seen 2026-12-29:
+ *   LOADER (kexec.bin): the destination reserve now uses M_NOWAIT, not M_WAITOK
+ *   (kexec.c calls kernel_alloc_contig_in with the nowait=1 flag; one function, no
+ *   duplicate -- single source of truth).
+ *   contiguous-allocation.h's own comment documents that an M_WAITOK contig miss STALLS
+ *   ~15 s while Orbis tries to reclaim; with tries=2 the wired 0x6000000 window gave ~30 s
+ *   of thrashing at ~1 fps ("stuck on stage 4, 1 fps, not frozen") and then failed anyway
+ *   -- reclaim can never free wired low memory. M_NOWAIT succeeds instantly when 0x6000000
+ *   is free (clean boot) and fails instantly when it is not (dirty), so there is no stall.
+ *   EBOOT (launcher, boot-stage.c): a pre-ARM failure paints the reason on HDMI and STAYS
+ *   on it; it no longer warm-reboots. b311 warm-rebooted, but a warm reboot cannot clear a
+ *   fragmented Orbis, so it rebooted into the same refuse and looped -- and the display did
+ *   not re-init after the first reboot, so the loop ran black (field report: "said reboot
+ *   because no memory, then a black boot loop until I hard-rebooted"). Staying is the only
+ *   non-looping behaviour; the panel says to restart and a hard power-off clears the fault.
+ *   b311's good parts are kept: the reason + "[attempt #N]" on HDMI, the payload rebooting
+ *   only post-ARM (stage >= 8), the one emitter and /logs/attempts. Post-ARM reboot path
+ *   (handoff_authorized) unchanged.
+ * Net: a dirty open now refuses INSTANTLY, shows why, and stays (no 30 s stall, no loop).
+ * It still does NOT boot a dirty Orbis -- that needs relocating the gather window off the
+ * wired 0x6000000 (the next, separate kexec.bin experiment). Cold, block-free boot is the
+ * reliable path today. The one-unified-log + full-write-permissions pass is the build after.
+ */
 /* b311: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1) because it carries b310's loader
  * (kexec.bin 6036cb43, the never-freeze reservation + guard) UNCHANGED -- still differs
  * from the frozen known-good, so the gate flags it, but the loader bytes are b310's,

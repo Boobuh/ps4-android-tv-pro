@@ -379,6 +379,58 @@
       "result": "ok",
       "bzImage_crc32": "0xffffffff",
       "bzImage_bytes": 9606656
+    },
+    {
+      "id": "kernel-20261229-011356",
+      "date": "2026-12-29",
+      "atv_kernel_fast": 1,
+      "note": "ATV_KERNEL_FAST=1",
+      "ended_at_utc": "2026-12-29T01:13:56.274Z",
+      "elapsed_ms": 191000,
+      "elapsed_s": 191.0,
+      "elapsed_human": "3m 11.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xffffffff",
+      "bzImage_bytes": 9606656
+    },
+    {
+      "id": "kernel-20261229-012951",
+      "date": "2026-12-29",
+      "atv_kernel_fast": 1,
+      "note": "ATV_KERNEL_FAST=1",
+      "ended_at_utc": "2026-12-29T01:29:51.327Z",
+      "elapsed_ms": 191000,
+      "elapsed_s": 191.0,
+      "elapsed_human": "3m 11.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xffffffff",
+      "bzImage_bytes": 9606656
+    },
+    {
+      "id": "kernel-20261229-013545",
+      "date": "2026-12-29",
+      "atv_kernel_fast": 1,
+      "note": "ATV_KERNEL_FAST=1",
+      "ended_at_utc": "2026-12-29T01:35:45.736Z",
+      "elapsed_ms": 193000,
+      "elapsed_s": 193.0,
+      "elapsed_human": "3m 13.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xffffffff",
+      "bzImage_bytes": 9606656
+    },
+    {
+      "id": "kernel-20261229-014629",
+      "date": "2026-12-29",
+      "atv_kernel_fast": 1,
+      "note": "ATV_KERNEL_FAST=1",
+      "ended_at_utc": "2026-12-29T01:46:29.715Z",
+      "elapsed_ms": 200000,
+      "elapsed_s": 200.0,
+      "elapsed_human": "3m 20.000s",
+      "result": "ok",
+      "bzImage_crc32": "0xffffffff",
+      "bzImage_bytes": 9606656
     }
   ],
   "predict": {
@@ -392,11 +444,11 @@
     },
     "incremental_fast1": {
       "description": "ATV_KERNEL_FAST=1 incremental (default; patch stamp hit)",
-      "baseline_ms": 188000,
-      "await_block_until_ms": 282000,
-      "await_human": "~4.7 min (baseline \u00d7 1.5)",
+      "baseline_ms": 200000,
+      "await_block_until_ms": 300000,
+      "await_human": "~5.0 min (baseline \u00d7 1.5)",
       "poll_pattern": "CRC32 0x|\u2713 Kernel:|Done\\. Tail logs|ERROR:|Error 1|exit_code:",
-      "from_sample": "kernel-20261229-002438"
+      "from_sample": "kernel-20261229-014629"
     }
   },
   "agent_rule": "Before awaiting a kernel Docker build, run: bash scripts/android-tv-kernel-build-wait-hint.sh [--fast0|--fast1]. Use printed block_until_ms (not a guess). After each successful kernel stage, timing is appended to this file via scripts/lib/atv-kernel-timing.sh."

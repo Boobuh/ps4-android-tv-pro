@@ -292,22 +292,26 @@ static int fail_with_detail(const char *message,const char *explanation,int code
  (void)installer_ui_init();installer_ui_boot_error(message,detail);close_channels();return -1;
 }
 static int fail(const char *message,int code){return fail_with_detail(message,NULL,code);}
-/* b311: a pre-ARM failure happens with Orbis — and the HDMI output — still alive. The
- * payload no longer reboots before ARM (boot-payload.c), so the launcher is the one
- * place that both shows the reason on the TV and returns the console to Orbis. It paints
- * the "why" panel (fail_with_detail above), holds it readable (~15 s, panel refreshed so
- * it stays on screen), then warm-reboots. So the failure reason is on HDMI 100% of the
- * time Orbis survives a failed start — which, since b310's never-freeze guard refuses
- * instead of jumping when doomed, is every dirty-state "no free block" refuse. */
-#define ATV_FAIL_HOLD_FRAMES 300 /* 300 * 50 ms = 15 s painted on HDMI before the reboot */
-static void hold_then_reboot(void){
- for(int i=0;i<ATV_FAIL_HOLD_FRAMES;i++){sceKernelUsleep(50000);installer_ui_boot_refresh();}
- marker("HDMI showed the startup failure for 15 s; warm-rebooting to Orbis\n");
- int rrc=atv_orbis_request_reboot();char l[80];
- snprintf(l,sizeof(l),"atv_orbis_request_reboot rc=%d\n",rrc);marker(l);
+/* b311/b312: a pre-ARM failure happens with Orbis — and the HDMI output — still alive.
+ * The payload no longer reboots before ARM (boot-payload.c), so the launcher is the one
+ * place that shows the reason on the TV. It paints the "why" panel (fail_with_detail
+ * above) and KEEPS it on screen. It must NOT warm-reboot: a warm reboot does not clear a
+ * fragmented Orbis (only a hard power-off does — see the new-build boot procedure), so
+ * rebooting into the same dirty state refuses again and loops, and after the first warm
+ * reboot the display does not re-init, so the loop runs with a black screen (b311 field
+ * report, 2026-12-29). Staying on the painted reason is the only non-looping behaviour,
+ * and it keeps the reason on HDMI for 100% of the time Orbis survives a failed start —
+ * which, since b310's never-freeze guard refuses instead of jumping when doomed, is every
+ * dirty-state "no free block" refuse. The panel says to restart the PS4; the user
+ * hard-powers-off, the one thing that clears the fault. */
+#define ATV_FAIL_STAY_FRAMES 7200 /* 7200 * 500 ms = ~1 h: effectively "until you power off" */
+static void hold_and_stay(void){
+ marker("HDMI is showing the startup failure; staying on it, no reboot (a hard power-off clears a dirty Orbis)\n");
+ for(int i=0;i<ATV_FAIL_STAY_FRAMES;i++){installer_ui_boot_refresh();sceKernelUsleep(500000);}
+ marker("Pre-ARM failure panel shown; exiting launcher to the Orbis home screen (still no reboot)\n");
 }
-static int fail_hold(const char *message,int code){fail_with_detail(message,NULL,code);hold_then_reboot();return -1;}
-static int fail_hold_detail(const char *message,const char *explanation,int code){fail_with_detail(message,explanation,code);hold_then_reboot();return -1;}
+static int fail_hold(const char *message,int code){fail_with_detail(message,NULL,code);hold_and_stay();return -1;}
+static int fail_hold_detail(const char *message,const char *explanation,int code){fail_with_detail(message,explanation,code);hold_and_stay();return -1;}
 /* get_sb_id returns the raw ID (0x10300 on a CUH-1102A); the family is the top byte. */
 /* The runner's result file is the launch status followed by the loader's
  * boot report; log its memory diagnostics once they are filled in. */

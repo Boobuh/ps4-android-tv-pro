@@ -175,7 +175,7 @@ static u64 stage_low[2], stage_high[2];
 static void *alloc_whole(size_t bytes)
 {
     for (unsigned w = 0; w < 2; w++) {
-        void *p = kernel_alloc_contig_in(bytes, stage_low[w], stage_high[w], 3);
+        void *p = kernel_alloc_contig_in(bytes, stage_low[w], stage_high[w], 3, 0);
         if (p) return p;
     }
     kern.printf("ATV boot allocation failed: %zu bytes\n", bytes);
@@ -187,7 +187,7 @@ static void *alloc_piece(size_t want, size_t *got)
     size_t size = want < ATV_PIECE_MAX ? want : ATV_PIECE_MAX;
     for (;;) {
         for (unsigned w = 0; w < 2; w++) {
-            void *p = kernel_alloc_contig_in(size, stage_low[w], stage_high[w], 1);
+            void *p = kernel_alloc_contig_in(size, stage_low[w], stage_high[w], 1, 0);
             if (p) { *got = size; return p; }
         }
         if (size <= ATV_PIECE_MIN) return NULL;
@@ -418,22 +418,28 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                 ATV_KERNEL_DEST, initrd_dst, dest_end, stage_low[0], stage_high[0],
                 stage_low[1], stage_high[1]);
 
-    /* b310: reserve the gather destination [ATV_KERNEL_DEST, dest_end) up front.
-     * The transition stub copies the kernel there after Orbis is gone; if Orbis
-     * still owns live pages in that range the gather clobbers them and Linux dies
-     * before /init (the "no free block" deaths). A whole-window request can only
-     * land at ATV_KERNEL_DEST, and M_WAITOK makes Orbis reclaim the range if it
-     * can, so a busy console boots instead of freezing. Held through to the jump
-     * (freed only on cleanup). */
+    /* b310/b312: reserve the gather destination [ATV_KERNEL_DEST, dest_end) up front.
+     * The transition stub copies the kernel there after Orbis is gone; if Orbis still
+     * owns live pages in that range the gather clobbers them and Linux dies before /init
+     * (the "no free block" deaths). A whole-window request can only land at
+     * ATV_KERNEL_DEST. b312: reserve it NON-BLOCKING (nowait=1, M_NOWAIT), not M_WAITOK.
+     * That fixed low window is normally held WIRED by Orbis, which reclaim can never free,
+     * so M_WAITOK did not "let a busy console boot" — it stalled the launcher at ~1 fps
+     * for ~30 s (2 tries x ~15 s) and then failed anyway (b311 field report 2026-12-29:
+     * "stuck on stage 4, 1 fps, not frozen"). M_NOWAIT succeeds instantly on a clean boot
+     * (the window is free) and fails instantly on a dirty one, so the launcher paints the
+     * reason and stays, with no stall. Held through to the jump (freed only on cleanup).
+     * The real dirty-state boot fix is relocating this window off 0x6000000 (a separate,
+     * later experiment). */
     u64 dest_span = dest_end - ATV_KERNEL_DEST;
-    void *dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST, dest_end, 2);
+    void *dest_hold = kernel_alloc_contig_in(dest_span, ATV_KERNEL_DEST, dest_end, 2, 1);
     kern.printf("ATV dest %llx..%llx %s\n", ATV_KERNEL_DEST, dest_end,
                 dest_hold ? "held" : "nofit");
     if (!dest_hold && !probe) {
-        /* No free block and the destination cannot be reclaimed: arming would
-         * gather onto live memory and freeze before /init. Refuse here so the
-         * runner returns to Orbis with a notice (rc 12), not a frozen screen; a
-         * full power-off clears the fragmentation. */
+        /* No free block and the destination is not free: arming would gather onto live
+         * memory and freeze before /init. Refuse here (instantly, no stall) so the runner
+         * returns to Orbis with a notice (rc 12), not a frozen or 1-fps screen; a full
+         * power-off clears the fragmentation. */
         kern.printf("ATV refuse doomed launch; staying in Orbis\n");
         err = ENOMEM;
         goto cleanup;

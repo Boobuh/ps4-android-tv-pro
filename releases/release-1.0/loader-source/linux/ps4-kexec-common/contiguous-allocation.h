@@ -22,8 +22,17 @@ int kernel_set_allocation_range(vm_paddr_t low, vm_paddr_t high)
     return 1;
 }
 
+/* nowait=0: block (M_WAITOK) and let Orbis reclaim contiguous memory (the normal
+ * staging path). nowait=1: NON-BLOCKING (M_NOWAIT) — a miss returns at once instead
+ * of stalling ~15 s per try. b312 uses nowait=1 to reserve the gather destination
+ * [ATV_KERNEL_DEST, dest_end): that fixed low window is normally held WIRED by Orbis,
+ * which reclaim can NEVER free, so M_WAITOK there did not "let a busy console boot" —
+ * it only froze the launcher at ~1 fps for ~30 s (2 tries) and then failed anyway
+ * (b311 field report 2026-12-29: "stuck on stage 4, 1 fps, not frozen"). On a clean
+ * boot the window IS free and M_NOWAIT succeeds instantly, exactly as M_WAITOK did, so
+ * the clean-boot path is unchanged. The reserved block is kept (as any alloc here is). */
 void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
-                             unsigned tries)
+                             unsigned tries, int nowait)
 {
     unsigned slot;
     for (slot = 0; slot < ATV_BOOT_SLOTS; slot++)
@@ -33,7 +42,7 @@ void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
 
     for (unsigned attempt = 1; attempt <= tries; attempt++) {
         vm_offset_t raw = kern.kmem_alloc_contig(*kern.kernel_map, size,
-                M_ZERO | M_WAITOK, low, high, 0x4000, 0,
+                M_ZERO | (nowait ? M_NOWAIT : M_WAITOK), low, high, 0x4000, 0,
                 VM_MEMATTR_DEFAULT);
         if (!raw) continue;
         vm_paddr_t physical = kern.pmap_extract(kern.kernel_pmap_store, raw);
@@ -53,7 +62,7 @@ void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
 
 void *kernel_alloc_contig(size_t size)
 {
-    void *alias = kernel_alloc_contig_in(size, boot_low, boot_high, 3);
+    void *alias = kernel_alloc_contig_in(size, boot_low, boot_high, 3, 0);
     if (!alias)
         kern.printf("ATV boot allocation failed: %zu bytes\n", size);
     return alias;

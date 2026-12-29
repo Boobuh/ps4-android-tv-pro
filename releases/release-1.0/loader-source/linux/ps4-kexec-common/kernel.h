@@ -116,8 +116,9 @@ void *kernel_resolve(const char *name);
 
 void *kernel_alloc_contig(size_t size);
 int kernel_set_allocation_range(vm_paddr_t low, vm_paddr_t high);
+/* nowait=1 reserves non-blocking (M_NOWAIT): no ~15 s M_WAITOK stall per try. */
 void *kernel_alloc_contig_in(size_t size, vm_paddr_t low, vm_paddr_t high,
-                             unsigned tries);
+                             unsigned tries, int nowait);
 void kernel_free_contig(void *addr, size_t size);
 void kernel_free_all_contig(void);
 int kernel_probe_contig(size_t size, vm_paddr_t low, vm_paddr_t high);
