@@ -7,11 +7,12 @@
 # (static dropbear 2024.86 patched for Android: root -> /data/local/ssh, /system/bin/sh).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOST="${PS4_ANDROID_HOST:-10.0.1.6}"
-KEY="$ROOT/tools/ssh/ps4_android_ed25519"
+# Single source of truth for console addresses, the SSH key and SSH_OPTS
+# (incl. the write-stall keepalive) — shared with the PKG upload path.
+# shellcheck source=scripts/lib/atv-console-hosts.sh
+source "$ROOT/scripts/lib/atv-console-hosts.sh"
+HOST="$ANDROID_HOST"
 ADB="${ADB:-$ROOT/tools/dl-platform-tools/platform-tools/adb}"
-SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new
-	-o UserKnownHostsFile="$ROOT/tools/ssh/known_hosts" -o ConnectTimeout=8)
 
 if ! nc -z -G 3 "$HOST" 22 2>/dev/null; then
 	echo "sshd not up on $HOST:22 — starting it via adb root…" >&2
