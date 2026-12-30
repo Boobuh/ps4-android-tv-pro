@@ -30,13 +30,25 @@ kernel — dead end).
   sources + control structs are disjoint from `[ATV_KERNEL_DEST, dest_end)` and `atv_valid_range`
   re-proves it (EINVAL on any violation). Loader strings `ATV land-no-reserve @%llx` confirmed in
   the shipped `kexec.bin`; `kexec-flags.json` `ATV_LAND_WITHOUT_RESERVE=1`.
-- **b320 `+ ATV_STOCK_BAIKAL_MSI=1`** (dirty test 2, field 2026-12-30): **★ ANDROID BOOTED on a
-  dirty console — first time ever.** Installed from a rebooted (dirty) state, HDMI came up, launcher
-  reachable. MSI-off on Baikal funcs 0-7 (the stock loader's device-cleanup we were missing) was the
-  missing piece: it quiesces SATA/xHCI DMA that was corrupting the gathered kernel between gather and
-  jump. b306's earlier MSI-on "deaths" were both code-12 STATE failures (confounded) — MSI-off had
-  never been tested on a real handoff until code 12 was gone. Payload 1,023,601 B (≤ 1,024,241
-  ceiling; trimmed the land-no-reserve log string for room). TODO: repeat 2-3× + clean-state A/B.
+- **b320 `+ ATV_STOCK_BAIKAL_MSI=1`** (dirty, field 2026-12-30): **★ Android BOOTED once on a
+  dirty console — first time ever** (dmesg: `/init` at 14.6s, amdgpu/HDMI/USB/SATA healthy). BUT the
+  SAME PKG then **FROZE pre-`/init` on the next two boot attempts** (identical bytes): attempt 2 after
+  an Instagram hang+reboot, attempt 3 after sitting a while in the GoldHEN/Orbis menu. ⇒ **dirty boot
+  is NON-DETERMINISTIC, ~1/3** — MSI-off is NOT sufficient. Both freezes reached stage 9, released
+  display, jumped (`image_pa=0x6000000 layout_ok=1`), died in the unobservable `[jump → ~13s]` window.
+  Clue: **"sitting a while" → fail** = the longer Orbis runs, the more it fragments RAM and leaves
+  device DMA descriptors pointing into the UNreserved gather window `[0x6000000, dest_end)`. MSI-off
+  kills interrupts but NOT a device already holding a DMA descriptor into that window. Payload
+  1,023,601 B. Matches [`project_preinit_deaths_nondeterministic`]. See the DMA-off follow-up below.
+- **b320 `+ ATV_STOCK_BAIKAL_DMA_OFF=1`** (SHIPPED 2026-12-30, **PENDING field test**): one clean
+  change over the MSI build — before the gather, clear **PCI Command bit2 (Bus Master Enable)** on
+  Baikal funcs 0-7 (ACPI/Ethernet/SATA/SD-Wi-Fi-BT/PCIe/DMA/DDR3/xHCI), piggybacked in the MSI loop.
+  Directly targets the "sitting a while" corruptor: stops in-flight bus-master DMA from writing into
+  the gathered kernel post-gather (the kernel re-enables per device via `pci_set_master`). Payload
+  1,024,241 B (== ceiling, fits). Stamp unchanged `1.1-b320-stockl`. Hypothesis-driven blind fix —
+  the jump→13s window is still unobservable, so if this does not make dirty boot reliable the next
+  step is observability (UART serial, or a hard-power-surviving pre-`/init` checkpoint), not another
+  blind quiesce guess.
 - **Post-boot (not a boot blocker):** launching Instagram (heavy) → black screen + network drop
   (hard framework hang, reboot needed). Likely OOM / `system_server` watchdog. Pull dmesg+logcat
   next time to confirm.

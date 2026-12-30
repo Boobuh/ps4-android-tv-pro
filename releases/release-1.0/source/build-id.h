@@ -385,6 +385,13 @@
  * [0x6000000, dest_end); the stock loader disables MSI on funcs 0-7 and we did not. Enable it now
  * (finishes the stock-loader device-cleanup port). ON. */
 #define ATV_STOCK_BAIKAL_MSI 1
+/* b320 follow-up (dirty boot proven non-deterministic 2026-12-30: attempt 1 booted — dmesg /init
+ * at 14.6s — attempt 2 froze pre-/init, identical bytes). MSI-off stops interrupts but NOT in-flight
+ * bus-master DMA, the leading corruptor of the unreserved gather window. Clear PCI Command bit2
+ * (Bus Master Enable) on Baikal funcs 0-7 before the gather — stops SATA/xHCI/SD(Wi-Fi/BT) DMA; the
+ * kernel re-enables per-device via pci_set_master. Piggybacked in the MSI loop (payload at ceiling).
+ * 0 => identical to the MSI-only build. ON. */
+#define ATV_STOCK_BAIKAL_DMA_OFF 1
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0

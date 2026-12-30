@@ -9,31 +9,34 @@
 
 ---
 
-## ★ SOLVED (b320, 2026-12-30): ANDROID BOOTS ON A DIRTY CONSOLE — first time ever
+## PARTLY SOLVED (b320, 2026-12-30): dirty boot WORKS but is NON-DETERMINISTIC (~1/3)
 
-**The dirty-boot blocker is beaten.** Two loader changes together, both on the forked kexec
-(kernel+initramfs frozen, `kexec.bin` the only changed boot file):
+**`code 12` is beaten; the pre-`/init` dirty death is not yet.** Android booted on a dirty
+console for the first time ever — but only 1 of 3 attempts with the same PKG. Status by layer:
 
-1. **`ATV_LAND_WITHOUT_RESERVE=1`** — removes the `code 12` refuse. On a fragmented console
-   the loader no longer demands an Orbis reservation of the gather window; it stages the kernel
-   in pieces and lands at the fixed `ATV_KERNEL_DEST` (0x6000000), exactly as the stock loader
-   does ("land at a fixed window, never reserve it").
-2. **`ATV_STOCK_BAIKAL_MSI=1`** — MSI-off on Baikal funcs 0-7 (the stock loader's device-cleanup
-   step we were missing). Quiesces SATA/xHCI DMA that was corrupting the gathered kernel between
-   the gather and the jump on a dirty console.
+1. **`ATV_LAND_WITHOUT_RESERVE=1` — SOLVED the `code 12` refuse.** On a fragmented console the
+   loader no longer demands an Orbis reservation of the gather window; it stages the kernel in
+   pieces and lands at the fixed `ATV_KERNEL_DEST` (0x6000000), exactly as the stock loader does
+   ("land at a fixed window, never reserve it"). Every dirty boot now reaches stage 9 and jumps.
+2. **`ATV_STOCK_BAIKAL_MSI=1` — NOT sufficient for reliability.** MSI-off on Baikal funcs 0-7
+   let one dirty boot through, but the next two froze pre-`/init` with identical bytes. MSI-off
+   stops interrupts, not in-flight bus-master DMA.
+3. **`ATV_STOCK_BAIKAL_DMA_OFF=1` — SHIPPED, PENDING field test.** Clears PCI Command bit2 (Bus
+   Master Enable) on Baikal funcs 0-7 before the gather, to stop devices already holding a DMA
+   descriptor from writing into the unreserved gather window after the gather.
 
-**Field result 2026-12-30:** installed from a rebooted (dirty) state and **Android TV BOOTED**
-(HDMI up, launcher reachable). This is the first confirmed Android boot on a fragmented/dirty
-Orbis — every prior dirty launch died before `/init` (code 12 refuse, or the post-land DMA death).
+**Field result 2026-12-30 (MSI build):** 1 boot (dmesg `/init` at 14.6s, HDMI up, launcher
+reachable) + 2 freezes pre-`/init` — attempt 2 after an app hang+reboot, attempt 3 after sitting
+a while in the Orbis menu. All three reached stage 9, released display, jumped
+(`image_pa=0x6000000 layout_ok=1`); the freezes die in the unobservable `[jump → ~13s]` window.
+This is `preinit_deaths_nondeterministic` on the dirty path.
 
-**Evolution of the fix (both needed):**
-- land-without-reserve ALONE (dirty test 1): got past code 12 — reached stage 9, released
-  display, jumped — but died before `/init` (blue-white). Proved the reservation was never the
-  boot wall; the pre-`/init` DMA corruption was.
-- land-without-reserve **+ MSI-off** (dirty test 2): booted. The MSI-off was the missing piece.
-
-b306's earlier MSI-on "failures" were both `no free block`/code-12 STATE failures (confounded) —
-MSI-off had never actually been tested on a real handoff until code 12 was gone.
+**Leading hypothesis (why "sitting a while" fails):** the longer Orbis runs before the kexec, the
+more it fragments RAM and the more live device DMA descriptors point into `[0x6000000, dest_end)` —
+the window we deliberately do NOT reserve. A device mid-DMA at jump time corrupts the gathered
+kernel. Hence the b320 DMA-off (bus-master disable) follow-up. If that still isn't reliable, the
+next step is OBSERVABILITY (UART serial, or a hard-power-surviving pre-`/init` checkpoint) — not
+another blind quiesce guess (iron law: no fix without localizing the death).
 
 **Why land-without-reserve is safe (proven, not hoped):** every staged source is confined to
 `stage_low/high[0,1]`, which both EXCLUDE `[ATV_KERNEL_DEST, dest_end)`; the loader's control
@@ -42,10 +45,10 @@ structs sit below `ATV_STAGE_FLOOR`; after the secondary-CPU quiesce Orbis is de
 corrupt boot) if violated. The pre-b310 `probe`-success path already gathered with no reservation
 and booted; the flag only drops the refusal when the probe window is also occupied.
 
-Payload 1,023,601 B (≤ 1,024,241 B ceiling; the land-no-reserve log string was trimmed for room).
+Payload: MSI build 1,023,601 B; DMA-off build 1,024,241 B (both ≤ 1,024,241 B ceiling).
 
-**Still to confirm:** repeat the dirty boot 2-3× (`preinit_deaths_nondeterministic` — one boot
-isn't full proof) and A/B a clean-state boot (no regression).
+**Still to confirm:** whether DMA-off makes dirty boot deterministic (repeat 3×+), and A/B a
+clean-state boot (no regression).
 
 ## OPEN (post-boot, NOT a boot blocker): heavy app → black screen / framework hang
 

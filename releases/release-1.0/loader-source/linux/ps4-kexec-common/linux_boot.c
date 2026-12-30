@@ -629,8 +629,15 @@ static void cpu_quiesce_gate(void *arg)
         /* Funcs 0-7: ACPI, Ethernet, SATA, SD/MMC (Wi-Fi/BT card), PCIe glue,
          * DMA, DDR3/SPM, xHCI. A loop and no log string: the bundled payload
          * must stay <= 1,024,241 B (largest proven-booting). */
-        for (u64 msi = 0xf80a00e0; msi <= 0xf80a70e0; msi += 0x1000)
+        for (u64 msi = 0xf80a00e0; msi <= 0xf80a70e0; msi += 0x1000) {
             disableMSI(msi);
+#if defined(ATV_STOCK_BAIKAL_DMA_OFF) && ATV_STOCK_BAIKAL_DMA_OFF
+            /* Clear PCI Command bit2 (Bus Master Enable) at func-base+0x04:
+             * MSI-off stops interrupts, this stops in-flight DMA engines
+             * writing into the unreserved gather window post-gather (b320). */
+            *(volatile u16 *)PA_TO_DM(msi - 0xdc) &= (u16)~4u;
+#endif
+        }
 #endif
         baikal_gpu_vram_reset();
 #elif defined(ATV_MINIMAL_GPU_VRAM) && ATV_MINIMAL_GPU_VRAM
