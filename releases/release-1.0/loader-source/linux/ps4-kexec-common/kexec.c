@@ -287,17 +287,32 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
                 }
             }
         }
+        /* b320 diag: read the battery-backed CMOS checkpoint (survives hard
+         * power, unlike the RAM scratch above), then re-enable NMI (idx bit7=0). */
+        outb(0x70, ATV_CMOS_IDX_MAGIC); u8 cmos_magic = inb(0x71);
+        outb(0x70, ATV_CMOS_IDX_STAGE); u8 cmos_stage = inb(0x71);
+        outb(0x70, 0x0d); (void)inb(0x71);
+        /* CMOS magic present => it survived the hard power; trust its stage over
+         * the (wiped) RAM scratch so the decode below reflects the real stage. */
+        if (cmos_magic == ATV_CMOS_MAGIC)
+            scratch = cmos_stage == ATV_CMOS_STAGE_THUNK ? ATV_EARLY_SCRATCH_THUNK :
+                      cmos_stage == ATV_CMOS_STAGE_QUIESCE ? ATV_EARLY_SCRATCH_QUIESCE :
+                      scratch;
         *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = 0;
         *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_MIRROR) = 0;
         meta[0] = meta[1] = meta[2] = meta[3] = 0;
-        decode = scratch == ATV_EARLY_SCRATCH_QUIESCE ? "ATV0_after_cpus_halted" :
-                 scratch == ATV_EARLY_SCRATCH_THUNK ? "ATV1_thunk_before_jump" :
-                 scratch == ATV_EARLY_SCRATCH_EXTRACT ? "ATV2_extract_kernel" :
-                 scratch == ATV_EARLY_SCRATCH_START ? "ATV3_x86_64_start_kernel" :
-                 scratch == ATV_EARLY_SCRATCH_PREJUMP ? "ATV4_hw_cleanup_prejump" :
-                 scratch == ATV_EARLY_SCRATCH_DECOMP ? "ATV5_decompress_ok" :
-                 scratch == ATV_EARLY_SCRATCH_ENTRY ? "ATV6_enter_decompressed" :
-                 scratch ? "unknown_nonzero_hard_power_or_nvs_wipe" : "zero";
+        /* Compact tokens (payload ceiling): ATV0=after_cpus_halted QUIESCE,
+         * ATV1=thunk_before_jump(at lretq), ATV2=extract_kernel, ATV3=start_kernel,
+         * ATV4=hw_cleanup_prejump, ATV5=decompress_ok, ATV6=enter_decompressed,
+         * unk=nonzero(hard-power/nvs-wipe), 0=zero. */
+        decode = scratch == ATV_EARLY_SCRATCH_QUIESCE ? "ATV0" :
+                 scratch == ATV_EARLY_SCRATCH_THUNK ? "ATV1" :
+                 scratch == ATV_EARLY_SCRATCH_EXTRACT ? "ATV2" :
+                 scratch == ATV_EARLY_SCRATCH_START ? "ATV3" :
+                 scratch == ATV_EARLY_SCRATCH_PREJUMP ? "ATV4" :
+                 scratch == ATV_EARLY_SCRATCH_DECOMP ? "ATV5" :
+                 scratch == ATV_EARLY_SCRATCH_ENTRY ? "ATV6" :
+                 scratch ? "unk" : "0";
         {
             static const char *hexd = "0123456789abcdef";
             unsigned v = scratch, v2 = mirror;
@@ -321,7 +336,7 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
             stack[pos++] = *p;
         for (p = decode; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
-        src = "\nnote=soft-power only (unplug wipes NVS)\n";
+        src = "\nnote=scratch=CMOS(survives hard power) when ATV0/ATV1\n";
         for (p = src; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         stack[pos] = 0;

@@ -26,6 +26,21 @@
 #define ATV_EARLY_SCRATCH_PREJUMP 0x41545634U /* 'ATV4' — HW cleanup done, about to jump */
 #define ATV_EARLY_SCRATCH_DECOMP  0x41545635U /* 'ATV5' — __decompress returned OK */
 #define ATV_EARLY_SCRATCH_ENTRY   0x41545636U /* 'ATV6' — about to enter decompressed kernel */
+/*
+ * b320 diag: battery-backed CMOS NVRAM checkpoint — SURVIVES a hard-power hold
+ * (unlike the NVS/soft-RAM scratch above, which b203/b204 saw wiped on Orbis
+ * return). Legacy RTC/CMOS index/data ports 0x70/0x71; index bit7=1 keeps NMI
+ * disabled during the access. Cells 0x40/0x41 are general-purpose battery RAM.
+ *   idx 0x40 = magic 0xA5  (present => CMOS survived the power cut)
+ *   idx 0x41 = last stage  (0x30 QUIESCE, 0x31 THUNK/at-lretq)
+ * Read-back localises a pre-/init freeze: 0x31 => reached the jump (kernel-side
+ * death); 0x30 => loader hung before lretq; no magic => CMOS not retained => UART.
+ */
+#define ATV_CMOS_IDX_MAGIC     0xC0  /* CMOS cell 0x40, NMI-disable bit set */
+#define ATV_CMOS_IDX_STAGE     0xC1  /* CMOS cell 0x41, NMI-disable bit set */
+#define ATV_CMOS_MAGIC         0xA5
+#define ATV_CMOS_STAGE_QUIESCE 0x30
+#define ATV_CMOS_STAGE_THUNK   0x31
 /* L1 flag: set via build-kexec EXTRA_CFLAGS / source/build-id.h — not here (avoids -Wmacro-redefined). */
 #ifdef PA_TO_DM
 static inline void atv_early_scratch_set(unsigned stamp)

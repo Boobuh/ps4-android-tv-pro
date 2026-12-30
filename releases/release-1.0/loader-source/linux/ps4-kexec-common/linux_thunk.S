@@ -72,6 +72,19 @@ jmp_to_linux:
     mov dword ptr [0x7efe8010], 0x41545653 # 'ATVS'
     mov dword ptr [0x7efe8014], eax
 
+    # b320 diag: battery-backed CMOS checkpoint (survives hard-power, unlike the
+    # NVS/RAM above). idx|0x80 keeps NMI disabled. [0x40]=0xA5 magic, [0x41]=0x31
+    # (THUNK/at-lretq). Reaching here means the gather completed and we are one
+    # instruction from entering the kernel. Kernel re-inits NMI after the jump.
+    mov al, 0xC0
+    out 0x70, al
+    mov al, 0xA5
+    out 0x71, al
+    mov al, 0xC1
+    out 0x70, al
+    mov al, 0x31
+    out 0x71, al
+
     # make a tiny stack - we just need it for the lretq.
     # what we jump to will not use this stack
     lea rsp, [rip + jmp_to_linux_end + 0x200]

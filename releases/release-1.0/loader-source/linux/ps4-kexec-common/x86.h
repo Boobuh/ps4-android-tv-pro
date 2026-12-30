@@ -127,6 +127,18 @@ static inline void outl(int port, unsigned int data)
     asm volatile("out %w1, %0" : : "a" (data), "d" (port));
 }
 
+static inline void outb(int port, unsigned char data)
+{
+    asm volatile("out %w1, %b0" : : "a" (data), "d" (port));
+}
+
+static inline unsigned char inb(int port)
+{
+    unsigned char data;
+    asm volatile("in %b0, %w1" : "=a" (data) : "d" (port));
+    return data;
+}
+
 static inline void wrmsr(u32 msr_id, u64 msr_value)
 {
     asm volatile(

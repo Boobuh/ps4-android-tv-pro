@@ -390,8 +390,12 @@
  * bus-master DMA, the leading corruptor of the unreserved gather window. Clear PCI Command bit2
  * (Bus Master Enable) on Baikal funcs 0-7 before the gather — stops SATA/xHCI/SD(Wi-Fi/BT) DMA; the
  * kernel re-enables per-device via pci_set_master. Piggybacked in the MSI loop (payload at ceiling).
- * 0 => identical to the MSI-only build. ON. */
-#define ATV_STOCK_BAIKAL_DMA_OFF 1
+ * 0 => identical to the MSI-only build.
+ * RESULT 2026-12-30: did NOT fix it — froze pre-/init from a fresh reboot. The
+ * death is not (only) device DMA into the gather window. Reverted to 0 to free
+ * payload room for the CMOS checkpoint diagnostic (boot-control.h) that localises
+ * the death (QUIESCE vs THUNK/at-lretq) across a hard-power recovery. OFF. */
+#define ATV_STOCK_BAIKAL_DMA_OFF 0
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0

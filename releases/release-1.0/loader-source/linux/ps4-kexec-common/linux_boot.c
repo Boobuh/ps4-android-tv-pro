@@ -427,6 +427,10 @@ static void cpu_quiesce_gate(void *arg)
 
     /* b194/b204: stamp after halt — dual NVS+soft-RAM mirror (UART proxy). */
     atv_early_scratch_set(ATV_EARLY_SCRATCH_QUIESCE);
+    /* b320 diag: same stamp into battery-backed CMOS (survives a hard-power
+     * hold, unlike NVS/RAM). magic proves CMOS is retained; stage=QUIESCE. */
+    outb(0x70, ATV_CMOS_IDX_MAGIC); outb(0x71, ATV_CMOS_MAGIC);
+    outb(0x70, ATV_CMOS_IDX_STAGE); outb(0x71, ATV_CMOS_STAGE_QUIESCE);
 
     u64 *pml4_base;
     u64 *pdp_base;
