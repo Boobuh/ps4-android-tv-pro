@@ -75,13 +75,14 @@ struct linux_boot_info {
     struct atv_copy copies[ATV_MAX_COPIES + 1];
     unsigned copy_count;
     u64 image_pa;   /* b313: runtime kernel gather dest (ATV_KERNEL_DEST or relocated). */
+    u64 dest_end;   /* b320: end of the kernel gather window; [image_pa,dest_end) reserved in e820. */
 };
 static struct linux_boot_info nix_info;
 
 void set_nix_info(void *linux_image, struct boot_params *bp, u64 initramfs_pa,
                   size_t initramfs_size, char *cmd_line, int v,
                   const struct atv_copy *copies, unsigned copy_count,
-                  u64 image_pa)
+                  u64 image_pa, u64 dest_end)
 {
     nix_info.linux_image = linux_image;
     nix_info.bp = bp;
@@ -89,6 +90,7 @@ void set_nix_info(void *linux_image, struct boot_params *bp, u64 initramfs_pa,
     nix_info.initramfs_size = initramfs_size;
     nix_info.cmd_line = cmd_line;
     nix_info.image_pa = image_pa;
+    nix_info.dest_end = dest_end;
     vram_mb = v;
     if (copy_count > ATV_MAX_COPIES) copy_count = ATV_MAX_COPIES;
     memcpy(nix_info.copies, copies, copy_count * sizeof(*copies));
@@ -138,6 +140,21 @@ void prepare_boot_params(struct boot_params *bp, u8 *linux_image)
     bp_add_smap_entry(bp, vram_base, vram_mb * vram_size, SMAP_TYPE_RESERVED);
     bp_add_smap_entry(bp, vram_base + vram_mb * vram_size, 0x017f000000 - vram_mb * vram_size,
                       SMAP_TYPE_MEMORY);
+    /* b320: reserve the gathered kernel window [image_pa,dest_end) and the initrd
+     * so Linux's early allocator (decompressor output, boot page tables, memblock)
+     * never places its own structures onto the pages we gathered into. On a dirty
+     * console land-without-reserve gathers at an UNreserved window that the static
+     * e820 above still marks usable RAM; the kernel could then overwrite the
+     * compressed image/initrd mid-boot (non-deterministic pre-/init death). An
+     * overlapping RESERVED entry wins over RAM in the kernel's e820 sanitisation.
+     * The decompressed kernel still runs from a decompressor-chosen usable region;
+     * only the still-needed compressed image + initrd are fenced off. */
+    if (nix_info.dest_end > nix_info.image_pa)
+        bp_add_smap_entry(bp, nix_info.image_pa,
+                          nix_info.dest_end - nix_info.image_pa, SMAP_TYPE_RESERVED);
+    if (nix_info.initramfs_size)
+        bp_add_smap_entry(bp, nix_info.initramfs_pa,
+                          nix_info.initramfs_size, SMAP_TYPE_RESERVED);
     /* Belt-and-suspenders: kexec initrd is always high; header may be stale. */
     bp->hdr.initrd_addr_max = 0x7fffffff;
     if (bp->hdr.hardware_subarch != X86_SUBARCH_PS4)
@@ -427,10 +444,6 @@ static void cpu_quiesce_gate(void *arg)
 
     /* b194/b204: stamp after halt — dual NVS+soft-RAM mirror (UART proxy). */
     atv_early_scratch_set(ATV_EARLY_SCRATCH_QUIESCE);
-    /* b320 diag: same stamp into battery-backed CMOS (survives a hard-power
-     * hold, unlike NVS/RAM). magic proves CMOS is retained; stage=QUIESCE. */
-    outb(0x70, ATV_CMOS_IDX_MAGIC); outb(0x71, ATV_CMOS_MAGIC);
-    outb(0x70, ATV_CMOS_IDX_STAGE); outb(0x71, ATV_CMOS_STAGE_QUIESCE);
 
     u64 *pml4_base;
     u64 *pdp_base;

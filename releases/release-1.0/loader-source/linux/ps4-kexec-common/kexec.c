@@ -287,17 +287,6 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
                 }
             }
         }
-        /* b320 diag: read the battery-backed CMOS checkpoint (survives hard
-         * power, unlike the RAM scratch above), then re-enable NMI (idx bit7=0). */
-        outb(0x70, ATV_CMOS_IDX_MAGIC); u8 cmos_magic = inb(0x71);
-        outb(0x70, ATV_CMOS_IDX_STAGE); u8 cmos_stage = inb(0x71);
-        outb(0x70, 0x0d); (void)inb(0x71);
-        /* CMOS magic present => it survived the hard power; trust its stage over
-         * the (wiped) RAM scratch so the decode below reflects the real stage. */
-        if (cmos_magic == ATV_CMOS_MAGIC)
-            scratch = cmos_stage == ATV_CMOS_STAGE_THUNK ? ATV_EARLY_SCRATCH_THUNK :
-                      cmos_stage == ATV_CMOS_STAGE_QUIESCE ? ATV_EARLY_SCRATCH_QUIESCE :
-                      scratch;
         *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA) = 0;
         *(volatile u32 *)PA_TO_DM(ATV_EARLY_SCRATCH_PA_MIRROR) = 0;
         meta[0] = meta[1] = meta[2] = meta[3] = 0;
@@ -336,7 +325,7 @@ static int boot_control(void *td, struct sys_kexec_args *uap)
             stack[pos++] = *p;
         for (p = decode; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
-        src = "\nnote=scratch=CMOS(survives hard power) when ATV0/ATV1\n";
+        src = "\nnote=soft-power only (hard power-cycle wipes RAM scratch)\n";
         for (p = src; *p && pos + 1 < sizeof(stack); p++)
             stack[pos++] = *p;
         stack[pos] = 0;
@@ -777,7 +766,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     // TODO should probably do this from cpu_quiesce_gate, then bp doesn't
     // need to be allocated here, just placed directly into low mem
     set_nix_info(image, bp, initrd_dst, initramfs_size, cmd_line, (int)vram_mb,
-                 copies, copy_count, kernel_dest);
+                 copies, copy_count, kernel_dest, dest_end);
 
     prepare_boot_params(bp, image);
     kern.printf("ATV vram=%u e820=%u imax=%#x idst=%#llx\n",

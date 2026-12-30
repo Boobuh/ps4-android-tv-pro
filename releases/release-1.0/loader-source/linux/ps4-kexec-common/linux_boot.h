@@ -95,7 +95,7 @@ struct atv_copy { u64 src, dst, len; };
 void set_nix_info(void *linux_image, struct boot_params *bp, u64 initramfs_pa,
                   size_t initramfs_size, char *cmd_line, int v,
                   const struct atv_copy *copies, unsigned copy_count,
-                  u64 image_pa);
+                  u64 image_pa, u64 dest_end);
 void prepare_boot_params(struct boot_params *bp, u8 *linux_image);
 int hook_icc_query_nowait(u8 *icc_msg);
 int atv_e820_region_is_ram(u64 addr, u64 len);

@@ -27,14 +27,13 @@
 #define ATV_EARLY_SCRATCH_DECOMP  0x41545635U /* 'ATV5' — __decompress returned OK */
 #define ATV_EARLY_SCRATCH_ENTRY   0x41545636U /* 'ATV6' — about to enter decompressed kernel */
 /*
- * b320 diag: battery-backed CMOS NVRAM checkpoint — SURVIVES a hard-power hold
- * (unlike the NVS/soft-RAM scratch above, which b203/b204 saw wiped on Orbis
- * return). Legacy RTC/CMOS index/data ports 0x70/0x71; index bit7=1 keeps NMI
- * disabled during the access. Cells 0x40/0x41 are general-purpose battery RAM.
- *   idx 0x40 = magic 0xA5  (present => CMOS survived the power cut)
- *   idx 0x41 = last stage  (0x30 QUIESCE, 0x31 THUNK/at-lretq)
- * Read-back localises a pre-/init freeze: 0x31 => reached the jump (kernel-side
- * death); 0x30 => loader hung before lretq; no magic => CMOS not retained => UART.
+ * b320 diag RESULT (2026-12-30): legacy CMOS ports 0x70/0x71 do NOT give a
+ * power-surviving checkpoint on this Baikal console — after two hard-freeze
+ * recoveries the read-back showed no magic (decode=unk), same as the RAM scratch.
+ * PS4's custom APU evidently has no battery-backed cell at the legacy ISA ports
+ * (its UART/RTC are MMIO: UART @0xC890E000). The CMOS checkpoint code was removed;
+ * constants/helpers kept harmless. Pre-/init observation on a HARD freeze needs
+ * UART, not software — see docs/BAIKAL-BOOT-LOGGING.md UART ladder.
  */
 #define ATV_CMOS_IDX_MAGIC     0xC0  /* CMOS cell 0x40, NMI-disable bit set */
 #define ATV_CMOS_IDX_STAGE     0xC1  /* CMOS cell 0x41, NMI-disable bit set */
