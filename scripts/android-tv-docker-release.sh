@@ -165,6 +165,8 @@ exec docker run --rm --platform linux/amd64 --user root \
   -e "ATV_SKIP_INITRAMFS_REPACK=${ATV_SKIP_INITRAMFS_REPACK:-}" \
   -e "ATV_SKIP_INITRAMFS_PIN=${ATV_SKIP_INITRAMFS_PIN:-}" \
   -e "ATV_INITRAMFS_PROBE=${ATV_INITRAMFS_PROBE:-}" \
+  -e "ATV_BUNDLE_STOCK_LOADER=${ATV_BUNDLE_STOCK_LOADER:-}" \
+  -e "ATV_BOOT_PROFILE=${ATV_BOOT_PROFILE:-android-pro}" \
   "$ATV_DOCKER_UBUNTU_IMAGE" bash -lc "
 set -e
 source /work/scripts/lib/docker-incontainer-bootstrap.sh

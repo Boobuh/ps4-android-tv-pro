@@ -367,16 +367,16 @@
  * Profile android-pro-54: linux-pro bootargs + runpm=0 + Android tokens, vram 1024.
  * Loader = G2 (configure_vram only) exactly as b265 (last full Yes).
  * Init: amdgpu builtin guard (no 6.15 insmod). b272 (6.15 + 0002r) = No. */
-#define ATV_L1_PREJUMP_DRY_RUN 0
-#define ATV_L2_SKIP_MTRR 0
-#define ATV_L2_SKIP_ORBIS_IDENT 0
-#define ATV_L2_SKIP_PAGE0_MEMSET 0
-#define ATV_SKIP_GPU_FW 0
-#define ATV_SKIP_GPU_FREQ 0
+#define ATV_L1_PREJUMP_DRY_RUN 0  /* loader-cflag */
+#define ATV_L2_SKIP_MTRR 0  /* loader-cflag */
+#define ATV_L2_SKIP_ORBIS_IDENT 0  /* loader-cflag */
+#define ATV_L2_SKIP_PAGE0_MEMSET 0  /* loader-cflag */
+#define ATV_SKIP_GPU_FW 0  /* loader-cflag */
+#define ATV_SKIP_GPU_FREQ 0  /* loader-cflag */
 #define ATV_B155_PROFILE_LADDER 0
 #define ATV_MINIMAL_BOOT 1
 /* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
-#define ATV_WLANBT_RESET 0
+#define ATV_WLANBT_RESET 0  /* loader-cflag */
 /* Stock linux-1024mb Baikal step missing from ours: MSI off on funcs 0-7 (see linux_boot.c).
  * b306 tried it but BOTH deaths were "no free block"/code-12 STATE failures (confounded) — MSI-off
  * was never tested on a real handoff. b320 land-without-reserve removed the code-12 refuse, so the
@@ -384,7 +384,7 @@
  * the stock-loader dirty wall). Un-quiesced SATA/xHCI DMA can corrupt the gathered kernel at
  * [0x6000000, dest_end); the stock loader disables MSI on funcs 0-7 and we did not. Enable it now
  * (finishes the stock-loader device-cleanup port). ON. */
-#define ATV_STOCK_BAIKAL_MSI 1
+#define ATV_STOCK_BAIKAL_MSI 1  /* loader-cflag */
 /* b320 follow-up (dirty boot proven non-deterministic 2026-12-30: attempt 1 booted — dmesg /init
  * at 14.6s — attempt 2 froze pre-/init, identical bytes). MSI-off stops interrupts but NOT in-flight
  * bus-master DMA, the leading corruptor of the unreserved gather window. Clear PCI Command bit2
@@ -395,16 +395,37 @@
  * death is not (only) device DMA into the gather window. Reverted to 0 to free
  * payload room for the CMOS checkpoint diagnostic (boot-control.h) that localises
  * the death (QUIESCE vs THUNK/at-lretq) across a hard-power recovery. OFF. */
-#define ATV_STOCK_BAIKAL_DMA_OFF 0
-#define ATV_MINIMAL_GPU_VRAM 1
-#define ATV_MINIMAL_GPU_SOFTRESET 0
-#define ATV_MINIMAL_GPU_SDMA_RESET 0
-#define ATV_MINIMAL_STOCK_BAIKAL 1
-#define ATV_ORBIS_GPU_CLEAR 0
-#define ATV_ORBIS_GPU_HALT 0
+#define ATV_STOCK_BAIKAL_DMA_OFF 0  /* loader-cflag */
+#define ATV_MINIMAL_GPU_VRAM 1  /* loader-cflag */
+#define ATV_MINIMAL_GPU_SOFTRESET 0  /* loader-cflag */
+#define ATV_MINIMAL_GPU_SDMA_RESET 0  /* loader-cflag */
+#define ATV_MINIMAL_STOCK_BAIKAL 1  /* loader-cflag */
+#define ATV_ORBIS_GPU_CLEAR 0  /* loader-cflag */
+#define ATV_ORBIS_GPU_HALT 0  /* loader-cflag */
 /* b320: port the stock loader's "land at a fixed window, never reserve it" dirty-boot behaviour.
  * When no Orbis reservation of the gather window is free (dirty-console code 12), gather the kernel
  * at the fixed ATV_KERNEL_DEST anyway instead of refusing (kexec.c). Safe: staged sources + control
  * structs are provably disjoint from the dest window and Orbis is dead at gather time; atv_valid_range
- * still proves it and fails EINVAL on any violation. 0 => b316 loader byte-identical. */
-#define ATV_LAND_WITHOUT_RESERVE 1
+ * still proves it and fails EINVAL on any violation. 0 => b316 loader byte-identical.
+ * SUPERSEDED by ATV_RESERVE_IMAGE_ONLY (below): land-without-reserve booted dirty ONCE then froze
+ * repeatedly (non-deterministic) — the kernel ran in the FIXED 0x6000000 window, which on a dirty
+ * console can collide with a live page/DMA target. OFF now. */
+#define ATV_LAND_WITHOUT_RESERVE 0  /* loader-cflag */
+/* b320r (ACTIVE): the FAITHFUL port of the stock ps4-linux-loader's dirty-boot model
+ * (root cause 2026-12-30, docs/BAIKAL-BOOT-EXPERIMENT-LOG.md "ROOT-CAUSE DISCOVERY").
+ * The stock loader boots dirty EVERY time because it reserves only the ~9 MiB COMPRESSED
+ * image + initramfs and lets the RELOCATABLE kernel (relocatable_kernel=1, init_size
+ * 40,333,312 B, image file 9,606,656 B) decompress its 38.46 MiB init_size workspace into
+ * free e820 RAM ITSELF after the jump — when Orbis is dead and all low RAM is one free
+ * region. It never asks a live, fragmented Orbis for one big contiguous block. Our fork
+ * instead reserved/gathered the full 38.46 MiB init_size at a fixed window while Orbis was
+ * alive+fragmented -> code 12 -> land-without-reserve -> non-deterministic freeze.
+ * With this flag, kexec.c reserves ONLY the ~9 MiB compressed image and the ~14 MiB
+ * initramfs as Orbis-PLACED (kmem_alloc_contig hands out currently-free memory, so NOT a
+ * live DMA target) contiguous blocks — the initramfs ABOVE the decompression workspace so
+ * the kernel never decompresses over it — and jumps to the Orbis-placed kernel block. 23 MiB
+ * in two blocks reserves where 52 MiB does not (clears code 12), and the kernel runs in an
+ * Orbis-placed block instead of the fixed 0x6000000 window (attacks the non-determinism).
+ * ONE change vs the b320 land-without-reserve build. Stamp stays "stockl" (restamp only when
+ * told). 0 => fall back to the b313+ reserve/relocate/decouple/land-without-reserve cascade. */
+#define ATV_RESERVE_IMAGE_ONLY 1  /* loader-cflag */

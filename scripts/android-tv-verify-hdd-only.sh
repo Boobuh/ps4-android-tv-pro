@@ -105,6 +105,11 @@ for f in sorted(src.glob("*.c")):
                 continue
             if f.name == "boot-stage.c" and "atv-launch" in snippet:
                 continue
+            # open_channels() opens launcher.log, the control/result fds AND
+            # logs/attempts together under ps4_as_root (elevated) — the attempts
+            # fd is the same safe pattern as the whitelisted launcher.log open.
+            if f.name == "boot-stage.c" and "attempts" in snippet:
+                continue
             bad.append(f"{f.name}: bare open(O_CREAT) on HDD path — use atv_hdd_write_file()")
 if bad:
     print("FAIL: non-root HDD create risk:\n  " + "\n  ".join(bad))

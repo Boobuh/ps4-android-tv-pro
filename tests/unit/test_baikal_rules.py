@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from atv_lib.kexec import loader_cflags_from_build_id
 
 ROOT = Path(__file__).resolve().parents[2]
 REL = ROOT / "releases" / "release-1.0"
@@ -48,9 +49,15 @@ def _define(name: str, text: str | None = None) -> str:
 
 
 def _flag(name: str) -> int:
-    m = re.search(rf"^#define {name} (\d+)$", BUILD_ID.read_text(), re.MULTILINE)
+    # tolerant of a trailing comment (loader switches carry /* loader-cflag */)
+    m = re.search(rf"^#define {name} (\d+)\b", BUILD_ID.read_text(), re.MULTILINE)
     assert m, f"{name} missing from build-id.h"
     return int(m.group(1))
+
+
+def _loader_cflags() -> dict[str, str]:
+    """The one loader-switch list: build-kexec.py reads this same parser."""
+    return loader_cflags_from_build_id(BUILD_ID.read_text())
 
 
 # --- build stamp: longer stamps grew the payload and broke boot (b283-b286) ---
@@ -135,14 +142,13 @@ def test_wlanbt_reset_stays_off():
     assert _flag("ATV_WLANBT_RESET") == 0
 
 
-def test_stock_baikal_msi_step_is_plumbed_and_off():
-    # Disassembly of linux-pro's linux-1024mb.elf (kexec_1100): IOMMU off, then
-    # disableMSI on Baikal funcs 0-7, then VRAM + GPU reset; hook calls wlanbt(2).
-    # b306 boot experiment (on) died twice from "no free block" launches: off again,
-    # so the loader is b305's byte for byte. The plumbing stays for a later test.
-    assert _flag("ATV_STOCK_BAIKAL_MSI") == 0
-    src = (REL / "build-kexec.py").read_text()
-    assert "'ATV_STOCK_BAIKAL_MSI'" in src and "-DATV_STOCK_BAIKAL_MSI=" in src
+def test_stock_baikal_msi_step_is_plumbed_and_on():
+    # linux-pro's linux-1024mb.elf (kexec_1100): IOMMU off, then disableMSI on
+    # Baikal funcs 0-7, then VRAM + GPU reset; hook calls wlanbt(2). b320 turned
+    # this ON: MSI-off stops SATA/xHCI DMA corrupting the gathered kernel between
+    # gather and jump on a dirty console (project_b320_stock_loader_dirty_kexec_
+    # early_hang). It is a loader switch in build-id.h, auto-plumbed to -D.
+    assert _loader_cflags().get("ATV_STOCK_BAIKAL_MSI") == "1"
     c = (REL / "loader-source" / "linux" / "ps4-kexec-common" / "linux_boot.c").read_text()
     stock = c[c.index("#if defined(ATV_MINIMAL_STOCK_BAIKAL) && ATV_MINIMAL_STOCK_BAIKAL"):]
     stock = stock[:stock.index("#elif")]
@@ -160,9 +166,35 @@ def test_feature_builds_cannot_change_boot_files():
 
 
 def test_wlanbt_flag_is_mirrored_into_kexec_cflags():
+    # The flag is a loader switch in build-id.h; build-kexec.py auto-plumbs every
+    # marked switch to -DNAME=VALUE via the shared parser and folds the same dict
+    # into the rebuild cache key, so a build-id.h flip can never ship a stale
+    # loader. One source of truth; no re-typed name list to drift.
+    assert "ATV_WLANBT_RESET" in _loader_cflags()
     src = (REL / "build-kexec.py").read_text()
-    assert "'ATV_WLANBT_RESET'" in src, "flag must be in FLAG_NAMES (part of the cache key)"
-    assert "-DATV_WLANBT_RESET=" in src
+    assert "loader_cflags_from_build_id" in src
+    assert "-D{n}={v}" in src
+
+
+def test_loader_flags_single_source_of_truth():
+    """Every loader switch is declared once, in build-id.h, tagged loader-cflag;
+    build-kexec.py derives the -D list from that marker via the shared parser, so
+    there is no second list to drift out of sync."""
+    flags = _loader_cflags()
+    assert all(v in ("0", "1") for v in flags.values()), flags
+    # the switches the loader needs must all be marked (a dropped marker fails here)
+    required = {
+        "ATV_RESERVE_IMAGE_ONLY", "ATV_STOCK_BAIKAL_MSI", "ATV_WLANBT_RESET",
+        "ATV_LAND_WITHOUT_RESERVE", "ATV_MINIMAL_STOCK_BAIKAL", "ATV_SKIP_GPU_FW",
+    }
+    assert required <= set(flags), f"missing loader-cflag markers: {required - set(flags)}"
+    # launcher-only defines must NOT be mis-tagged as loader switches
+    for not_a_flag in ("ATV_MINIMAL_BOOT", "ATV_B155_PROFILE_LADDER", "ATV_BUILD_ID"):
+        assert not_a_flag not in flags
+    # build-kexec.py plumbs via the one shared parser, with no hand-kept tuple
+    src = (REL / "build-kexec.py").read_text()
+    assert "loader_cflags_from_build_id" in src
+    assert "FLAG_NAMES" not in src, "the duplicate flag-name tuple must stay gone"
 
 
 def test_minimal_stock_baikal_loader_matches_b281():
@@ -1760,3 +1792,189 @@ def test_upload_survives_stopping_its_progress_printer():
     r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False, timeout=20)
     assert r.returncode == 0 and r.stdout.strip() == "survived", (r.returncode, r.stdout, r.stderr)
     assert "Terminated" not in r.stderr
+
+
+# --- b321 reserve-first cut-footprint ordering invariant ---------------------
+_KEXEC_DIR = REL / "loader-source" / "linux" / "ps4-kexec-common"
+
+
+def test_b321_reserve_opcode_defined():
+    """The RESERVE control opcode must exist and be distinct."""
+    bc = (_KEXEC_DIR / "boot-control.h").read_text()
+    assert "ATV_BOOT_RESERVE" in bc
+    m = re.search(r"#define\s+ATV_BOOT_RESERVE\s+0x([0-9A-Fa-f]+)", bc)
+    assert m, "ATV_BOOT_RESERVE must be #defined with a hex value"
+    others = re.findall(r"#define\s+ATV_BOOT_\w+\s+0x([0-9A-Fa-f]+)", bc)
+    assert others.count(m.group(1)) == 1, "ATV_BOOT_RESERVE value collides with another opcode"
+
+
+def test_b321_loader_reserve_first_path_present():
+    """The loader must gate the reservation on a RESERVE op and a held-blocks reuse."""
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    assert "reserve_only" in c and "ATV_BOOT_RESERVE" in c
+    assert "atv_ro_held" in c, "held-reservation static must exist"
+    # The reserve op returns before staging; the staging call reuses the held blocks.
+    assert re.search(r"if\s*\(\s*atv_ro_held\s*\)", c), "staging must reuse held blocks"
+
+
+def test_b321_app_reserves_before_mapping_full_source():
+    """THE invariant: the launcher reserves (ATV_BOOT_RESERVE) BEFORE it maps the
+    full ~20 MiB kernel/initrd source via image(). If image() runs first the
+    footprint cut is defeated and the cold k=0 wall returns."""
+    src = (REL / "source" / "boot-payload.c").read_text()
+    reserve_pos = src.find("ATV_BOOT_RESERVE")
+    kernel_map_pos = src.find("image(kernel_path")
+    initrd_map_pos = src.find('image(ATV_BOOT_DIR "/initramfs')
+    assert reserve_pos != -1, "app must issue the ATV_BOOT_RESERVE call"
+    assert kernel_map_pos != -1 and initrd_map_pos != -1
+    assert reserve_pos < kernel_map_pos, "reserve must precede mapping the full kernel"
+    assert reserve_pos < initrd_map_pos, "reserve must precede mapping the full initrd"
+    # Only the small setup header is read before the reservation.
+    assert "hdrbuf" in src and src.find("hdrbuf") < reserve_pos
+
+
+# --- b322 DMEM-destination boot fix ------------------------------------------
+
+
+def test_b322_dmem_set_opcode_defined_and_unique():
+    """The DMEM-destination register opcode must exist and not collide."""
+    bc = (_KEXEC_DIR / "boot-control.h").read_text()
+    assert "ATV_BOOT_DMEM_SET" in bc, "the DMEM-destination register op must exist"
+    m = re.search(r"#define\s+ATV_BOOT_DMEM_SET\s+0x([0-9A-Fa-f]+)", bc)
+    assert m, "ATV_BOOT_DMEM_SET must be #defined with a hex value"
+    others = re.findall(r"#define\s+ATV_BOOT_\w+\s+0x([0-9A-Fa-f]+)", bc)
+    assert others.count(m.group(1)) == 1, "ATV_BOOT_DMEM_SET value collides with another opcode"
+
+
+def test_b322_loader_dmem_path_skips_reserve_gather_and_never_walks():
+    """When DMEM offsets are registered the loader must take the no-reserve,
+    no-gather path, and the hanging page-walk probe must be gone."""
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    assert "ATV_BOOT_DMEM_SET" in c, "loader must handle the DMEM register op"
+    assert "atv_dmem_set" in c, "the DMEM path must be runtime-gated"
+    # The b322v4 page-walk hung the payload thread — it must not come back.
+    assert "mov %%cr3" not in c, "loader must not walk the app page tables (it hangs)"
+    assert "ATV_BOOT_DMEM_PROBE" not in c, "the old probe op must be retired from the loader"
+    # The kernel gather (stage) must be guarded so it is skipped for DMEM.
+    assert "if (!atv_dmem_set) {" in c, "the kernel stage/reserve must be gated off for DMEM"
+    # The DMEM statics must be cleared on cancel so a retry re-registers them.
+    assert re.search(r"atv_dmem_set\s*=\s*0", c), "cancel/cleanup must clear atv_dmem_set"
+
+
+def test_b322_loader_initrd_addr_max_single_source():
+    """The high-initrd cap must come from one helper, not be duplicated."""
+    lb = (_KEXEC_DIR / "linux_boot.c").read_text()
+    assert "atv_initrd_addr_max(" in lb, "the initrd cap must be a single helper"
+    # Both the staged boot_params and the low handoff copy must use the helper,
+    # and the raw > 2 GiB test must appear exactly once (inside the helper).
+    assert lb.count("atv_initrd_addr_max()") >= 2, "both call sites must reuse the helper"
+    # The 2 GiB line itself is now one named constant (ATV_HIGH_MEM_LINE), shared by the
+    # initrd cap and the e820 typing; the raw literal lives only in that one #define.
+    assert lb.count("0x80000000ULL") == 1, "the 2 GiB line literal must live in one #define"
+    assert "ATV_HIGH_MEM_LINE" in lb, "the initrd cap must reference the shared line constant"
+
+
+def test_b322_app_places_dmem_and_registers_for_baikal():
+    """The launcher must copy kernel+initrd into DMEM and register the offsets
+    (Baikal only), hold the blocks through the jump, and re-arm after a cancel.
+    The blocks are freed ONLY on a return to Orbis (see dmem_release); they must
+    never be released on the success path, where the jump never returns."""
+    src = (REL / "source" / "boot-payload.c").read_text()
+    assert "dmem_place(" in src and "ATV_BOOT_DMEM_SET" in src
+    assert "sceKernelAllocateDirectMemory" in src and "sceKernelMapDirectMemory" in src
+    # The release must live ONLY in dmem_release(), which runs on the done/no-jump path
+    # — never inline on the staging/arm/jump path (that would free the live kernel).
+    assert src.count("sceKernelReleaseDirectMemory") == 1, \
+        "DMEM release must appear exactly once, inside dmem_release()"
+    rel_pos = src.find("sceKernelReleaseDirectMemory")
+    helper_pos = src.find("static void dmem_release(void)")
+    assert helper_pos != -1 and helper_pos < rel_pos, \
+        "the only release must be inside the dmem_release() helper"
+    # The helper is CALLED only at done (after the whole handoff/jump path), so the
+    # success path — which never returns from the jump — never frees the live blocks.
+    call_pos = src.find("dmem_release();")
+    stage11 = src.find("out.stage=11;save();")
+    assert call_pos != -1 and call_pos > stage11, \
+        "dmem_release() must be invoked on the done path, after the jump attempt"
+    # DMEM placement happens AFTER the kernel+initrd images are loaded.
+    place_pos = src.find("dmem_place(memory")
+    kernel_img = src.find("image(kernel_path")
+    assert place_pos != -1 and kernel_img != -1 and kernel_img < place_pos
+    # It must be gated on Baikal (one source of truth for the family test).
+    assert src.count("is_baikal=((sb>>16)==ATV_SB_FAMILY_BAIKAL)") == 1
+    assert "if(is_baikal){\n  out.rc=dmem_place(" in src or "if(is_baikal)" in src
+    # The retry loop must re-register the offsets (cancel clears the loader statics).
+    assert "dmem_register(memory)" in src, "each staging retry must re-arm the DMEM offsets"
+
+
+def test_b322_dmem_closes_all_known_gaps():
+    """No-gaps guardrail: the three things that would stop or corrupt the DMEM boot
+    must each be handled, and the gate-skips must be DMEM-only so the known-good
+    path is unchanged."""
+    src = (REL / "source" / "boot-payload.c").read_text()
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    # GAP 1: the loader can't CRC data it never gathered -> the app CRC gate must be
+    # skipped for DMEM only (gated on !g_dmem_ok), not removed outright.
+    assert "!g_dmem_ok&&(out.report.magic!=ATV_BOOT_REPORT_MAGIC" in src, \
+        "CRC gate must be skipped for the DMEM path only"
+    # GAP 2: the DMEM initrd is high BY DESIGN -> the initrd_pa>initrd_addr_max gate
+    # must likewise be DMEM-only.
+    assert "!g_dmem_ok&&out.report.initrd_pa>" in src, \
+        "initrd-above-max gate must be skipped for the DMEM path only"
+    # GAP 3: the initrd must not land inside the kernel decompression workspace.
+    # The app sizes the kernel block to the full init_size workspace (reads @0x260),
+    assert "+0x260" in src and "init_size" in src, \
+        "the kernel DMEM block must be sized to init_size, not just the image"
+    # and the loader validates initrd/workspace disjointness (not 'by construction').
+    assert "initrd_dst + initramfs_size <= kernel_dest || initrd_dst >= dest_end" in c, \
+        "layout_ok must verify the initrd is disjoint from [kernel_dest, dest_end)"
+
+
+def test_b322_dmem_kernel_initrd_are_e820_ram_not_reserved():
+    """Field b322 (Boot B, 22:44): the DMEM kernel+initrd (≈8 GiB) were marked
+    E820_RESERVED, so Linux died in the decompressor before one dmesg line
+    (e820_kernel_ram=0) -> black HDMI, power-off. The DMEM path must type those
+    regions E820_RAM (the kernel executes/decompresses in place there and memblock
+    must reserve it), while the low gather path keeps RESERVED (Boot A booted that
+    way). The high/low split must use ONE source of truth for the 2 GiB line."""
+    lb = (_KEXEC_DIR / "linux_boot.c").read_text()
+    # One source of truth for the DMEM line, reused by the cap and the e820 typing.
+    assert lb.count("#define ATV_HIGH_MEM_LINE") == 1, "the DMEM line must be defined once"
+    assert "0x80000000ULL" not in lb.split("#define ATV_HIGH_MEM_LINE", 1)[1].split("\n", 1)[1] \
+        or lb.count("ATV_HIGH_MEM_LINE") >= 3, \
+        "the 2 GiB line must be referenced via ATV_HIGH_MEM_LINE, not re-literalled"
+    # The kernel/initrd e820 type is chosen by load height, not hard-coded RESERVED.
+    assert "atv_load_is_high()" in lb, "a single high-load predicate must exist"
+    assert "atv_load_type = atv_load_is_high() ? SMAP_TYPE_MEMORY : SMAP_TYPE_RESERVED" in lb, \
+        "DMEM(high)->RAM, gather(low)->RESERVED, from one decision"
+    # Both the kernel window and the initrd use that computed type (not a literal).
+    body = lb.split("atv_load_type =", 1)[1]
+    assert body.count("nix_info.image_pa,") >= 1 and "atv_load_type)" in body, \
+        "the kernel window must be typed by atv_load_type"
+    assert body.count("atv_load_type)") >= 2, \
+        "both kernel and initrd regions must use atv_load_type"
+
+
+def test_b322_dmem_released_on_return_to_orbis():
+    """Field test-2 root cause: a failed Baikal attempt returned to Orbis without
+    freeing its DMEM, leaking ~40 MiB of owned+mapped direct memory into GoldHEN's
+    long-lived host process and crashing the NEXT launch at entry. The payload must
+    unmap the VAs AND release the physicals whenever it reaches done (= no jump), so a
+    failed attempt self-cleans and can be relaunched from the menu with no power cycle."""
+    src = (REL / "source" / "boot-payload.c").read_text()
+    # A dedicated release helper exists and is called on the done (return-to-Orbis) path.
+    assert "static void dmem_release(void)" in src, \
+        "a dmem_release() helper must exist"
+    done_pos = src.find("done:save();notice_failure();")
+    assert done_pos != -1 and "dmem_release();" in src[done_pos:done_pos + 400], \
+        "dmem_release() must run on the done (no-jump) path"
+    # It must both unmap the VAs and free the physical reservation (not just one).
+    assert "sceKernelReleaseDirectMemory" in src, \
+        "the physical DMEM reservation must be released, not just unmapped"
+    assert "g_dmem_kva" in src and "g_dmem_iva" in src, \
+        "the mapped VAs must be retained so they can be unmapped on abort"
+    # Idempotent: clears g_dmem_ok so the success path (no done reached) is unaffected
+    # and a second call is a no-op.
+    rel = src[src.find("static void dmem_release(void)"):]
+    assert "if(!g_dmem_ok)return;" in rel and "g_dmem_ok=0;" in rel, \
+        "dmem_release() must be guarded by and clear g_dmem_ok (idempotent)"

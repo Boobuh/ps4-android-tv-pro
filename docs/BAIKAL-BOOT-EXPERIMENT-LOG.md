@@ -836,6 +836,108 @@ Port the upstream model: reserve **only** the compressed image (~9.16 MB) + the 
 
 ---
 
+## b321 (2026-12-30) — CUT RESIDENT FOOTPRINT via a RESERVE-FIRST split
+
+**Why.** b320r5 ported the reserve-image-only model (reserve only the ~9.6 MB compressed image `ro_k` + ~10.3 MB initramfs `ro_i`, M_NOWAIT, 2 MB-aligned, two-window initrd). It fixed the ~200 s / code-60 stall (now an instant, honest code 12) but **still did not boot**: klog on a *fresh cold boot* showed `ATV ro nofit k=0 i=0` — not even a 9.6 MB 2 MB-aligned hole exists cold. The loader-allocation line of attack is exhausted; the wall is **fragmentation** of the usable <2 GB RAM, and one named contributor is **ours**: the launcher mmaps the full `bzImage-baikal` (~9.6 MB) + `initramfs.cpio.xz` (~10.2 MB) into Orbis userland *before* calling `kexec_load`, so ~20 MB of resident source pins low pages right where `ro_k` needs its contiguous block.
+
+**The mechanism (how it works).** Reorder so the contiguous reservation runs when the launcher holds the *least*:
+
+1. `source/boot-payload.c` reads **only the kernel's first 4 KB** (the setup header) into a static `hdrbuf` — not the 9.6 MB image.
+2. It installs the loader (the `kexec` trampoline), then calls a **new reserve-only op**: `kexec_load(hdrbuf, kernel_bytes, hdrbuf, ATV_INITRD_BYTES, cmd_line = (void*)ATV_BOOT_RESERVE, packed)`.
+3. In `kexec.c`, `reserve_only = (uap->cmd_line == ATV_BOOT_RESERVE)`. That path reads the header, runs `atv_boot_layout`, reserves `ro_k` + `ro_i` via the **unchanged** `kernel_alloc_contig_in` (M_NOWAIT nowait=1, 2 MB align, two-window initrd), stores them in file-statics (`atv_ro_held`, `atv_ro_k`, `atv_ro_i`, `atv_ro_i_low`) and **returns 0 before any staging** — all while **no 20 MB source is mapped**, so the hole is sought when low RAM is least fragmented.
+4. **Only now** does the app `image()`-map the full kernel + initrd from disk.
+5. The normal staging `kexec_load` sees `atv_ro_held` and **reuses** the held blocks instead of re-reserving; staging (small ≤2 MB pieces, already fragmentation-proof) copies into them. `cancel_preparation()` and the `cleanup:` label both reset `atv_ro_held = 0` so a failed vram-retry re-reserves inline (pre-b321 behaviour).
+
+New opcode `ATV_BOOT_RESERVE = 0x41545606` in `boot-control.h`. The whole change is under `#if ATV_RESERVE_IMAGE_ONLY`; non-Baikal / no-RESERVE callers reserve inline as before. Loader code grows ×20 firmware blobs → watch the 1,024,241 B payload ceiling.
+
+**Diagnostic.** The loader prints `ATV resv` when the reserve op succeeds and `ATV ro nofit k=.. i=..` when it fails — so the klog directly answers *did removing our 20 MB open the 9.6 MB hole?*
+
+**Field result (2026-12-30): STILL `k=0` — cut-footprint did nothing, and it told us *why*.** Delivered payload 1,023,537 B (= the b321 size, so install took). klog on the boot attempt:
+
+```
+ATV old1.1 9606656 B nofit12
+ATV ro nofit k=0 i=0
+```
+
+The reserve-first op ran correctly (before the 20 MiB source was mapped) and the 9.6 MiB `ro_k` still had no hole.
+
+### The clue — two memory pools (strong hypothesis)
+
+The loader reserves via `kernel_alloc_contig_in` → `kmem_alloc_contig(*kern.kernel_map, …)` = the FreeBSD **kernel physical page pool**. But our kernel/initrd *source* is `sceKernelMmap` (Orbis **flexible** memory) and the 8 MiB boot framebuffer (`installer-ui.c:259`) is `sceKernelAllocateDirectMemory` (Orbis **direct memory / DMEM**) — **separate pools, carved apart from the kernel pool.** So shrinking our userland/DMEM footprint can *never* help the kernel-pool reservation — which is exactly why reserve-first left `k=0` unchanged. The kernel pool is fragmented by GoldHEN + BinLoader + Orbis kernel-side allocations (incl. whatever our heavier app wires, e.g. VideoOut scanout) — not by our buffers. This also plausibly reconciles "stock loader boots dirty, we don't": ps4-linux-pro's launcher is lighter, so its kernel pool is less fragmented when the stock loader (also `kernel_alloc_contig`) reserves ~9 MB — *not* a quiesce difference.
+
+### Candidate fix the clue points to: DMEM destination
+
+The framebuffer **proves DMEM has ≥8 MiB contiguous, 2 MiB-aligned, free**. So: have the app `sceKernelAllocateDirectMemory` the kernel (9.6 MiB) + initrd (10.3 MiB) *destinations* and pass their physical offsets to the loader, which gathers there — bypassing the fragmented kernel pool. **Open question before building:** is DMEM physical RAM inside the kernel's e820-usable window? `kexec-e820.log` shows usable only `0x700000..0x80000000` (~2 GB); ≥`0x80000000` is VRAM-reserved. If the app's DMEM lands >2 GB it is e820-RESERVED and the kernel can't run from it. Confirm the DMEM physical range + the offset→physical mapping (vs `DM_TO_ID = x & ~dmap_base`) first.
+
+**b321b** ships a descending hole-probe (`ATV hole N MiB`) to measure the largest 2 MiB-aligned kernel-pool hole — confirms the pool hypothesis and sizes any kernel shrink. If the kernel-pool hole is <4 MiB, a kernel shrink can't reach it and only the DMEM-destination route (or land-without-reserve) remains. `ATV_BUILD_ID` stays `1.1-b320-stockl` (not restamped).
+
+### b321b FIELD RESULT (2026-12-30): the kernel-pool hole is **0 MiB** — path decided
+
+Live klog on the boot attempt:
+
+```
+ATV hole 0 MiB img 9606656
+ATV ro nofit k=0 i=0
+```
+
+The probe swept 12→2 MiB (M_NOWAIT, 2 MiB align, floor `0x1000000`, high `allocation_high≈0x80000000`) and found **nothing** — the kernel pool cannot hand out even one 2 MiB-aligned 2 MiB block. `0` is below the `<4 MiB` decision threshold, so:
+
+- **Kernel init_size shrink — RULED OUT.** `k=0` is the ~9.6 MiB *compressed image*; no hole exists even for a much smaller image (not even 2 MiB).
+- **All kernel-pool reservation variants — EXHAUSTED** (reserve-image-only, reserve-first cut-footprint, two-window — all `k=0`).
+- **land-without-reserve — DEAD END** (non-deterministic: gathers into *unowned* pages Orbis may still DMA/reissue → freeze).
+- **DMEM-destination — the only live path**, and it *fixes* land-without-reserve's flaw: DMEM pages the app allocates are **owned**, so Orbis cannot reissue them → no overlap/DMA corruption.
+
+### b322 — DMEM-destination: probe findings, then the implemented fix
+
+**DMEM probe v1–v4 (2026-12-30), what each measured:**
+
+- **v1/v2** — DMEM allocates the full kernel (~9.6 MiB) *and* initrd (~10.3 MiB), 2 MiB-aligned, memtype 0 (WB_ONION, CPU-coherent) and memtype 3. The returned DMEM offset is **~`0x201ae00000` (~8.42 GiB)** — a high physical. `searchEnd` of 4 GiB / 2 GiB did **not** lower it (the Pro's app-visible direct memory sits at a high base; no low block can be forced).
+- **v2** — `pmap_extract(PA_TO_DM(off)) = 0x1ae00000`: `PA_TO_DM`'s OR drops the 8 GiB bit because `dmap_base` already has bit 33 set, so the loader cannot even *address* ≥8 GiB via the dmap OR form.
+- **v3** — `pmap_extract(dmap_base + off) = 0` (unmapped): **Orbis's kernel direct map does not cover ~8.4 GiB RAM at all.** The loader structurally **cannot read or write** the DMEM.
+- **v4** — walking the app page tables (CR3→PML4…→leaf) from the loader **HUNG the payload thread** (launcher relaunch loop; console UI alive = faulted payload thread, not a kernel panic). **Never reintroduce an unguarded loader-side page-walk** — the test now forbids `mov %%cr3` in the loader.
+
+**Decision:** stop trying to verify offset==physical from the loader — it is structurally impossible (the loader can't observe 8.4 GiB RAM). Trust the PS4 `sceKernelAllocateDirectMemory` API contract (the out-param **is** the physical offset). Verification = **does Android boot**.
+
+**Implemented fix (runtime-gated, Baikal only; known-good path byte-preserved for A/B):**
+
+1. App `sceKernelAllocateDirectMemory`s a kernel block (`round_up(image−setup, 2 MiB)`) + an initrd block (`round_up(initrd, 2 MiB)`), memtype 0, maps them, and copies the **protected-mode kernel** and the **initramfs** in from userland (`dmem_place`, `boot-payload.c`). The blocks stay **owned + mapped through the jump** — never released — so Orbis can't reissue them (this also fixes land-without-reserve's non-determinism).
+2. App registers the two physical offsets + initrd span with the loader via **`ATV_BOOT_DMEM_SET`** (`boot-control.h` `0x41545608`), re-armed before each vram retry (`ATV_BOOT_CANCEL` clears the loader statics). FW_CPIO prepend is **skipped** for this first build (a firmware-load miss is non-fatal to reaching `/init`; proves the core mechanism first).
+3. Loader (`kexec.c`), when `atv_dmem_set`: `kernel_dest=atv_dmem_k`, `initrd_dst=atv_dmem_i`, `dest_end=kernel_dest+ro_wsfoot`, `decoupled=1`; **skips the kernel-pool reserve, the gather (`stage`) and the CRC** — it never touches the DMEM. It still reads the setup header via `copyin` (low, readable) to build `boot_params`.
+4. Loader (`linux_boot.c`): `ext_ramdisk_image` already carries the 64-bit initrd physical; `initrd_addr_max` raised to full u32 for a high initrd via the single helper `atv_initrd_addr_max()`; the jump trampoline's identity map, formerly 4 GiB (`i<4`), extended to `max(dest_end, initrd end)+2 GiB` clamped to `[4,512]` GiB (`atv_topgb`, shared by both map loops) — so CR3 covers the ~8.4 GiB entry. The existing e820 RESERVED carve-outs fence the DMEM blocks inside the high `SMAP_TYPE_MEMORY` window (`vram_base+vram .. +0x17f000000`, which spans ~5–10 GiB for 1 GiB vram, so 8.42 GiB is inside it).
+
+bzImage-baikal `xloadflags=0x0023` → `XLF_CAN_BE_LOADED_ABOVE_4G` set, so the kernel accepts loading above 4 GiB. Payload ceiling `1,024,241 B` (loader code counts ×20 blobs); `ATV_BUILD_ID` stays `1.1-b320-stockl` unless the user restamps.
+
+### b322 FIELD RESULT #1 (2026-12-31): loader path CONFIRMED, 3 app/loader gaps closed
+
+First install stopped at app **code -106** (`ATV_RC_CRC_WARN_BAIKAL`) *before the jump* — console returned to the launcher, no freeze. The klog proved the **loader side works end to end**: `image_pa=0x201ae00000` (~8.42 GiB — the DMEM physical), `initrd_pa=0x201b800000`, `initrd_addr_max=0xffffffff` (raised), `layout_ok=1`, `gladius=1`, 21 e820 entries. So the DMEM-destination mechanism assembles correctly; the stop was a set of app/loader *gates* that assumed the old gather model. Three gaps found and closed:
+
+1. **CRC gate** (`boot-payload.c` ~356): the loader never gathers the kernel body or initrd on the DMEM path, so it can't report their CRCs (`image_crc32` = setup-only, `initrd_crc32` = 0). The app's CRC verification rejected that → -106. Now skipped **for the DMEM path only** (`!g_dmem_ok`); the app loaded the frozen pinned files itself (size-checked) and copied them straight into DMEM. Known-good path keeps the full CRC check.
+2. **initrd-above-max gate** (`boot-payload.c` ~372): the DMEM initrd is at ~8.4 GiB *by design* (64-bit source in `ext_ramdisk_image`; the kernel relocates it down). The app's "initrd must be ≤ initrd_addr_max" guard would have rejected it next → skipped for DMEM only.
+3. **initrd inside the decompression workspace** (the serious one): the report showed `initrd_pa=0x201b800000` sitting **10 MiB inside** `[image_pa=0x201ae00000, dest_end=0x201d600000)` — the kernel decompresses in-place across that whole 40 MiB span and would clobber the initrd; `layout_ok=1` passed only because it never checked disjointness. Fix: the app now sizes the kernel DMEM block to the **full `init_size` workspace** (read from the kernel header @0x260), so the separately-allocated initrd is a disjoint Orbis block; and the loader's `layout_ok` now **validates** `initrd ∩ [kernel_dest,dest_end) = ∅` (not "by construction") so a bad layout refuses instead of corrupting (`atv_valid_range` is low-RAM-only and can't judge the high initrd, so the disjointness test is explicit).
+
+Guardrail test `test_b322_dmem_closes_all_known_gaps` locks all three in. FW_CPIO prepend is still skipped this build (the loader can't write high DMEM; a GPU-firmware miss is non-fatal to reaching /init — the milestone under test). `ATV_BUILD_ID` stays `1.1-b320-stockl`.
+
+**PENDING: field boot test #2.** `ATV_BOOT_QUERY` report carries `image_pa`/`initrd_pa` (the DMEM physicals, ~8.4 GiB). The open risk is whether Linux boots from a high-DMEM compressed image + relocated initrd on this console — only a hardware test answers it.
+
+### b322 FIELD RESULT #2 (Boot B, log mtime Dec 30 22:44): through the handoff, then pre-decompressor death — ROOT CAUSE: DMEM kernel/initrd typed E820_RESERVED
+
+The DMEM boot ran the **entire Orbis side to completion and jumped**: `early-boot-scratch`→`bootstrap`(placeholder)→`kexec-prep`(stage 9, rc 0)→`handoff-armed`(`initrd_pa=0x201d600000`, `layout_ok=1`, rc 0)→`result.bin`, all at 22:43:56–22:44:19. Then **Linux died before `/init`**: `bootstrap.log`/`kernel-tail.log` stayed the pre-jump placeholder (`/init` never remounted the HDD), `dmesg.txt` was never rewritten (still 00:58 from the earlier low-RAM Boot A that reached Android scanout 1080p@60 at 69 s). On the TV: black / no HDMI signal, then the console powered off. The user confirmed: through handoff, couple of minutes of no-signal, then no power LED.
+
+**Root cause — the `kexec-prep` diag said it outright: `e820_kernel_ram=0 e820_initrd_ram=0`.** The e820 dump (`kexec-e820.log`) ends:
+```
+000000201ae00000 + 0000000002800000  t=2   kernel (image_pa, 40 MiB)  -> RESERVED
+000000201d600000 + 00000000009b8228  t=2   initrd (initrd_pa, ~10 MiB) -> RESERVED
+```
+`linux_boot.c` (b320 gather hack) fenced `[image_pa,dest_end)` + initrd as `SMAP_TYPE_RESERVED`. That is correct for the **low gather path** (dest `0x06000000`): the decompressor only *reads* the compressed image and decompresses elsewhere, so fencing the still-needed pages is right — Boot A booted that way. But the **DMEM kernel executes and decompresses IN PLACE at 8.4 GiB** (what `CAN_BE_LOADED_ABOVE_4G`, `xloadflags=0x0023`, is for), and memblock cannot reserve a region it is told is not RAM. Linux jumped to a kernel sitting in `RESERVED` memory → died in the decompressor before one dmesg line. The DMEM block is real OWNED DRAM and already sits inside the static `t=1` RAM span (`0x140000000+0x13f000000`), so it *should* be RAM.
+
+**Fix (b322, this build):** `linux_boot.c` types the kernel+initrd e820 regions by load height — `atv_load_is_high() ? SMAP_TYPE_MEMORY : SMAP_TYPE_RESERVED`. DMEM(high)→RAM, gather(low)→RESERVED (byte-unchanged, A/B-safe). One source of truth for the 2 GiB line: `#define ATV_HIGH_MEM_LINE 0x80000000ULL`, shared by `atv_initrd_addr_max()` and `atv_load_is_high()`. The `reserved_diag[0]/[1]` counters flip `0→1` next boot = built-in confirmation the kernel+initrd are now in RAM. Guardrail: `test_b322_dmem_kernel_initrd_are_e820_ram_not_reserved`.
+
+Also this build (`boot-payload.c`): `dmem_release()` frees the DMEM blocks on any path that **returns to Orbis** (reaching `done` = no jump). A failed attempt previously leaked ~40 MiB of owned+mapped DMEM into GoldHEN's long-lived host process and crashed the *next* launch at entry (field "test 2" entry SIGSEGV); now a failed attempt self-cleans and can be relaunched from the menu **without a power cycle**. Success path is unaffected (the jump never returns to `done`). Guardrail: `test_b322_dmem_released_on_return_to_orbis`. `ATV_BUILD_ID` stays `1.1-b320-stockl`.
+
+**PENDING: field boot test #3.** Open risk narrows to whether the 5.4 decompressor fully handles in-place decompression at 8.4 GiB once the region is RAM. Confirmation signal next boot: `e820_kernel_ram=1 e820_initrd_ram=1` in `kexec-prep.log`, and a rewritten `bootstrap.log`/`dmesg.txt` (= `/init` reached).
+
+---
+
 ## How to update this file
 
 1. Bump `ATV_BUILD_ID` and ship PKG → add a **table row** with kernel CRC from `boot-inputs.h`.

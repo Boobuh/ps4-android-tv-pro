@@ -727,6 +727,71 @@
    "follows": [
     "b316-relocation-audited-tested"
    ]
+  },
+  {
+   "id": "b321-reserve-first-cut-footprint",
+   "label": "b321 reserve-first split cuts the launcher's ~20 MB resident footprint so ro_k is reserved before the source is mapped",
+   "date": "2026-12-30",
+   "status": "field-failed-k0",
+   "summary": "Cold klog showed 'ATV ro nofit k=0' even on a fresh boot: no 9.6 MB 2 MB-aligned hole exists, and the launcher's own ~20 MB of mmapped kernel+initrd source (mapped before kexec_load) is one fragmenter. b321 reorders boot-payload.c: read only the kernel's 4 KB setup header into hdrbuf, install the loader, then call a new reserve-only op kexec_load(hdrbuf,kernel_bytes,hdrbuf,ATV_INITRD_BYTES,cmd_line=ATV_BOOT_RESERVE,packed). In kexec.c reserve_only=(cmd_line==ATV_BOOT_RESERVE) reserves ro_k+ro_i (M_NOWAIT, 2 MB align, two-window initrd unchanged), stores them in statics atv_ro_held/atv_ro_k/atv_ro_i/atv_ro_i_low and returns before staging WHILE NO 20 MB SOURCE IS MAPPED. Only then does the app map the full kernel+initrd; staging reuses the held blocks. cancel_preparation()/cleanup reset atv_ro_held so a failed retry re-reserves inline. New opcode ATV_BOOT_RESERVE=0x41545606. Change is under #if ATV_RESERVE_IMAGE_ONLY; non-Baikal unchanged. Diagnostic: 'ATV resv' on success, 'ATV ro nofit k=.. i=..' on failure. UNCERTAIN: GoldHEN+BinLoader also pin low RAM; if klog still shows nofit k=0 the footprint cut is insufficient and only shrinking the compressed bzImage-baikal remains. ATV_BUILD_ID stays 1.1-b320-stockl. Field result pending. FIELD RESULT 2026-12-30: still code 12, klog 'ATV ro nofit k=0 i=0' (payload 1023537 B = b321, install took). Cut-footprint did nothing -> see b321-two-memory-pools.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/boot-control.h",
+    "releases/release-1.0/source/boot-payload.c",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "b318-reclaim-clean-first-dormant"
+   ]
+  },
+  {
+   "id": "b321-two-memory-pools",
+   "label": "The loader reserves from the KERNEL physical pool; our source+framebuffer are in separate Orbis flexible/DMEM pools — why cut-footprint couldn't help",
+   "date": "2026-12-30",
+   "status": "confirmed-by-b321b-probe",
+   "summary": "Strong hypothesis explaining why b321 reserve-first left k=0 unchanged. kernel_alloc_contig_in -> kmem_alloc_contig(*kern.kernel_map,...) allocates from the FreeBSD KERNEL physical page pool. Our kernel/initrd SOURCE is sceKernelMmap (Orbis flexible memory) and the 8 MiB boot framebuffer (installer-ui.c:259) is sceKernelAllocateDirectMemory (DMEM) — separate Orbis pools carved apart from the kernel pool. So reducing our userland/DMEM footprint can never free space in the kernel pool the reservation uses; the kernel pool is fragmented by GoldHEN+BinLoader+Orbis (kernel-side), not by us. Plausibly reconciles 'stock loader boots dirty, we don't' without any quiesce difference (ps4-linux-pro's launcher is lighter -> less kernel-pool fragmentation). CANDIDATE FIX: put the kernel/initrd DESTINATION in DMEM (the fb proves >=8 MiB contiguous 2 MiB-aligned free exists there) and pass physical offsets to the loader, bypassing the kernel pool. OPEN QUESTION: DMEM must land inside the kernel e820-usable window (0x700000..0x80000000; >=0x80000000 is VRAM-reserved) or the kernel can't run from it; verify offset->physaddr vs DM_TO_ID=x&~dmap_base. b321b ships a descending kernel-pool hole probe ('ATV hole N MiB') to measure the largest hole and size any kernel shrink.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/contiguous-allocation.h",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kernel.h",
+    "releases/release-1.0/source/installer-ui.c",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "b321-reserve-first-cut-footprint"
+   ]
+  },
+  {
+   "id": "b321b-kernel-pool-hole-is-zero",
+   "label": "b321b probe: the kernel pool has a 0 MiB contiguous hole — decides the dirty-boot path (DMEM-destination only)",
+   "date": "2026-12-30",
+   "status": "field-confirmed",
+   "summary": "b321b added a descending kernel-pool hole probe to kexec.c (kernel_alloc_contig_in, M_NOWAIT, 2 MiB align, floor 0x1000000, high=allocation_high~0x80000000; sweep 12->2 MiB). FIELD klog on the boot attempt: 'ATV hole 0 MiB img 9606656' + 'ATV ro nofit k=0 i=0'. The kernel pool (kmem_alloc_contig on *kern.kernel_map) cannot yield even one 2 MiB-aligned 2 MiB block on this console. 0 MiB is below the KB's <4 MiB decision threshold, so it DECIDES: (a) kernel init_size shrink RULED OUT — no hole exists even for a much smaller compressed image; (b) all kernel-pool reservation variants (reserve-image-only, reserve-first cut-footprint, two-window) EXHAUSTED — all hit k=0; (c) land-without-reserve is the documented non-deterministic dead end (gathers into UNOWNED pages Orbis can DMA/reissue -> freeze); (d) DMEM-DESTINATION is the ONLY live path and it fixes land-without-reserve's flaw because app-allocated DMEM pages are OWNED (Orbis cannot reissue them). Confirms b321-two-memory-pools.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/contiguous-allocation.h",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "b321-two-memory-pools"
+   ]
+  },
+  {
+   "id": "b322-dmem-destination-fix",
+   "label": "b322 DMEM-destination: kernel+initrd in OWNED Orbis direct memory (~8 GiB); jumps clean, and the e820 typing bug that killed Linux pre-decompress is fixed",
+   "date": "2026-12-31",
+   "status": "field-through-handoff-preinit-death-root-caused-e820-reserved-fixed",
+   "summary": "DMEM-destination is the live dirty-boot fix: the app allocates two OWNED Orbis direct-memory blocks (sceKernelAllocateDirectMemory, memtype 0), copies the protected-mode kernel + the frozen initramfs into them, and registers their physical offsets with the loader (ATV_BOOT_DMEM_SET); the loader points Linux e820+ramdisk at those physicals and skips the kernel-pool reserve/gather/CRC. FIELD #1 (build5): loader side proven end-to-end (image_pa=0x201ae00000, initrd_pa raised, layout_ok=1, stage 3->4, kx); stopped at app -106. Closed 3 gaps: CRC gate + initrd-above-max gate skipped for DMEM only (!g_dmem_ok); kernel block sized to full init_size workspace (@0x260) so the initrd is disjoint, loader layout_ok now validates disjointness. FIELD #2 (Boot B, 22:44): payload ran to completion and JUMPED (handoff-armed stage9 rc0, initrd_pa=0x201d600000), then Linux died BEFORE /init - bootstrap.log stayed the pre-jump placeholder, dmesg never rewritten, black HDMI, power-off. ROOT CAUSE (kexec-prep diag e820_kernel_ram=0 e820_initrd_ram=0): linux_boot.c marked the DMEM kernel+initrd E820_RESERVED (t=2) - a b320 gather-path hack. The DMEM kernel executes/decompresses IN PLACE at 8.4 GiB (CAN_BE_LOADED_ABOVE_4G) and memblock cannot reserve non-RAM, so Linux died in the decompressor. The region is OWNED DRAM already inside the static t=1 RAM span. FIX (this build): linux_boot.c types the kernel+initrd e820 regions by load height - atv_load_is_high() ? SMAP_TYPE_MEMORY : SMAP_TYPE_RESERVED (DMEM->RAM, low gather->RESERVED unchanged, A/B-safe); one source of truth #define ATV_HIGH_MEM_LINE 0x80000000ULL shared with atv_initrd_addr_max. reserved_diag[0]/[1] flip 0->1 next boot = confirmation. Also boot-payload.c dmem_release() frees DMEM on any return-to-Orbis (done=no jump) so a failed attempt no longer leaks ~40 MiB into GoldHEN host and crashes the next launch at entry; relaunch from menu, no power cycle. Guardrails: test_b322_dmem_kernel_initrd_are_e820_ram_not_reserved, test_b322_dmem_released_on_return_to_orbis. PENDING field #3: does the 5.4 decompressor fully handle in-place decompress at 8.4 GiB once the region is RAM.",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/linux_boot.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/boot-control.h",
+    "releases/release-1.0/source/boot-payload.c",
+    "tests/unit/test_baikal_rules.py",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "b321b-kernel-pool-hole-is-zero"
+   ]
   }
  ]
 }

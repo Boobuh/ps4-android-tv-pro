@@ -20,9 +20,9 @@ bash scripts/android-tv-console-pull-screenshots.sh
 | `kernel-tail.log` | Filtered Baikal/amdgpu/ICC/`ATV early boot` lines |
 | `progress.log` | Android setup script started |
 
-**Black screen right after “LINUX READY”** is **normal**: the app **closes** VideoOut so the payload can **`kexec`**. That is **not** Lineage and **not** proof the payload failed. Check `launcher.log` for `authorizing the prepared Linux handoff` then **`Startup stage=8` (post-release)** — if you only ever see **stage 7** and no Linux HDD logs, ARM/kexec or the **6.15 kernel** died, not BinLoader delivery.
+**Black screen right after “LINUX READY”** is **normal**: the app **closes** VideoOut so the payload can **`kexec`**. That is **not** Lineage and **not** proof the payload failed. Check `launcher.log` for `authorizing the prepared Linux handoff` then **`Startup stage=8` (post-release)** — if you only ever see **stage 7** and no Linux HDD logs, ARM/kexec or the kernel died, not BinLoader delivery. (On a fragmented console this is usually **code 12** at stage 4 — the loader never jumped; see [BAIKAL-PRO-KERNEL-BLOCKER.md](BAIKAL-PRO-KERNEL-BLOCKER.md).)
 
-**Missing bootstrap/kernel/progress** with stage 7 OK → Linux died **before** `rdinit=/init` (early 6.15 kernel). No userspace fix can log that; need kernel UART or printk markers in the next build.
+**Missing bootstrap/kernel/progress** with stage 7 OK → Linux died **before** `rdinit=/init` (early kernel). The shipping Baikal kernel is **neocine 5.4.247**, not 6.15. No userspace fix can log that; need kernel UART or printk markers in the next build.
 
 **On-TV (b218):** Orbis writes `logs/handoff-armed.log` and paints CRC **before** authorizing kexec. After authorize, refresh the loop clock (b217 unsigned wrap closed VideoOut immediately). Payload pauses ~3.5s after stage 9 for HDMI/`stage9-seen`. Linux `console=tty0` / amdgpu still need **`/init`**.
 
@@ -64,8 +64,8 @@ Blindly patching a guessed rung is how the quiesce/decompress matrices got dupli
 | Phase | Example lines | Meaning |
 | --- | --- | --- |
 | **Orbis kexec stub** | `kexec: Waiting for secondary CPUs...` … `kexec: About to relocate and jump to kernel` | Loader reached the real CPU jump. |
-| **Linux early** | `Linux version 6.15.…` then `ATV early boot: setup_arch enter` | Kernel `printk` works. |
-| **Markers** | `start_kernel` → `ps4 platform enter` → `baikal bpcie_probe` | Pinpoints how far 6.15 got before hang. |
+| **Linux early** | `Linux version 5.4.247-neocine-1.1-mts-android…` then `ATV early boot: setup_arch enter` | Kernel `printk` works. |
+| **Markers** | `start_kernel` → `ps4 platform enter` → `baikal bpcie_probe` | Pinpoints how far the kernel got before hang. |
 | **Probe userspace** | `*** ATV b201 PROBE: Linux reached /init` | `/init` ran — tty0 + HDD logs are the goal. |
 
 `ATV early boot:` strings live in **vmlinux**, not plainly in the compressed `bzImage` — verify with `bash scripts/android-tv-kernel-verify-bzImage.sh`.

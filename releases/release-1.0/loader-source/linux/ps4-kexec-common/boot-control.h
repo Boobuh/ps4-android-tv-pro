@@ -8,6 +8,30 @@
 #define ATV_BOOT_E820_DUMP 0x41545604ULL
 /* b192: copy prior-boot early scratch word (ramoops PA) then clear it. */
 #define ATV_BOOT_SCRATCH_DUMP 0x41545605ULL
+/* b321: passed as cmd_line to sys_kexec (image = kernel setup header only) to
+ * reserve the contiguous blocks before the launcher maps its ~20 MiB source. */
+#define ATV_BOOT_RESERVE 0x41545606ULL
+/* b322 DMEM probe: the launcher allocates a DMEM block (sceKernelAllocateDirectMemory),
+ * stamps [0]=ATV_DMEM_PROBE_MAGIC, [8]=offset, then calls this op with cmd_line=offset
+ * and vram_gb=label. The loader reads *(u64*)PA_TO_DM(offset) and reports whether the
+ * DMEM offset equals the CPU physical address (and is dmap-coherent) — the gating fact
+ * for the DMEM-destination boot fix. Read-only, bounds-checked; never jumps. */
+#define ATV_BOOT_DMEM_PROBE 0x41545607ULL
+#define ATV_DMEM_PROBE_MAGIC 0x4154564450524231ULL /* 'ATVDPRB1' */
+/* b322 DMEM-destination (the live dirty-boot fix): b321b proved the FreeBSD
+ * kernel page pool has a 0 MiB contiguous 2 MiB-aligned hole on a dirty console,
+ * so EVERY kmem_alloc_contig reservation of the kernel/initrd fails (code 12).
+ * Orbis direct memory (sceKernelAllocateDirectMemory) still hands out >=8 MiB
+ * contiguous 2 MiB-aligned (the framebuffer proves it). So the launcher allocates
+ * two DMEM blocks, copies the protected-mode kernel and the initramfs into them
+ * from userland, and registers their PHYSICAL offsets with this op BEFORE the
+ * staging kexec_load. cmd_line = kernel DMEM physical, initramfs = initrd DMEM
+ * physical, initramfs_size = initrd block span (2 MiB-rounded). The next staging
+ * call then points Linux's e820 + ramdisk fields at those physicals and skips the
+ * kernel-pool reserve, the post-quiesce gather and the CRC (the loader's dmap does
+ * not map ~8 GiB RAM, so it cannot touch the DMEM; Linux reads it post-jump via its
+ * own page tables). image = NULL (control call). */
+#define ATV_BOOT_DMEM_SET 0x41545608ULL
 #define ATV_BOOT_REPORT_MAGIC 0x41545631U
 /*
  * b204: soft-reboot scratch is a UART substitute (no physical UART).

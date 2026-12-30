@@ -7,8 +7,8 @@
 | Console | Any PS4 model. Tested on a CUH-1102A (fat, Aeolia southbridge). |
 | Firmware | Any GoldHEN firmware listed below. Tested on 13.52. |
 | Android | Android TV 13 (API 33), based on BRTDTV Android TV x86 |
-| Kernel | PS4 Linux 6.15.4 |
-| Graphics memory | 2048 MiB reserved for the GPU |
+| Kernel | PS4 Linux 6.15.4 (Aeolia/Belize models); **neocine 5.4.247** on Baikal (the only family that reaches `/init` there — see [FORK-CHANGES.md](FORK-CHANGES.md)) |
+| Graphics memory | 1024 MiB reserved for the GPU (`vram.txt`; shipping profile `android-pro-54` `vram_mb: 1024`, with 4096/2048/3072 fallbacks on alternate boot profiles — see [BOOT-FALLBACK.md](BOOT-FALLBACK.md)) |
 | Android storage | 32 GiB, allocated as used |
 | Boot | GoldHEN BinLoader on port 9090 (local only) |
 
@@ -24,7 +24,7 @@ Point releases that share kernel offsets use the same build (for example 9.51 us
 
 The full per-model breakdown, including Wi-Fi chips and the Baikal port, is in [Hardware support](HARDWARE.md).
 
-Nothing is blocked by model. The launcher records the southbridge (Aeolia on fat models, Belize or Baikal on later fat, Slim and Pro models) in `logs/launcher.log` and boots anyway. The kernel includes drivers for all three. Belize Slims and Pros reach Android since the 26 Oct update (on MediaTek MT7668 consoles Wi-Fi doesn't turn on yet; Bluetooth works). Baikal consoles get no picture after the switch to Linux; that's being worked on. Holding the power button returns the console to normal. [Hardware support](HARDWARE.md) has the details by model.
+Nothing is blocked by model. The launcher records the southbridge (Aeolia on fat models, Belize or Baikal on later fat, Slim and Pro models) in `logs/launcher.log` and boots anyway. The kernel includes drivers for all three. Belize Slims and Pros reach Android since the 26 Oct update (on MediaTek MT7668 consoles Wi-Fi doesn't turn on yet; Bluetooth works). **Baikal PS4 Pro now boots Android** on the neocine 5.4.247 kernel (first confirmed boot b316, 2026-12-29); the remaining work is making it boot first-try every time on a fragmented console (the "code 12" contiguous-memory reliability issue — see [BAIKAL-PRO-KERNEL-BLOCKER.md](BAIKAL-PRO-KERNEL-BLOCKER.md)). Holding the power button returns the console to normal. [Hardware support](HARDWARE.md) has the details by model.
 
 Reports from other consoles are welcome, even when they fail ([how to report](#reporting-a-result)).
 

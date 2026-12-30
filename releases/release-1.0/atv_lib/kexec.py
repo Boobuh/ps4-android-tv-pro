@@ -33,6 +33,38 @@ def fw_code_from_define(define: str) -> int:
     return int(major) * 100 + int(minor)
 
 
+# The single source of truth for which loader toggles reach the kexec compiler
+# is source/build-id.h: every `#define ATV_x {0|1}  /* loader-cflag */` line.
+# build-kexec.py parses them here and nothing else lists them, so a new flag is
+# plumbed by adding one marked #define -- no second list to keep in sync.
+LOADER_CFLAG_MARKER = "loader-cflag"
+_LOADER_CFLAG_RE = re.compile(
+    r"^\s*#define\s+(ATV_\w+)\s+([01])\b[^\n]*" + re.escape(LOADER_CFLAG_MARKER)
+)
+
+
+def loader_cflags_from_build_id(build_id_text: str) -> dict[str, str]:
+    """Return {ATV_FLAG: '0'|'1'} for every loader toggle in build-id.h.
+
+    A loader toggle is a ``#define ATV_x {0|1}`` whose line carries the
+    ``loader-cflag`` marker comment. This is the one list of loader flags:
+    build-kexec.py turns each into ``-DATV_x=<value>`` for the cross-compile and
+    uses the same dict as the rebuild cache key, so build-id.h alone decides
+    both which flags exist and their values. Insertion order follows the file.
+    """
+    flags: dict[str, str] = {}
+    for line in build_id_text.splitlines():
+        m = _LOADER_CFLAG_RE.match(line)
+        if m:
+            name, value = m.group(1), m.group(2)
+            if name in flags and flags[name] != value:
+                raise ValueError(f"conflicting loader-cflag value for {name}")
+            flags[name] = value
+    if not flags:
+        raise ValueError("no loader-cflag markers found in build-id.h")
+    return flags
+
+
 def try_kexec_cache(
     out_dir: Path,
     loader_root: Path,

@@ -118,6 +118,13 @@ They cover copy/resume validation, edition guards, installation flow, UI resourc
 
 ## Building the PS4 kernel
 
+> **Baikal note.** This section is the **upstream Aeolia/Belize** kernel (PS4 Linux 6.15.4,
+> localversion `-androidtv-ps4-aeolia`). The **Baikal PS4 Pro** fork does **not** ship this
+> kernel — 6.15 never reached `/init` on Baikal in ~120 builds. Baikal ships **neocine
+> 5.4.247**, built by `scripts/android-tv-kernel-neocine-android-build.sh`; see
+> [FORK-CHANGES.md](FORK-CHANGES.md) and the build-pipeline section of
+> [BAIKAL-PRO-KERNEL-BLOCKER.md](BAIKAL-PRO-KERNEL-BLOCKER.md).
+
 The kernel input was traced to `sony-jaguar-devs/ps4-linux` commit
 `be8199c3c1617239c2b798663e86bc0dd22d2bdb`. A comparison of all tracked upstream
 files found one source change, published in `kernel/liverpool-primary-formats.patch`.

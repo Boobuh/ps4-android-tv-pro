@@ -12,6 +12,7 @@ from atv_lib.kexec import (
     build_kexec_manifest,
     fw_code_from_define,
     kexec_confirmed_check,
+    loader_cflags_from_build_id,
     loader_source_fingerprint,
     parse_magic_defines,
     per_fw_cache_hit,
@@ -24,15 +25,11 @@ loader_root=root/'loader-source'
 out=Path(sys.argv[1]).resolve();out.mkdir(parents=True,exist_ok=True)
 source=root/'loader-source/linux/ps4-kexec-common'
 
-# Loader switches mirrored from source/build-id.h into kexec CFLAGS.
-FLAG_NAMES=('ATV_L1_PREJUMP_DRY_RUN','ATV_L2_SKIP_MTRR','ATV_L2_SKIP_ORBIS_IDENT',
-    'ATV_L2_SKIP_PAGE0_MEMSET','ATV_SKIP_GPU_FW','ATV_SKIP_GPU_FREQ','ATV_MINIMAL_GPU_VRAM',
-    'ATV_MINIMAL_GPU_SOFTRESET','ATV_MINIMAL_GPU_SDMA_RESET','ATV_MINIMAL_STOCK_BAIKAL',
-    'ATV_ORBIS_GPU_CLEAR','ATV_ORBIS_GPU_HALT','ATV_WLANBT_RESET','ATV_STOCK_BAIKAL_MSI',
-    'ATV_STOCK_BAIKAL_DMA_OFF','ATV_LAND_WITHOUT_RESERVE')
+# Loader switches live in ONE place: source/build-id.h, each tagged
+# `/* loader-cflag */`. atv_lib parses them; nothing here re-lists the names, so
+# adding a flag there auto-plumbs it to the CFLAGS and the rebuild cache key.
 def _loader_flags():
-    bid=(root/'source'/'build-id.h').read_text()
-    return {n: ('1' if (f'#define {n} 1' in bid or f'#define {n}\t1' in bid) else '0') for n in FLAG_NAMES}
+    return loader_cflags_from_build_id((root/'source'/'build-id.h').read_text())
 
 def _loader_fp():
     # b280: the switches are part of the cache key. Before, a build-id.h flag
@@ -70,25 +67,15 @@ def build(define,directory):
         return bin_out.read_bytes()
     if bin_out.is_file():
         subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),'clean'],check=True)
-    # Mirror L1/L2 flags from source/build-id.h into kexec CFLAGS.
+    # Every loader switch from build-id.h becomes -DNAME=VALUE. The list is the
+    # file's (not re-typed here), so a new flag needs no edit in this script.
+    # -D order does not affect the preprocessor output, so the blob is stable.
     f=_loader_flags()
-    l1,l2m,l2i,l2p,sgf,sfreq,mgv,mgs,msd,msb,ogc,ogh=(f[n] for n in FLAG_NAMES[:12])
-    wbt=f['ATV_WLANBT_RESET']  # b283: Marvell WLAN/BT reset under MINIMAL
-    smsi=f['ATV_STOCK_BAIKAL_MSI']  # stock linux-1024mb: MSI off on Baikal funcs 0-7
-    dma=f['ATV_STOCK_BAIKAL_DMA_OFF']  # b320: clear Bus Master Enable on Baikal funcs 0-7 (stop in-flight DMA)
-    lnr=f['ATV_LAND_WITHOUT_RESERVE']  # b320: gather at the fixed dest without an Orbis reservation (stock-loader parity)
+    dflags=' '.join(f'-D{n}={v}' for n,v in f.items())
     extra=(
         '-fcf-protection=none -mno-sse -mno-sse2 -mno-mmx -msoft-float '
         '-Wa,--noexecstack -Wl,--no-warn-rwx-segments '
-        f'-DATV_L1_PREJUMP_DRY_RUN={l1} -DATV_L2_SKIP_MTRR={l2m} '
-        f'-DATV_L2_SKIP_ORBIS_IDENT={l2i} -DATV_L2_SKIP_PAGE0_MEMSET={l2p} '
-        f'-DATV_SKIP_GPU_FW={sgf} -DATV_SKIP_GPU_FREQ={sfreq} '
-        f'-DATV_MINIMAL_GPU_VRAM={mgv} -DATV_MINIMAL_GPU_SOFTRESET={mgs} '
-        f'-DATV_MINIMAL_GPU_SDMA_RESET={msd} -DATV_MINIMAL_STOCK_BAIKAL={msb} '
-        f'-DATV_ORBIS_GPU_CLEAR={ogc} -DATV_ORBIS_GPU_HALT={ogh} '
-        f'-DATV_WLANBT_RESET={wbt} -DATV_STOCK_BAIKAL_MSI={smsi} '
-        f'-DATV_STOCK_BAIKAL_DMA_OFF={dma} '
-        f'-DATV_LAND_WITHOUT_RESERVE={lnr}'
+        + dflags
     )
     subprocess.run(['make','-s','-C',str(source),'FW_DEFINE='+define,'BUILD_DIR='+str(directory),
         'EXTRA_CFLAGS='+extra],check=True)

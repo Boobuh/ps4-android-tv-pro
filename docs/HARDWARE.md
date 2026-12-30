@@ -30,13 +30,13 @@ The model number alone can't tell Belize 2 from Baikal. The launcher writes the 
 
 | | Fat, Aeolia | Fat CUH-12xx, Belize | Slim, Belize or Belize 2 | Slim, Baikal | Pro, Belize or Belize 2 | Pro, Baikal |
 | --- | --- | --- | --- | --- | --- | --- |
-| Starting Linux | ✅ on 13.52, 🧪 other firmware | ✅ | ✅ | ⚠️ no picture after the switch | ✅ | ⚠️ no picture after the switch |
-| GPU and graphics fixes | ✅ Liverpool | ✅ Liverpool | ✅ Liverpool | 🧪 Liverpool | ✅ Gladius starts | 🧪 Gladius |
-| HDMI picture and sound | ✅ | ✅ | ✅ picture | ⚠️ no signal | ✅ picture | ⚠️ no signal |
-| Internal drive | ✅ | ✅ since the 26 Oct update | ✅ since the 26 Oct update | ⚠️ Baikal port | 🧪 fixed in the 26 Oct update | ⚠️ Baikal port |
+| Starting Linux | ✅ on 13.52, 🧪 other firmware | ✅ | ✅ | ⚠️ no picture after the switch | ✅ | ✅ Android boots (b316; first-try reliability is the open work — code 12) |
+| GPU and graphics fixes | ✅ Liverpool | ✅ Liverpool | ✅ Liverpool | 🧪 Liverpool | ✅ Gladius starts | ✅ Gladius (HDMI picture) |
+| HDMI picture and sound | ✅ | ✅ | ✅ picture | ⚠️ no signal | ✅ picture | ✅ picture (sound unverified) |
+| Internal drive | ✅ | ✅ since the 26 Oct update | ✅ since the 26 Oct update | ⚠️ Baikal port | 🧪 fixed in the 26 Oct update | ✅ decrypt + mount |
 | USB | ✅ | ✅ | ✅ | ⚠️ Baikal port | ✅ | ⚠️ Baikal port |
-| Wi-Fi and Bluetooth | ✅ Marvell 88W8797 | ✅ Marvell 88W8897 | ⚠️ MT7668: Bluetooth works, Wi-Fi doesn't turn on yet (fix in the next build); 🧪 88W8897 (firmware loads) | ⚠️ Baikal port | 🧪 88W8897 or MT7668 | ⚠️ Baikal port |
-| Ethernet | ✅ | ✅ | 🧪 | ⚠️ Baikal port | 🧪 | ⚠️ Baikal port |
+| Wi-Fi and Bluetooth | ✅ Marvell 88W8797 | ✅ Marvell 88W8897 | ⚠️ MT7668: Bluetooth works, Wi-Fi doesn't turn on yet (fix in the next build); 🧪 88W8897 (firmware loads) | ⚠️ Baikal port | 🧪 88W8897 or MT7668 | 🧪 88W8897: Bluetooth + Wi-Fi work after a power-cycle (one manual enable; see [what-works](BAIKAL-WHAT-WORKS.md)) |
+| Ethernet | ✅ | ✅ | 🧪 | ⚠️ Baikal port | 🧪 | ✅ ps4_gbe |
 | Video playback fix (720p/4K freeze) | ✅ | 🧪 | 🧪 | 🧪 | 🧪 | 🧪 |
 | Controller as remote, screensaver | ✅ | 🧪 | 🧪 | 🧪 | 🧪 | 🧪 |
 
@@ -77,7 +77,7 @@ Baikal is the newest southbridge, in later Slims and Pros. It handles the drive,
 
 That work exists in the PS4 Linux community, and 1.1 ships it as a **separate Baikal kernel** (`bzImage-baikal`), which the payload picks only on Baikal consoles. Fat, Belize and Pro-Belize consoles keep the tested kernel. `hardware.txt` says which kernel booted.
 
-Up to build 131, Baikal consoles got a black screen or no signal right after the handover: the southbridge driver gave up when its serial port didn't register, and the GPU waits for the southbridge before it turns on the HDMI output. Build 132 adds the fixes from meerzulee's linux-ps4 (`v60-hdmi-working`, the first 6.15.4 build to show a picture on a Baikal Slim) and boots with `pci=nocrs intremap=off`. It hasn't been run on a Baikal here yet. Plug a USB stick in before launching: Linux copies its logs to it every few seconds, so even a start with no picture shows how far the southbridge and GPU got. The details are in [`kernel/baikal`](../releases/release-1.0/kernel/baikal/README.md).
+Up to build 131, Baikal consoles got a black screen or no signal right after the handover: the southbridge driver gave up when its serial port didn't register, and the GPU waits for the southbridge before it turns on the HDMI output. Build 132 adds the fixes from meerzulee's linux-ps4 (`v60-hdmi-working`, the first 6.15.4 build to show a picture on a Baikal Slim) and boots with `pci=nocrs intremap=off`. The 6.15 kernel never reached `/init` on the Baikal PS4 Pro here (~120 builds); the working path switched to the **neocine 5.4.247** kernel, on which the Baikal Pro now boots Android (first confirmed boot b316, 2026-12-29 — see [FORK-CHANGES.md](FORK-CHANGES.md)). Plug a USB stick in before launching: Linux copies its logs to it every few seconds, so even a start with no picture shows how far the southbridge and GPU got. The details are in [`kernel/baikal`](../releases/release-1.0/kernel/baikal/README.md).
 
 ## Firmware versions
 

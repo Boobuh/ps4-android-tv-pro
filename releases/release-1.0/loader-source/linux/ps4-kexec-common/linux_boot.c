@@ -110,6 +110,32 @@ static void bp_add_smap_entry(struct boot_params *bp, u64 addr, u64 size,
     bp->e820_entries++;
 }
 
+/* b322: the 2 GiB line above which a load address is Orbis direct memory (DMEM), not
+ * low system RAM. SINGLE SOURCE for every DMEM/high-load decision below — the initrd
+ * placement cap and the e820 typing of the kernel/initrd regions. 0x80000000 is also
+ * where VRAM begins in the static map, so nothing the gather path (dest 0x06000000)
+ * ever uses is at or above it. */
+#define ATV_HIGH_MEM_LINE 0x80000000ULL
+
+/* True when the kernel and/or initrd were placed in DMEM (≈8 GiB), i.e. the b322
+ * DMEM-destination path, as opposed to the low gathered path (≤0x06000000+workspace). */
+static inline int atv_load_is_high(void)
+{
+    return nix_info.image_pa >= ATV_HIGH_MEM_LINE ||
+           nix_info.initramfs_pa + nix_info.initramfs_size > ATV_HIGH_MEM_LINE;
+}
+
+/* b322 DMEM-destination: the initrd placement cap. When the initrd sits above 2 GiB
+ * (Orbis DMEM is ~8 GiB) the kernel must be told it may keep/relocate it anywhere in
+ * the u32 range (the 64-bit source is in ext_ramdisk_image); a low known-good initrd
+ * keeps the historical 0x7fffffff so its boot_params are byte-identical. Used by both
+ * the staged boot_params and the low handoff copy. */
+static inline u32 atv_initrd_addr_max(void)
+{
+    return (nix_info.initramfs_pa + nix_info.initramfs_size > ATV_HIGH_MEM_LINE)
+               ? 0xffffffffU : 0x7fffffffU;
+}
+
 void prepare_boot_params(struct boot_params *bp, u8 *linux_image)
 {
     memset(bp, 0, sizeof(struct boot_params));
@@ -140,23 +166,34 @@ void prepare_boot_params(struct boot_params *bp, u8 *linux_image)
     bp_add_smap_entry(bp, vram_base, vram_mb * vram_size, SMAP_TYPE_RESERVED);
     bp_add_smap_entry(bp, vram_base + vram_mb * vram_size, 0x017f000000 - vram_mb * vram_size,
                       SMAP_TYPE_MEMORY);
-    /* b320: reserve the gathered kernel window [image_pa,dest_end) and the initrd
-     * so Linux's early allocator (decompressor output, boot page tables, memblock)
-     * never places its own structures onto the pages we gathered into. On a dirty
-     * console land-without-reserve gathers at an UNreserved window that the static
-     * e820 above still marks usable RAM; the kernel could then overwrite the
-     * compressed image/initrd mid-boot (non-deterministic pre-/init death). An
-     * overlapping RESERVED entry wins over RAM in the kernel's e820 sanitisation.
-     * The decompressed kernel still runs from a decompressor-chosen usable region;
-     * only the still-needed compressed image + initrd are fenced off. */
+    /* The kernel window [image_pa,dest_end) and the initrd must appear in e820, but
+     * the correct TYPE depends on where they were placed:
+     *
+     *  - LOW gather path (land-without-reserve, dest 0x06000000): the pages were
+     *    gathered into a window the static map above calls usable RAM, so they are
+     *    fenced RESERVED — an overlapping RESERVED entry wins in the kernel's e820
+     *    sanitisation, and Linux's early allocator (decompressor output, boot page
+     *    tables, memblock) never reuses them. The decompressed kernel runs from a
+     *    decompressor-chosen usable region; only the compressed image + initrd are
+     *    fenced. (Boot A, 00:58 — reached Android this way.)
+     *
+     *  - HIGH DMEM path (b322, ≈8 GiB OWNED direct memory): the kernel must actually
+     *    execute and decompress IN PLACE at its load address (that is what the bzImage
+     *    CAN_BE_LOADED_ABOVE_4G flag enables), and memblock must be able to reserve it.
+     *    A kernel cannot run from, nor can memblock reserve, a region it is told is not
+     *    memory. Field b322 (Boot B, 22:44): kernel+initrd marked RESERVED -> Linux
+     *    died before the decompressor emitted one dmesg line (e820_kernel_ram=0), black
+     *    HDMI, power-off. So on the DMEM path they are E820_RAM. The kernel self-protects
+     *    its own image and the initrd (ext_ramdisk_image), so RAM is correct and safe. */
+    u32 atv_load_type = atv_load_is_high() ? SMAP_TYPE_MEMORY : SMAP_TYPE_RESERVED;
     if (nix_info.dest_end > nix_info.image_pa)
         bp_add_smap_entry(bp, nix_info.image_pa,
-                          nix_info.dest_end - nix_info.image_pa, SMAP_TYPE_RESERVED);
+                          nix_info.dest_end - nix_info.image_pa, atv_load_type);
     if (nix_info.initramfs_size)
         bp_add_smap_entry(bp, nix_info.initramfs_pa,
-                          nix_info.initramfs_size, SMAP_TYPE_RESERVED);
+                          nix_info.initramfs_size, atv_load_type);
     /* Belt-and-suspenders: kexec initrd is always high; header may be stale. */
-    bp->hdr.initrd_addr_max = 0x7fffffff;
+    bp->hdr.initrd_addr_max = atv_initrd_addr_max();
     if (bp->hdr.hardware_subarch != X86_SUBARCH_PS4)
         bp->hdr.hardware_subarch = X86_SUBARCH_PS4;
 }
@@ -447,6 +484,15 @@ static void cpu_quiesce_gate(void *arg)
 
     u64 *pml4_base;
     u64 *pdp_base;
+    /* b322 DMEM-destination: GiB of 1-GiB identity pages to map, covering image_pa
+     * and the initrd (Orbis DMEM is ~8 GiB). Clamps to [4,512]; low (known-good)
+     * layouts clamp to 4, leaving both identity maps byte-identical. */
+    u64 atv_top = nix_info.dest_end;
+    if (nix_info.initramfs_pa + nix_info.initramfs_size > atv_top)
+        atv_top = nix_info.initramfs_pa + nix_info.initramfs_size;
+    u64 atv_topgb = (atv_top >> 30) + 2;
+    if (atv_topgb < 4) atv_topgb = 4;
+    if (atv_topgb > 512) atv_topgb = 512;
 #if ATV_L2_SKIP_ORBIS_IDENT
     /* L2 / b224: skip rewriting Orbis current-CR3 identity PDPs (still build new PTs). */
     uart_write_str("kexec: L2 skip Orbis-ident map\n");
@@ -456,7 +502,7 @@ static void cpu_quiesce_gate(void *arg)
     cr4_pge_disable();
     pml4_base = (u64 *)PA_TO_DM(cr3_read() & 0x000ffffffffff000ull);
     pdp_base = (u64 *)PA_TO_DM(*pml4_base & 0x000ffffffffff000ull);
-    for (u64 i = 0; i < 4; i++) {
+    for (u64 i = 0; i < atv_topgb; i++) {
             pdp_base[i] = (i << 30) | PG_RW | PG_V | PG_U | PG_PS;
     }
 #endif
@@ -485,7 +531,10 @@ static void cpu_quiesce_gate(void *arg)
     pml4_base[0] = pdpe;
     // Maintain the freebsd direct map
     pml4_base[DM_PML4_BASE] = pdpe;
-    for (u64 i = 0; i < 4; i++) {
+    /* b322 DMEM-destination: this is the map loaded into CR3 just before the lretq
+     * into the kernel entry at image_pa, so it must cover image_pa and the initrd
+     * (atv_topgb, computed above). */
+    for (u64 i = 0; i < atv_topgb; i++) {
             pdp_base[i] = (i << 30) | PG_RW | PG_V | PG_U | PG_PS;
     }
 
@@ -573,7 +622,8 @@ static void cpu_quiesce_gate(void *arg)
     bp_lo->ext_ramdisk_image = nix_info.initramfs_pa >> 32;
     bp_lo->ext_ramdisk_size = nix_info.initramfs_size >> 32;
     shdr->hardware_subarch = X86_SUBARCH_PS4;
-    shdr->initrd_addr_max = 0x7fffffff;
+    /* b322: the low handoff copy the kernel actually reads — same cap, one source. */
+    shdr->initrd_addr_max = atv_initrd_addr_max();
     // This needs to be nonzero for the initramfs to work
     shdr->type_of_loader = 0xd0; // kexec
 

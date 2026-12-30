@@ -37,7 +37,7 @@ static void notice_failure(void){
  int (*notify)(int,void*,size_t,int)=0;
  if(!out.rc||getFunctionAddressByName(libKernelHandle,"sceKernelSendNotificationRequest",&notify)||!notify)return;
  struct startup_notification note={0};note.target_id=-1;
- const char *message=out.rc==12?"Android TV could not reserve Linux startup memory. Startup stopped; your installation is preserved.":"Android TV startup stopped. See the saved payload result and launcher boot log.";
+ const char *message=out.rc==12?"Android TV could not reserve Linux memory; startup stopped, install preserved.":"Android TV startup stopped; see the saved boot log.";
  unsigned i=0;while(message[i]&&i<sizeof(note.message)-1){note.message[i]=message[i];i++;}
  notify(0,&note,sizeof(note),0);
 }
@@ -140,7 +140,7 @@ static void write_early_scratch_log(void *mem){
  dec_append(buf,sizeof(buf),&pos,(int)r->reserved_diag[1]);
  if(r->initrd_pa>0ULL&&r->initrd_pa<0x04000000ULL)
   str_append(buf,sizeof(buf),&pos,"\ninitrd_staging=low\n");
- str_append(buf,sizeof(buf),&pos,"\nNo bootstrap.log => Linux died before /init (need kernel fix, not Orbis).\n");
+ str_append(buf,sizeof(buf),&pos,"\nNo bootstrap.log: Linux died pre-/init.\n");
  int fd=open(ATV_KEXEC_PREP_LOG,O_WRONLY|O_CREAT|O_TRUNC,0644);
  if(fd<0)return;
  (void)write(fd,buf,pos);
@@ -186,6 +186,98 @@ static void append_tag(char *args,size_t cap,const char *tag){
  if(used+tlen>=cap)return;
  copybytes(args+used,tag,tlen+1);
 }
+/* b322 DMEM-destination (the live dirty-boot fix): b321b proved the FreeBSD kernel
+ * page pool has a 0 MiB contiguous 2 MiB-aligned hole on a dirty console, so EVERY
+ * kmem_alloc_contig reservation of the kernel/initrd fails (code 12). Orbis direct
+ * memory still hands out >=8 MiB contiguous 2 MiB-aligned (the 8 MiB framebuffer
+ * proves it). So we allocate two DMEM blocks (owned pages Orbis cannot reissue),
+ * copy the protected-mode kernel and the initramfs into them from userland, and
+ * register their PHYSICAL offsets with the loader (ATV_BOOT_DMEM_SET). The staging
+ * call then points Linux's e820 + ramdisk fields at those physicals and skips the
+ * kernel-pool reserve, the gather and the CRC. The blocks are kept mapped AND
+ * allocated through the jump (they hold the live kernel/initrd); on an abort that
+ * returns to Orbis, dmem_release() unmaps and frees them so a failed attempt never
+ * leaks into the long-lived host process. */
+static unsigned long long g_dmem_k, g_dmem_i, g_dmem_ispan;
+static int g_dmem_ok;
+/* b322: the mapped VAs + kernel-block size, kept so a return to Orbis can unmap and
+ * free them (the initrd block size is g_dmem_ispan). See dmem_release(). */
+static void *g_dmem_kva, *g_dmem_iva;
+static unsigned long g_dmem_ksz;
+/* Register (or re-register, after an ATV_BOOT_CANCEL clears the loader statics in the
+ * vram-retry loop) the DMEM physical offsets with the loader. */
+static int dmem_register(void *mem){
+#define FN_MEM(name,type) ((type)((char*)mem+PAYLOAD_##name))
+ if(!g_dmem_ok)return -1;
+ return FN_MEM(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(
+   0,ATV_BOOT_DMEM_SET,(void*)(unsigned long)g_dmem_i,g_dmem_ispan,(void*)(unsigned long)g_dmem_k,0);
+#undef FN_MEM
+}
+/* Place the protected-mode kernel and the initramfs in Orbis direct memory and
+ * register the offsets. Returns 0 on success (loader statics armed), nonzero on any
+ * DMEM allocate/map failure (caller treats it as a boot failure — code 12 class). */
+static int dmem_place(void *mem,void *kernel,size_t kbytes,
+                      void *initrd,size_t ibytes){
+ int(*dalloc)(off_t,off_t,unsigned long,unsigned long,int,off_t*)=0;
+ int(*dmapd)(void**,unsigned long,int,int,off_t,unsigned long)=0;
+ unsigned long long(*dsz)(void)=0;
+ if(getFunctionAddressByName(libKernelHandle,"sceKernelAllocateDirectMemory",&dalloc)||
+    getFunctionAddressByName(libKernelHandle,"sceKernelMapDirectMemory",&dmapd)||
+    !dalloc||!dmapd)return -120;
+ unsigned long long dmsize=0;
+ if(!getFunctionAddressByName(libKernelHandle,"sceKernelGetDirectMemorySize",&dsz)&&dsz)dmsize=dsz();
+ off_t searchEnd=(off_t)(dmsize?dmsize:0x280000000ULL);
+ /* Single source: read the kernel boot header from the mapped image itself.
+  * setup_sects @0x1f1, init_size @0x260 (x86 boot protocol). */
+ size_t setup_bytes=((size_t)((const unsigned char*)kernel)[0x1f1]+1)*512;
+ unsigned init_size=*(const unsigned*)((const char*)kernel+0x260);
+ if(setup_bytes>=kbytes)return -121;
+ size_t pm=kbytes-setup_bytes;                         /* protected-mode kernel */
+ /* The kernel decompresses IN-PLACE into [image_pa, image_pa+init_size): the
+  * block must cover the FULL workspace, not just the compressed image, or the
+  * separately-allocated initrd (or any other DMEM) could land inside it and be
+  * clobbered mid-decompress. Sizing the kernel block to init_size guarantees the
+  * initrd — a distinct Orbis allocation — is disjoint from the workspace. */
+ unsigned long ksz=(unsigned long)(((unsigned long long)init_size+0x1fffffULL)&~0x1fffffULL);
+ unsigned long pmsz=(unsigned long)((pm+0x1fffffULL)&~0x1fffffULL);
+ if(ksz<pmsz)ksz=pmsz;                                 /* workspace must hold the image */
+ unsigned long isz=(unsigned long)((ibytes+0x1fffffULL)&~0x1fffffULL);
+ off_t koff=0,ioff=0;void *kva=0,*iva=0;
+ /* memtype 0 (WB_ONION) is CPU-coherent — proven mappable by the b322 probe. */
+ if(dalloc(0,searchEnd,ksz,0x200000,0,&koff)<0||!koff)return -122;
+ if(dmapd(&kva,ksz,0x33,0,koff,0x200000)<0||!kva)return -123;
+ copybytes(kva,(char*)kernel+setup_bytes,pm);
+ if(dalloc(0,searchEnd,isz,0x200000,0,&ioff)<0||!ioff)return -124;
+ if(dmapd(&iva,isz,0x33,0,ioff,0x200000)<0||!iva)return -125;
+ copybytes(iva,initrd,ibytes);
+ g_dmem_k=(unsigned long long)koff;
+ g_dmem_i=(unsigned long long)ioff;
+ g_dmem_ispan=isz;
+ g_dmem_kva=kva;
+ g_dmem_iva=iva;
+ g_dmem_ksz=ksz;
+ g_dmem_ok=1;
+ return dmem_register(mem);
+}
+/* b322: release the DMEM blocks when the payload returns to Orbis WITHOUT jumping to
+ * Linux. On the success path the kill() jump never returns, so reaching done means the
+ * boot aborted and the kernel/initrd DMEM is no longer needed. Leaving it mapped in the
+ * long-lived host process that GoldHEN hijacks leaked ~40 MiB of owned, mapped direct
+ * memory per failed attempt and corrupted the NEXT launch at its entry (the field
+ * test-2 pre-stage-1 crash). Unmapping the VAs and freeing the physicals lets a failed
+ * attempt leave the console clean, so it can be relaunched from the menu with no power
+ * cycle. Idempotent: clears g_dmem_ok so a second call is a no-op. */
+static void dmem_release(void){
+ int(*drel)(off_t,size_t)=0;
+ if(!g_dmem_ok)return;
+ if(g_dmem_kva)(void)unmapmem(g_dmem_kva,g_dmem_ksz);
+ if(g_dmem_iva)(void)unmapmem(g_dmem_iva,(size_t)g_dmem_ispan);
+ if(!getFunctionAddressByName(libKernelHandle,"sceKernelReleaseDirectMemory",&drel)&&drel){
+  if(g_dmem_k)(void)drel((off_t)g_dmem_k,g_dmem_ksz);
+  if(g_dmem_i)(void)drel((off_t)g_dmem_i,(size_t)g_dmem_ispan);
+ }
+ g_dmem_kva=g_dmem_iva=0;g_dmem_k=g_dmem_i=0;g_dmem_ispan=0;g_dmem_ksz=0;g_dmem_ok=0;
+}
 int _main(void){
  initKernel();struct atv_launch_control control;
  control_fd=open(ATV_CONTROL_PATH,O_RDONLY,0);
@@ -218,21 +310,25 @@ int _main(void){
  VAR(g_fw,void*)=FN(find_offsets_by_fw,void*(*)(unsigned short))(norm);
  VAR(g_kexec_s,char*)=(char*)memory+first;VAR(g_kexec_e,char*)=(char*)memory+first+loader->bytes;
  int sb=out.southbridge;
+ int is_baikal=((sb>>16)==ATV_SB_FAMILY_BAIKAL);  /* b322: one source of truth */
  if(!VAR(g_fw,void*)){out.rc=ATV_RC_UNSUPPORTED_FIRMWARE;goto done;}
  if(sb<0){out.rc=-103;goto done;}
  out.stage=2;
  if(save()){out.rc=-114;goto done;}
  /* The small foreground app has already released its file-backed artwork.
   * Prepare Linux now; ARM still requires an explicit display release below. */
- if((sb>>16)==ATV_SB_FAMILY_BAIKAL){kernel_path=ATV_BOOT_DIR "/bzImage-baikal";kernel_bytes=ATV_KERNEL_BAIKAL_BYTES;kernel_crc=ATV_KERNEL_BAIKAL_CRC32;}
+ if(is_baikal){kernel_path=ATV_BOOT_DIR "/bzImage-baikal";kernel_bytes=ATV_KERNEL_BAIKAL_BYTES;kernel_crc=ATV_KERNEL_BAIKAL_CRC32;}
  /* b207: resolve + load only after logging the exact HDD path Baikal/non-Baikal expects. */
  write_boot_path_note(kernel_path,"preflight_selected",0,kernel_bytes);
- out.rc=image(kernel_path,&kernel,kernel_bytes);
- if(out.rc==ATV_RC_KERNEL_MISSING||out.rc==ATV_RC_BOOT_SIZE_MISMATCH)goto done;
- if(out.rc)goto done;
- out.rc=image(ATV_BOOT_DIR "/initramfs.cpio.xz",&initrd,ATV_INITRD_BYTES);
- if(out.rc==ATV_RC_KERNEL_MISSING){out.rc=ATV_RC_INITRD_MISSING;write_boot_path_note(ATV_BOOT_DIR "/initramfs.cpio.xz","open_failed",ATV_RC_INITRD_MISSING,ATV_INITRD_BYTES);}
- if(out.rc)goto done;
+ /* b321 cut-footprint: read ONLY the kernel setup header (first page) now, so the
+  * loader can reserve the two contiguous blocks BEFORE the ~20 MiB kernel+initrd
+  * source is mapped (the hole is then sought when low RAM is least fragmented).
+  * The full kernel+initrd are mapped only after the reservation succeeds. */
+ static unsigned char hdrbuf[4096];
+ {int hf=open(kernel_path,O_RDONLY,0);
+  if(hf<0){out.rc=ATV_RC_KERNEL_MISSING;write_boot_path_note(kernel_path,"open_failed",ATV_RC_KERNEL_MISSING,kernel_bytes);goto done;}
+  ssize_t hr=read(hf,hdrbuf,sizeof(hdrbuf));close(hf);
+  if(hr<(ssize_t)sizeof(hdrbuf)){out.rc=ATV_RC_BOOT_SIZE_MISMATCH;write_boot_path_note(kernel_path,"hdr_short",ATV_RC_BOOT_SIZE_MISMATCH,kernel_bytes);goto done;}}
  int profile=atv_boot_profile_read();
  char args[1024]={0};
  out.rc=atv_boot_profile_load_cmdline(profile,args,sizeof(args));
@@ -253,13 +349,41 @@ int _main(void){
  out.rc=VAR(errno,int);if(out.rc)goto done;
  /* Capture prior hang locus before this launch overwrites the scratch PA. */
  write_early_scratch_log(memory);
- out.stage=4;save();unsigned long long start=sceKernelGetProcessTime();
  int vrams[4],nv=atv_boot_profile_vram_list(profile,atv_vram_mb_from_file(),vrams,4);
+ /* b321 cut-footprint (non-Baikal only): reserve ro_k/ro_i from the header ALONE
+  * (cmd_line sentinel ATV_BOOT_RESERVE) BEFORE mapping the 20 MiB source, so the
+  * contiguous hole is sought with nothing of ours resident. Baikal uses the b322
+  * DMEM-destination path instead (kmem_alloc_contig can't reserve on a dirty
+  * console — b321b proved a 0 MiB hole), so it skips the reservation entirely. */
+ int reserve_packed=FN(pack_kexec_args,int(*)(int,unsigned short,int))(nv>0?vrams[0]:1024,fwver,sb);
+ if(!is_baikal){
+  out.rc=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(hdrbuf,kernel_bytes,hdrbuf,ATV_INITRD_BYTES,(void*)ATV_BOOT_RESERVE,reserve_packed);
+  if(out.rc){(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);out.stage=5;save();goto done;}
+ }
+ out.rc=image(kernel_path,&kernel,kernel_bytes);
+ if(out.rc==ATV_RC_KERNEL_MISSING||out.rc==ATV_RC_BOOT_SIZE_MISMATCH)goto done;
+ if(out.rc)goto done;
+ out.rc=image(ATV_BOOT_DIR "/initramfs.cpio.xz",&initrd,ATV_INITRD_BYTES);
+ if(out.rc==ATV_RC_KERNEL_MISSING){out.rc=ATV_RC_INITRD_MISSING;write_boot_path_note(ATV_BOOT_DIR "/initramfs.cpio.xz","open_failed",ATV_RC_INITRD_MISSING,ATV_INITRD_BYTES);}
+ if(out.rc)goto done;
+ /* b322 DMEM-destination (Baikal): copy the protected-mode kernel and the initramfs
+  * into two owned Orbis direct-memory blocks and register their physical offsets.
+  * dmem_place reads setup_sects + init_size from the kernel header itself and sizes
+  * the kernel block to the full decompression workspace. The blocks stay owned+mapped
+  * through the jump, and are freed by dmem_release() on any path that returns to Orbis.
+  * A DMEM failure is a boot failure here. */
+ if(is_baikal){
+  out.rc=dmem_place(memory,kernel,kernel_bytes,initrd,ATV_INITRD_BYTES);
+  if(out.rc){(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);out.stage=5;save();goto done;}
+ }
+ out.stage=4;save();unsigned long long start=sceKernelGetProcessTime();
  int packed_vram_used=0;
  out.rc=-1;
  for(int vi=0;vi<nv;vi++){
   if(vi)(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_CANCEL,0,0,0,0);
   int packed=FN(pack_kexec_args,int(*)(int,unsigned short,int))(vrams[vi],fwver,sb);
+  /* b322: ATV_BOOT_CANCEL clears the loader's DMEM statics — re-arm before each try. */
+  if(is_baikal)(void)dmem_register(memory);
   out.rc=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(kernel,kernel_bytes,initrd,ATV_INITRD_BYTES,args,packed);
   if(!out.rc){packed_vram_used=packed;break;}
   (void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);
@@ -270,7 +394,13 @@ int _main(void){
  if(out.rc)goto done;
  out.rc=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);
  out.stage=6;save();
- if(!out.rc&&(out.report.magic!=ATV_BOOT_REPORT_MAGIC||out.report.state!=1||out.report.image_crc32!=kernel_crc||out.report.initrd_crc32!=ATV_INITRD_CRC32)){
+ /* b322 DMEM-destination: the loader never gathers the kernel body or the initrd
+  * (they are already in DMEM, which the loader cannot read), so it cannot report
+  * their CRCs — image_crc32 covers only the setup header and initrd_crc32 is 0.
+  * The app loaded the frozen pinned files itself via image() (size-checked) and
+  * copied them straight into DMEM, so the loader-report CRC gate does not apply.
+  * Skip it for the DMEM path only; the known-good path keeps the full check. */
+ if(!out.rc&&!g_dmem_ok&&(out.report.magic!=ATV_BOOT_REPORT_MAGIC||out.report.state!=1||out.report.image_crc32!=kernel_crc||out.report.initrd_crc32!=ATV_INITRD_CRC32)){
   int strict=-106;
   if(out.report.magic==ATV_BOOT_REPORT_MAGIC&&out.report.state==1&&out.report.initrd_crc32==ATV_INITRD_CRC32&&(sb>>16)==ATV_SB_FAMILY_BAIKAL){
    out.cancel_rc=ATV_RC_CRC_WARN_BAIKAL;
@@ -286,7 +416,11 @@ int _main(void){
    (void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_CANCEL,0,0,0,0);
    goto done;
   }
-  if(out.report.initrd_pa>(unsigned long long)out.report.initrd_addr_max){
+  /* b322 DMEM-destination: the initrd sits at ~8 GiB BY DESIGN (Orbis DMEM); the
+   * 64-bit source is in ext_ramdisk_image and the kernel relocates it down below
+   * initrd_addr_max itself. So this "initrd must be below the cap" guard applies
+   * only to the known-good low path, not the DMEM path. */
+  if(!g_dmem_ok&&out.report.initrd_pa>(unsigned long long)out.report.initrd_addr_max){
    out.rc=ATV_RC_INITRD_ABOVE_MAX;
    out.cancel_rc=ATV_RC_INITRD_ABOVE_MAX;
    (void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_CANCEL,0,0,0,0);
@@ -335,6 +469,9 @@ int _main(void){
  }
  out.stage=11;save();
  done:save();notice_failure();
+ /* b322: reaching done means no jump happened — release any DMEM so a failed Baikal
+  * attempt does not leak into the host process and crash the next launch at entry. */
+ dmem_release();
  /* b311: the payload only reboots after the ARM commit (stage >= 8), where Orbis is
   * already being torn down for the handoff and a black screen is the only alternative.
   * Before ARM — the never-freeze refuse (e.g. no free block -> ENOMEM at stage 4-5) and
