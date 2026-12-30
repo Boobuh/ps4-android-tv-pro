@@ -69,4 +69,12 @@ static int atv_valid_range(u64 address, u64 bytes, u64 dest, u64 workspace)
         bytes <= 0x100000000ULL - address &&
         (address + bytes <= dest || address >= dest + workspace);
 }
+/* b322 COPY-TO-LOW: a copy SOURCE at or above 4 GiB (Orbis DMEM staging) is physically
+ * disjoint from any low (<4 GiB) decompression workspace, so it is always "outside"; a
+ * low source falls through to the normal overlap check. Keeps the per-copy layout
+ * validation honest for the DMEM path without special-casing it at each call site. */
+static int atv_src_outside(u64 address, u64 bytes, u64 dest, u64 workspace)
+{
+    return address >= 0x100000000ULL || atv_valid_range(address, bytes, dest, workspace);
+}
 #endif

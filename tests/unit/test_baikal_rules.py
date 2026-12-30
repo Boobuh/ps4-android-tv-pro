@@ -1931,12 +1931,12 @@ def test_b322_dmem_closes_all_known_gaps():
 
 
 def test_b322_dmem_kernel_initrd_are_e820_ram_not_reserved():
-    """Field b322 (Boot B, 22:44): the DMEM kernel+initrd (≈8 GiB) were marked
-    E820_RESERVED, so Linux died in the decompressor before one dmesg line
-    (e820_kernel_ram=0) -> black HDMI, power-off. The DMEM path must type those
-    regions E820_RAM (the kernel executes/decompresses in place there and memblock
-    must reserve it), while the low gather path keeps RESERVED (Boot A booted that
-    way). The high/low split must use ONE source of truth for the 2 GiB line."""
+    """e820 typing must be chosen by LOAD HEIGHT, never hard-coded. Field b322 Boot B
+    proved a kernel marked E820_RESERVED at 8 GiB dies pre-decompress; so a high load
+    must be RAM. The b322 copy-to-low fix now lands the kernel LOW, where RESERVED is
+    correct (Boot A booted that way) and this predicate evaluates to RESERVED — but the
+    height-based decision must stay (defensive + single source for the 2 GiB line) so
+    any high load is typed RAM, never reserved-out of memory."""
     lb = (_KEXEC_DIR / "linux_boot.c").read_text()
     # One source of truth for the DMEM line, reused by the cap and the e820 typing.
     assert lb.count("#define ATV_HIGH_MEM_LINE") == 1, "the DMEM line must be defined once"
@@ -1953,6 +1953,38 @@ def test_b322_dmem_kernel_initrd_are_e820_ram_not_reserved():
         "the kernel window must be typed by atv_load_type"
     assert body.count("atv_load_type)") >= 2, \
         "both kernel and initrd regions must use atv_load_type"
+
+
+def test_b322_dmem_copies_to_low_not_runs_high():
+    """b322 COPY-TO-LOW (field: the DMEM kernel can't start at 8 GiB — clean handoff,
+    kernel_in_ram=1, then pre-decompress death, twice). DMEM is only a staging buffer:
+    the kernel must RUN from the low window and the copy-list copies owned-DMEM -> low
+    at jump time. The loader must NOT point the kernel at the high DMEM offset, must
+    feed the DMEM offsets into the copy-list with LOW dests via the shared add_copy
+    helper, and the jump identity map must still reach the high copy SOURCES."""
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    lb = (_KEXEC_DIR / "linux_boot.c").read_text()
+    bv = (_KEXEC_DIR / "boot-validation.h").read_text()
+    # The kernel must run LOW, never execute at the 8 GiB DMEM offset.
+    assert "kernel_dest = atv_dmem_k" not in c, \
+        "the kernel must not RUN at the DMEM offset (decompressor dies at 8 GiB)"
+    assert "kernel_dest = ATV_KERNEL_DEST" in c, "the DMEM kernel must run from the low window"
+    # The owned DMEM blocks are copy-list SOURCES; destinations are the low layout.
+    assert "add_copy(atv_dmem_k, kernel_dest" in c, "kernel: owned DMEM -> low via copy-list"
+    assert "add_copy(atv_dmem_i, initrd_dst" in c, "initrd: owned DMEM -> low via copy-list"
+    # One copy-list helper, reused by the firmware copy too (no duplicated blocks).
+    assert "static void add_copy(" in c, "a single add_copy helper must exist"
+    assert "add_copy(DM_TO_ID(firmware)" in c, "the GPU-firmware copy must reuse add_copy"
+    assert "copies[copy_count].src = DM_TO_ID(firmware)" not in c, \
+        "the firmware copy must not re-duplicate the copies[] block"
+    # High (>=4 GiB) copy sources are accepted by the per-copy layout check.
+    assert "atv_src_outside(" in c, "per-copy layout check must accept high DMEM sources"
+    assert "static int atv_src_outside(" in bv, "atv_src_outside must be defined once"
+    assert "address >= 0x100000000ULL || atv_valid_range(" in bv, \
+        "atv_src_outside: high src is disjoint, else fall through to atv_valid_range"
+    # The jump identity map must extend to the high copy SOURCES, not just the dests.
+    assert "nix_info.copies[i].src + nix_info.copies[i].len" in lb, \
+        "the identity map must reach the high DMEM copy sources so the trampoline can read them"
 
 
 def test_b322_dmem_released_on_return_to_orbis():

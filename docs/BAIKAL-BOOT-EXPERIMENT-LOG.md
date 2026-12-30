@@ -936,6 +936,23 @@ Also this build (`boot-payload.c`): `dmem_release()` frees the DMEM blocks on an
 
 **PENDING: field boot test #3.** Open risk narrows to whether the 5.4 decompressor fully handles in-place decompression at 8.4 GiB once the region is RAM. Confirmation signal next boot: `e820_kernel_ram=1 e820_initrd_ram=1` in `kexec-prep.log`, and a rewritten `bootstrap.log`/`dmesg.txt` (= `/init` reached).
 
+### b322 FIELD RESULT #3 (two clean-handoff boots): e820 fix CONFIRMED, but the kernel can't start at 8.4 GiB — pivot to COPY-TO-LOW
+
+Two boots of the e820-RAM build, both from a clean cold state. Both reached the **same clean stage 9** (`kernel_in_ram=1 initrd_in_ram=1` confirmed in `kexec-prep.log` — the e820 bug is dead), jumped, then **died before `/init`**: `dmesg.txt` never rewritten, `bootstrap.log` stayed the pre-jump placeholder, no HDMI (black/no signal), white LED hang (needed a 15 s power-button hold to recover). There is no serial, so the kernel can emit nothing pre-`/init` to say why.
+
+Conclusion: with e820 correct, the only remaining difference from the one low-RAM boot that reached Android (Boot A) is the **8.4 GiB load address**. The 5.4 decompressor does not start in place at 8.4 GiB (even with `CAN_BE_LOADED_ABOVE_4G`), and we can't rebuild the kernel here. Three placement strategies have now failed, all sharing "kernel not low": land-without-reserve (froze), DMEM+RESERVED (died), DMEM+RAM (died ×2). **Architecture questioned → pivot.**
+
+**The fix — DMEM COPY-TO-LOW (reuse the proven path, don't invent a fourth).** The loader already has a copy-list the trampoline executes at jump time, and the stock/gather path uses it to land the kernel at the historical low window `0x6000000` *after Orbis is dead* — which is why the stock loader boots dirty. Our gather path only failed because it stages into **kernel-pool** buffers (the dirty-console 0 MiB hole). So: keep the owned DMEM blocks as the **source**, but feed them into the same copy-list with **low destinations**, so the trampoline copies owned-DMEM → low RAM at jump and the kernel runs low where the decompressor works. This bypasses the kernel-pool reservation failure *and* the high-load death at once, and the big transfers never touch the kernel pool.
+
+Changes (loader only; app unchanged — it still stages into owned DMEM):
+- `kexec.c` DMEM branch: `kernel_dest`/`initrd_dst`/`dest_end` stay **low** (decoupled: initrd just above the kernel workspace), not the 8.4 GiB offsets. The staging section adds two copy-list entries `{src=atv_dmem_k→dst=kernel_dest}`, `{src=atv_dmem_i→dst=initrd_dst}` via a new shared `add_copy()` helper (the GPU-firmware copy now reuses it too — one source).
+- `boot-validation.h`: `atv_src_outside()` — a copy source ≥4 GiB is physically disjoint from the low workspace; used by the per-copy layout check so the high DMEM sources validate (low sources fall through to `atv_valid_range`, gather path unchanged).
+- `linux_boot.c`: the jump identity map (`atv_top`) now also covers the highest copy **source**, so the trampoline can read the high DMEM while writing low. Destinations are low again → `atv_load_is_high()` is false → e820 types them RESERVED (the proven Boot-A behavior); the height-based typing stays as defensive single-source.
+
+Net: the DMEM path now produces the **same low layout, boot_params and e820 as the proven gather path**, differing only in that the copy-list source is owned DMEM instead of kernel-pool pieces. Guardrail: `test_b322_dmem_copies_to_low_not_runs_high`. `ATV_BUILD_ID` stays `1.1-b320-stockl`.
+
+**PENDING: field boot test #4.** Confirmation signal: `kexec-prep.log` now shows `image_pa` back at `0x6000000` (low), and `bootstrap.log`/`dmesg.txt` get rewritten (= `/init` reached) → Android comes up. Open risk inherited from land-without-reserve: the low dest is unreserved (written at jump, Orbis dead) — if it is non-deterministic, DMA-off (`ATV_STOCK_BAIKAL_DMA_OFF`, currently 0) is the next lever.
+
 ---
 
 ## How to update this file

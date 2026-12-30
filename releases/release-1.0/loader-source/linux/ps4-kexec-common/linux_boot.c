@@ -490,6 +490,14 @@ static void cpu_quiesce_gate(void *arg)
     u64 atv_top = nix_info.dest_end;
     if (nix_info.initramfs_pa + nix_info.initramfs_size > atv_top)
         atv_top = nix_info.initramfs_pa + nix_info.initramfs_size;
+    /* b322 COPY-TO-LOW: the trampoline copies FROM the owned DMEM sources (~8 GiB) to
+     * the low destinations under THIS identity map, so it must also reach the highest
+     * copy source — not just the (now low) destinations. Low gather sources are all
+     * <4 GiB, so this leaves the known-good map clamped to 4 GiB (byte-identical). */
+    for (unsigned i = 0; i < nix_info.copy_count; i++) {
+        u64 src_end = nix_info.copies[i].src + nix_info.copies[i].len;
+        if (src_end > atv_top) atv_top = src_end;
+    }
     u64 atv_topgb = (atv_top >> 30) + 2;
     if (atv_topgb < 4) atv_topgb = 4;
     if (atv_topgb > 512) atv_topgb = 512;

@@ -212,6 +212,18 @@ static void *alloc_piece(size_t want, size_t *got)
 
 typedef int (*copyin_t)(const void *uaddr, void *kaddr, size_t len);
 
+/* b322: append one copy-list entry (src/dst are PHYSICAL, len bytes). Single source for
+ * the trampoline copy segments — used by stage() (gather pieces), the GPU-firmware
+ * prepend, and the DMEM copy-to-low placement. */
+static void add_copy(u64 src, u64 dst, u64 len)
+{
+    if (copy_count >= ATV_MAX_COPIES) return;
+    copies[copy_count].src = src;
+    copies[copy_count].dst = dst;
+    copies[copy_count].len = len;
+    copy_count++;
+}
+
 static int stage(copyin_t copyin, const u8 *user, size_t bytes, u64 dst,
                  u32 *crc, const char *what)
 {
@@ -230,16 +242,10 @@ static int stage(copyin_t copyin, const u8 *user, size_t bytes, u64 dst,
         if (err) return err;
         *crc = crc32(*crc, piece, got);
         if (!smallest_piece || got < smallest_piece) smallest_piece = got;
-        copies[copy_count].src = DM_TO_ID(piece);
-        copies[copy_count].dst = dst + done;
-        copies[copy_count].len = got;
-        kern.printf("%s p%u %zu@%llx\n", what,
-                    copy_count - first, got, copies[copy_count].src);
-        copy_count++;
+        add_copy(DM_TO_ID(piece), dst + done, got);   /* single copy-list append */
         done += got;
     }
-    kern.printf("stg %s %zu %up\n",
-                what, bytes, copy_count - first);
+    /* piece counts recorded in the ATV_BOOT_QUERY report (kernel_pieces/initrd_pieces). */
     if (what[0] == 'k') prepared.kernel_pieces = copy_count - first;
     else prepared.initrd_pieces = copy_count - first;
     return 0;
@@ -516,23 +522,24 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     int ro_i_low = 0;
     u64 ro_wsend = 0;
     if (atv_dmem_set) {
-        /* b322 DMEM-destination: the launcher already placed the protected-mode
-         * kernel at atv_dmem_k and the initramfs at atv_dmem_i in Orbis direct
-         * memory (owned pages Orbis cannot reissue). No kernel-pool reserve, no
-         * gather, no CRC — the loader's dmap does not map this RAM. Linux reads
-         * both post-jump through its own page tables (e820 high window + the
-         * extended identity map in linux_boot.c). Decompression workspace is the
-         * same post-quiesce e820 low RAM the RESERVE_IMAGE_ONLY path relies on. */
+        /* b322 DMEM COPY-TO-LOW: the launcher placed the protected-mode kernel at
+         * atv_dmem_k and the initramfs at atv_dmem_i in OWNED Orbis direct memory
+         * (high, ~8 GiB — pages Orbis cannot reissue). But the kernel decompressor
+         * cannot START at 8 GiB (field b322: clean handoff, e820 kernel_in_ram=1, then
+         * a pre-decompress death, no dmesg). So DMEM is only the staging buffer: the
+         * kernel RUNS from the historical low window exactly like the proven gather
+         * path, and the copy-list (populated in the staging section below) copies
+         * owned-DMEM -> low at jump time, when Orbis is already dead so nothing reissues
+         * the low dest. This needs NO kernel-pool reservation (the dirty-console code-12
+         * wall): the big transfers source straight from the owned DMEM, not kernel-pool
+         * pieces. kernel_dest/initrd_dst/dest_end stay LOW and decoupled (initrd just
+         * above the workspace); linux_boot.c extends the identity map to cover the high
+         * DMEM copy SOURCES so the jump trampoline can read them. */
         (void)reserve_only; (void)ro_k; (void)ro_i; (void)ro_i_low; (void)ro_wsend;
-        kernel_dest = atv_dmem_k;
-        initrd_dst  = atv_dmem_i;
-        initrd_span = atv_dmem_ispan;             /* already 2 MiB-rounded by the app */
-        dest_end    = kernel_dest + ro_wsfoot;    /* both 2 MiB-aligned already */
-        /* stage_low/high keep their low pre-#if defaults: the small staged buffers
-         * (setup header, boot_params, cmd_line) come from low RAM, and the DMEM dest
-         * is far above allocation_high, so no override is needed. No klog marker: the
-         * ATV_BOOT_QUERY report's image_pa (~8 GiB vs the known-good ~0x6000000) alone
-         * proves the loader took this path. */
+        kernel_dest = ATV_KERNEL_DEST;            /* kernel runs low — decompressor works */
+        dest_end    = kernel_dest + ro_wsfoot;    /* low decompression workspace (2 MiB-aligned) */
+        initrd_dst  = dest_end;                   /* initrd just above the workspace, disjoint, low */
+        initrd_span = atv_dmem_ispan;             /* app's 2 MiB-rounded initrd span */
     } else if (atv_ro_held) {
         /* reuse the pre-staged reservation */
         ro_k = atv_ro_k; ro_i = atv_ro_i; ro_i_low = atv_ro_i_low;
@@ -718,9 +725,8 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
             kernel_free_contig(k_hold, kernel_span);
         }
     }
-    /* kernel_dest != 0x6000000 here means the b313 relocation, b318 reclaim or b318d decouple fired. */
-    kern.printf("d %llx %llx %s%s\n", kernel_dest, dest_end,
-                dest_hold ? "held" : "nofit", decoupled ? " dc" : "");
+    /* kernel_dest != 0x6000000 here means the b313 relocation, b318 reclaim or b318d
+     * decouple fired; the exact values are in the ATV_BOOT_QUERY report (image_pa/dest_end). */
 #ifndef ATV_LAND_WITHOUT_RESERVE
 #define ATV_LAND_WITHOUT_RESERVE 0
 #endif
@@ -851,10 +857,16 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     }
 
     if (atv_dmem_set) {
-        /* b322: kernel body and initramfs already live in DMEM; no gather, no FW
-         * prepend (first DMEM build — a firmware-load miss is non-fatal to reaching
-         * /init and proves the core mechanism first). initramfs_size is the span
-         * the launcher copied; initrd_crc stays 0 (the loader cannot read DMEM). */
+        /* b322 COPY-TO-LOW: the kernel body and initramfs already live in OWNED DMEM
+         * at atv_dmem_k/atv_dmem_i. Feed them into the SAME copy-list the gather path
+         * uses, with the LOW destinations set above, so the jump trampoline copies
+         * owned-DMEM -> low RAM after Orbis is dead. No gather, no kernel-pool pieces,
+         * no FW prepend (a firmware-load miss is non-fatal to reaching /init; proven
+         * first). The kernel body is image_size-setup_bytes (what the app copied to
+         * atv_dmem_k); initrd is initramfs_size. initrd_crc stays 0 (the loader cannot
+         * read DMEM; the app verified the pinned files and its CRC gate is DMEM-skipped). */
+        add_copy(atv_dmem_k, kernel_dest, uap->image_size - setup_bytes);
+        add_copy(atv_dmem_i, initrd_dst, initramfs_size);
         firmware_size = 0;
         (void)firmware;
     } else {
@@ -884,10 +896,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     } else {
         firmware_size = err;
     }
-    copies[copy_count].src = DM_TO_ID(firmware);
-    copies[copy_count].dst = initrd_dst;
-    copies[copy_count].len = firmware_size;
-    copy_count++;
+    add_copy(DM_TO_ID(firmware), initrd_dst, firmware_size);
 
     err = stage(copyin, uap->initramfs, initramfs_size,
                 initrd_dst + firmware_size, &initrd_crc, "initramfs");
@@ -958,10 +967,13 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                  ? initrd_dst + initramfs_size <= dest_end
                  : initrd_dst + initramfs_size <= kernel_dest));
     for (unsigned i = 0; layout_ok && i < copy_count; i++) {
-        layout_ok = atv_valid_range(copies[i].src, copies[i].len, kernel_dest, workspace);
-        /* When decoupled, no staged source may overlap the separate initrd block either. */
+        /* atv_src_outside: a high (>=4 GiB, b322 DMEM) copy source is physically
+         * disjoint from any low (<4 GiB) workspace; a low source falls through to the
+         * normal overlap check, so the gather path is unchanged. */
+        layout_ok = atv_src_outside(copies[i].src, copies[i].len, kernel_dest, workspace);
+        /* When decoupled, no source may overlap the separate initrd block either. */
         if (layout_ok && decoupled)
-            layout_ok = atv_valid_range(copies[i].src, copies[i].len, initrd_dst, initrd_span);
+            layout_ok = atv_src_outside(copies[i].src, copies[i].len, initrd_dst, initrd_span);
     }
     if (!layout_ok) {
         kern.printf("badlay\n");
