@@ -1,5 +1,5 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b318-decoup"
+#define ATV_BUILD_ID "1.1-b320-stockl"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
 #define ATV_APP_VER "02.24"
 /* The system the launcher starts, as every launcher screen and launcher log line names
@@ -9,7 +9,45 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b318: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; overlay and every
+/* b320 (ACTIVE experiment, ATV_LAND_WITHOUT_RESERVE 1 + ATV_STOCK_BAIKAL_MSI 1): land-without-reserve
+ * removed the code-12 refuse (field 2026-12-30: dirty handoff now JUMPS, reaches stage 9, releases
+ * display, dies before /init); MSI-off on Baikal funcs 0-7 is now stacked on it to quiesce SATA/xHCI
+ * DMA that can corrupt the gathered kernel on dirty (the stock loader's cleanup we were missing).
+ * Details in the ATV_STOCK_BAIKAL_MSI note below. LOADER (kexec.bin) only, on the FORKED
+ * kexec runner (the one that booted Android fully at b316) — NOT the stock-loader delivery below,
+ * which is superseded. This ports the stock ps4-linux-loader's actual dirty-boot behaviour into
+ * our loader: the stock loader never asks Orbis to RESERVE its gather window — it quiesces, resets
+ * VRAM/GPU, and writes the kernel to a FIXED physical address. kexec.c's dirty-console code-12
+ * refuse is over-conservative: every staged source is confined to stage_low/high[0,1], which both
+ * EXCLUDE [ATV_KERNEL_DEST, dest_end), and the loader's control structs sit below ATV_STAGE_FLOOR,
+ * so after the secondary-CPU quiesce (Orbis dead) the fixed dest window holds only abandoned pages
+ * — gathering there is safe with NO reservation. The existing probe-success path already gathers
+ * with dest_hold==NULL and boots; this flag drops the refusal when the pre-1.1 probe window is also
+ * occupied. atv_valid_range (kexec.c:746) still PROVES source/dest disjointness and fails EINVAL
+ * (never a corrupt boot) if violated. No vram_mb dependency (universal). Default OFF => b316 loader
+ * byte-identical. Build it on the forked loader (do NOT set ATV_BUNDLE_STOCK_LOADER). ONE change vs
+ * the b316 known-good forked loader. Stamp still says "stockl" (restamp only when told).
+ * b320 (SUPERSEDED delivery): BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). DELIVERY change only — the app sends the stock
+ * ps4-linux-loader .bin (stock-loader/linux-1024mb-atv.bin, path-patched to read /data/atvtv/boot)
+ * to GoldHEN 9090 instead of the forked kexec runner. Attacks code-12 by NOT reserving one
+ * contiguous init_size block at all: the stock loader boots dirty by reclaiming a large contiguous
+ * region via VRAM/GPU reset (what our forked kexec cannot do on FreeBSD-9 Orbis, kexec.c:500), as
+ * the ps4-linux-pro "PS4 Linux" app boots Arch dirty from the same 9090 socket. Opt-in in the build
+ * (ATV_BUNDLE_STOCK_LOADER=<file>); the forked-kexec payload is byte-identical by default.
+ * Field result: the stock loader KEXEC'd dirty (Orbis FTP went down) but the bigger Android kernel
+ * EARLY-HANGS before /init under it (Arch-tuned fixed blob) — a dead end, hence the forked-loader port above.
+ * b319 (ORC-unwinder shrink) ABANDONED — UNWINDER_GUESS is EXPERT-gated and olddefconfig reverts it;
+ * the superseded note below describes that dead path:
+ * b319-OLD: KERNEL change (bzImage-baikal) + payload re-embed;
+ * loader kexec.c unchanged from b318. Attacks code-12 at its root: the contiguous block the loader
+ * must reserve IS the kernel's init_size (decompressed text+data+bss), ~38.5 MiB. Shrinks it by
+ * dropping the ORC unwinder's ~4.26 MB of pure stack-trace metadata (.orc_unwind + .orc_unwind_ip +
+ * .orc_lookup) via UNWINDER_ORC->UNWINDER_GUESS (no .text growth; oops/panic backtraces still work,
+ * less precise). A smaller contiguous need fits more fragmented memory states -> higher boot
+ * reliability. Opt-in in the build (ATV_KERNEL_SHRINK_UNWINDER=1); the proven kernel is byte-identical
+ * by default. Baseline init_size 40,333,312 B; measure the new header 0x260 after build. b318 decouple
+ * fallback stays in the loader. b318/known-good stays on the console as fallback.
+ * b318: BOOT EXPERIMENT (ATV_BOOT_EXPERIMENT=1). LOADER (kexec.bin) only; overlay and every
  * other boot file b317 byte-for-byte. THE code-12 ("no free block") fix for a fragmented/occupied
  * Orbis, even on a cold boot where GoldHEN + its BinLoader host + the Android TV app pin low RAM so
  * no single ~50 MiB (38.5 MiB init_size + ~10 MiB initrd) 2 MiB-aligned run is free. DECOUPLE: when
@@ -340,11 +378,22 @@
 /* b283: reset Marvell WLAN/BT before jump even in MINIMAL (see linux_boot.c). */
 #define ATV_WLANBT_RESET 0
 /* Stock linux-1024mb Baikal step missing from ours: MSI off on funcs 0-7 (see linux_boot.c).
- * b306 tried it: died twice from "no free block" launches, so off again (b305 loader). */
-#define ATV_STOCK_BAIKAL_MSI 0
+ * b306 tried it but BOTH deaths were "no free block"/code-12 STATE failures (confounded) — MSI-off
+ * was never tested on a real handoff. b320 land-without-reserve removed the code-12 refuse, so the
+ * dirty handoff now JUMPS (field 2026-12-30: reached stage 9, released display, died before /init —
+ * the stock-loader dirty wall). Un-quiesced SATA/xHCI DMA can corrupt the gathered kernel at
+ * [0x6000000, dest_end); the stock loader disables MSI on funcs 0-7 and we did not. Enable it now
+ * (finishes the stock-loader device-cleanup port). ON. */
+#define ATV_STOCK_BAIKAL_MSI 1
 #define ATV_MINIMAL_GPU_VRAM 1
 #define ATV_MINIMAL_GPU_SOFTRESET 0
 #define ATV_MINIMAL_GPU_SDMA_RESET 0
 #define ATV_MINIMAL_STOCK_BAIKAL 1
 #define ATV_ORBIS_GPU_CLEAR 0
 #define ATV_ORBIS_GPU_HALT 0
+/* b320: port the stock loader's "land at a fixed window, never reserve it" dirty-boot behaviour.
+ * When no Orbis reservation of the gather window is free (dirty-console code 12), gather the kernel
+ * at the fixed ATV_KERNEL_DEST anyway instead of refusing (kexec.c). Safe: staged sources + control
+ * structs are provably disjoint from the dest window and Orbis is dead at gather time; atv_valid_range
+ * still proves it and fails EINVAL on any violation. 0 => b316 loader byte-identical. */
+#define ATV_LAND_WITHOUT_RESERVE 1

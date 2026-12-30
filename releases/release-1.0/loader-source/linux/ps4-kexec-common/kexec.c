@@ -568,7 +568,36 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     /* kernel_dest != 0x6000000 here means the b313 relocation, b318 reclaim or b318d decouple fired. */
     kern.printf("ATV dest %llx..%llx %s%s\n", kernel_dest, dest_end,
                 dest_hold ? "held" : "nofit", decoupled ? " dc" : "");
+#ifndef ATV_LAND_WITHOUT_RESERVE
+#define ATV_LAND_WITHOUT_RESERVE 0
+#endif
     if (!dest_hold && !probe) {
+#if ATV_LAND_WITHOUT_RESERVE
+        /* Port of the stock ps4-linux-loader's behaviour: land the kernel at a
+         * FIXED window after quiesce, never asking Orbis to RESERVE it. The stock
+         * loader (which boots dirty every time) quiesces, resets VRAM/GPU, and
+         * writes the kernel to a fixed physical address with no OS reservation; we
+         * do the same here. When no reservation is free (the dirty-console code 12)
+         * keep the historical ATV_KERNEL_DEST window — no relocation / decouple
+         * fired, so kernel_dest is already ATV_KERNEL_DEST — and proceed.
+         *
+         * Safe WITHOUT a reservation because:
+         *   1. Every staged source is confined to stage_low/stage_high[0,1], which
+         *      both EXCLUDE [ATV_KERNEL_DEST, dest_end) (stage_high[1]=ATV_KERNEL_DEST,
+         *      stage_low[0]=dest_end), so the gather never reads a source it has
+         *      already overwritten.
+         *   2. The loader's own control structures (page tables @0x1000,
+         *      GDT/thunk/boot_params/copy-list @~0x3000) all sit below
+         *      ATV_STAGE_FLOOR (0x1000000) << ATV_KERNEL_DEST (0x6000000).
+         *   3. After the secondary-CPU quiesce Orbis is dead; the dest window can
+         *      hold only abandoned Orbis pages, never anything the handoff needs.
+         *   4. The atv_valid_range layout check below PROVES 1+2 and fails with
+         *      EINVAL (not a corrupt boot) if any piece lands inside the window.
+         * This is the SAME no-reservation gather the probe-success path already
+         * takes (and boots); the flag only drops the extra refusal when the
+         * pre-1.1 probe window is also occupied. */
+        (void)kernel_dest;  /* no log string: payload at the 1,024,241 B ceiling (rodata counts x20) */
+#else
         /* No free block and the destination is not free: arming would gather onto live
          * memory and freeze before /init. Refuse here (instantly, no stall) so the runner
          * returns to Orbis with a notice (rc 12), not a frozen or 1-fps screen; a full
@@ -576,6 +605,7 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         kern.printf("ATV refuse\n");
         err = ENOMEM;
         goto cleanup;
+#endif
     }
 
     kern.printf("sys_kexec invoked\n");

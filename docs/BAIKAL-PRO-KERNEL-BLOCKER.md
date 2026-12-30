@@ -2,6 +2,166 @@
 
 **Experiment history (builds b151–b162, FTP outcomes):** [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md).
 
+> **Era note.** Everything below the `--- EARLIER ERA ---` divider is the **6.15.4
+> kernel / `initrd_addr_max`** investigation (b151–b162). It is kept as history but is
+> **superseded**: the shipping kernel is now **neocine 5.4** (profile `android-pro-54`),
+> which *does* boot — **b316 reached Android**. The live blocker is **code 12**, below.
+
+---
+
+## ★ SOLVED (b320, 2026-12-30): ANDROID BOOTS ON A DIRTY CONSOLE — first time ever
+
+**The dirty-boot blocker is beaten.** Two loader changes together, both on the forked kexec
+(kernel+initramfs frozen, `kexec.bin` the only changed boot file):
+
+1. **`ATV_LAND_WITHOUT_RESERVE=1`** — removes the `code 12` refuse. On a fragmented console
+   the loader no longer demands an Orbis reservation of the gather window; it stages the kernel
+   in pieces and lands at the fixed `ATV_KERNEL_DEST` (0x6000000), exactly as the stock loader
+   does ("land at a fixed window, never reserve it").
+2. **`ATV_STOCK_BAIKAL_MSI=1`** — MSI-off on Baikal funcs 0-7 (the stock loader's device-cleanup
+   step we were missing). Quiesces SATA/xHCI DMA that was corrupting the gathered kernel between
+   the gather and the jump on a dirty console.
+
+**Field result 2026-12-30:** installed from a rebooted (dirty) state and **Android TV BOOTED**
+(HDMI up, launcher reachable). This is the first confirmed Android boot on a fragmented/dirty
+Orbis — every prior dirty launch died before `/init` (code 12 refuse, or the post-land DMA death).
+
+**Evolution of the fix (both needed):**
+- land-without-reserve ALONE (dirty test 1): got past code 12 — reached stage 9, released
+  display, jumped — but died before `/init` (blue-white). Proved the reservation was never the
+  boot wall; the pre-`/init` DMA corruption was.
+- land-without-reserve **+ MSI-off** (dirty test 2): booted. The MSI-off was the missing piece.
+
+b306's earlier MSI-on "failures" were both `no free block`/code-12 STATE failures (confounded) —
+MSI-off had never actually been tested on a real handoff until code 12 was gone.
+
+**Why land-without-reserve is safe (proven, not hoped):** every staged source is confined to
+`stage_low/high[0,1]`, which both EXCLUDE `[ATV_KERNEL_DEST, dest_end)`; the loader's control
+structs sit below `ATV_STAGE_FLOOR`; after the secondary-CPU quiesce Orbis is dead.
+`atv_valid_range` (kexec.c:746) still PROVES source/dest disjointness and fails `EINVAL` (never a
+corrupt boot) if violated. The pre-b310 `probe`-success path already gathered with no reservation
+and booted; the flag only drops the refusal when the probe window is also occupied.
+
+Payload 1,023,601 B (≤ 1,024,241 B ceiling; the land-no-reserve log string was trimmed for room).
+
+**Still to confirm:** repeat the dirty boot 2-3× (`preinit_deaths_nondeterministic` — one boot
+isn't full proof) and A/B a clean-state boot (no regression).
+
+## OPEN (post-boot, NOT a boot blocker): heavy app → black screen / framework hang
+
+2026-12-30: after the successful boot, launching **Instagram** (heavy, memory-hungry) led to a
+**black screen** and the console dropped off the network (adb at the DHCP-assigned IP timed out) —
+a hard framework hang needing a reboot. Likely OOM on this memory-tight console or the known
+display/`system_server` watchdog hang (see `project_display_off_hangs_system_server`). Matters for
+the MLBB goal (also heavy). Pull `dmesg`/logcat after the next such hang to confirm OOM vs watchdog.
+
+---
+
+## SOLVED BLOCKER (b313–b319): code 12 — no free contiguous block for `init_size`
+
+> **Resolved in b320** by `ATV_LAND_WITHOUT_RESERVE` (see the current-blocker section above).
+> Kept below as the full characterisation of *why* the refuse existed and why removing it is safe.
+
+**Symptom.** Launching Android fails at launcher stage 4 (`kexec_load` / prepare) with
+`error 12` (ENOMEM, "no free block"). `launcher.log`: `kernel in 0 pieces, initramfs in
+0 pieces`, `prepare_us=0`.
+
+**Root cause (fully characterised).** The loader must reserve **one physically
+contiguous, 2 MiB-aligned block** for the decompressed kernel. That block size is the
+kernel's **`init_size`** (bzImage setup header, offset **`0x260`**) — currently
+**40,333,312 B ≈ 38.5 MiB**. Usable RAM is only **~2 GiB**: `linux_boot.c`'s hardcoded
+e820/SMAP marks everything above `0x80000000` **RESERVED** (VRAM sits at 4 GiB). That
+2 GiB is fragmented and pinned at launch time by GoldHEN + the BinLoader payload host +
+the resident Android TV app, so no 38.5 MiB hole is guaranteed.
+
+Why the obvious escapes don't work:
+
+- **`M_WAITOK` reclaim** (block until a hole frees) is **banned** — it trips the code-60
+  (`ETIMEDOUT`) watchdog. Reservations are `M_NOWAIT` only; worst case is the instant
+  code-12 refuse, never a stall.
+- **Load high** (use RAM > 2 GiB): impossible — that range is e820-RESERVED.
+- **Free low RAM on demand** (`vm_page_reclaim_contig`): **does not exist.** Orbis OS is
+  **FreeBSD 9.0**; `vm_page_reclaim_contig` is a FreeBSD **10.0** addition. No PS4 scene
+  offset DB has it; `magic.h` has no `kern_off` for it. The active-reclaim path in
+  `kexec.c` is compiled out (`ATV_ENABLE_RECLAIM 0`) and is permanently dormant.
+- **App's own memory**: the launcher UI's only direct-memory block is the 8 MiB
+  framebuffer (`installer-ui.c MEMORY_BYTES`) — far short of 38.5 MiB, and it is not
+  released until after prepare anyway.
+
+**This is a reliability problem, not a hard wall.** b316 booted Android from a *clean
+cold* state (a 38.5 MiB hole existed). code 12 appears when memory is fragmented. Two
+independent mitigations:
+
+1. **b318 — decouple** (loader, `kexec.c`): when the one coupled ~50 MiB block can't be
+   reserved, reserve the kernel (38.5 MiB) and initrd (~10 MiB) as **two** separate
+   2 MiB-aligned `M_NOWAIT` blocks. Shipped; **field-failed** — only removed the ~10 MiB
+   initrd from the ask; the 38.5 MiB kernel block is still the binding constraint.
+2. **b319 — shrink `init_size`** (kernel): make the contiguous requirement smaller so it
+   fits more fragmented states. See next section.
+
+### Shrinking `init_size` (b319+)
+
+`init_size = max(ZO_INIT_SIZE, VO_INIT_SIZE)`, dominated by **`VO_INIT_SIZE` = the
+decompressed kernel** (text + data + bss). Measured on the shipping vmlinux (~34.5 MB):
+
+| Section | Size | Note |
+|---------|------|------|
+| `.text` | 18.9 MB | the bulk; mostly display-critical (amdgpu/DC) |
+| `.rodata` | 6.65 MB | |
+| **`.orc_unwind` + `.orc_unwind_ip` + `.orc_lookup`** | **~4.26 MB** | **ORC unwinder metadata — zero runtime function** |
+| `.bss` | 1.99 MB | incl. `amd_ucode_patch` 768 KB (AMD microcode buffer) |
+| `.data` | 0.87 MB | |
+
+Levers found, highest-confidence first:
+
+- **`UNWINDER_ORC → UNWINDER_GUESS`** — removes the full **~4.26 MB** of ORC metadata.
+  **No `.text` growth** (frame pointers stay off), oops/panic backtraces still work (less
+  precise). Nothing selects ORC (no `LIVEPATCH`). **This is b319.**
+- `MICROCODE_AMD=n` — frees the 768 KB `amd_ucode_patch` bss (Orbis already applies CPU
+  microcode; it persists across the kexec). Candidate for a later build.
+- Unused crypto (`TWOFISH_*`), `DEBUG_BUGVERBOSE` (`__bug_table` 140 KB) — small.
+
+**Dead end, ruled out without a build:** switching the compressor (XZ→gzip/lz4) saves
+nothing — this kernel's `BOOT_HEAP_SIZE` is already the minimal `0x10000` (64 KiB) for XZ;
+only `BZIP2` gets the 4 MiB heap (`arch/x86/include/asm/boot.h`).
+
+### How the kernel is actually built (important — two paths)
+
+The **shipping** Baikal kernel is **neocine 5.4**, built by
+`scripts/android-tv-kernel-neocine-android-build.sh` (self-spawns its own amd64 Docker):
+
+- Inputs come from the **sibling `ps4-linux-pro`** checkout: kernel tree
+  `build/neocine-mts/kernel`, base config
+  `downloads/ps4-linux-baikal/config-neocine-1.1-mts`, `ps4_gbe` driver, EXTRA_FIRMWARE.
+- It copies `base.config` → `.config`, applies Android `scripts/config --enable/--disable`
+  tweaks (binder, quota, cpusets, iptables, SELinux, ION, amdgpu/DC, …), runs
+  `make olddefconfig`, then builds. Output → `build/neocine-android/out/bzImage`, then a
+  **manual** copy to `build/android-tv-assets/bzImage-baikal`.
+- **Pinned-config gate** (`PIN`, default **0**): when `ATV_NEOCINE_PIN=1`, a Python gate
+  fails the build if *any* base symbol changes — this is how the proven config is frozen.
+  A config experiment runs with `PIN=0`.
+- The b319 unwinder change is gated behind **`ATV_KERNEL_SHRINK_UNWINDER=1`**, so the
+  default build stays **byte-identical** to the proven kernel (single source of truth;
+  announced boot experiment).
+
+Not this path:
+- `scripts/android-tv-build-live.sh kernel` → `android-tv-kernel-docker-run.sh` →
+  `android-tv-kernel-baikal-build.sh` builds the **6.15** kernel, which is **not shipped**.
+  Don't use it to change the shipping kernel.
+- `releases/release-1.0/kernel/baikal/config-neocine-1.1-mts-android.b273` is a **dead
+  reference snapshot** — not consumed by any build (only mentioned in
+  `docs/BAIKAL-CLEARLY-BREAKS.md`). Editing it changes nothing.
+
+**Loader/payload-only build** (kernel frozen), used for b317/b318:
+`ATV_BOOT_PROFILE=android-pro-54 ATV_KERNEL_ART=$PWD/$ATV_KNOWN_GOOD_KERNEL
+ATV_SKIP_INITRAMFS_REPACK=1 ATV_BOOT_EXPERIMENT=1 bash scripts/android-tv-build-live.sh
+release`. The payload `#include`s **all 20** firmware loader blobs, so loader *code*
+growth counts **×20**; the payload must stay ≤ **1,024,241 B**.
+
+---
+
+## --- EARLIER ERA (6.15.4 kernel, `initrd_addr_max`; superseded) ---
+
 ## Proven on FTP (b151+)
 
 | Layer | Status |
