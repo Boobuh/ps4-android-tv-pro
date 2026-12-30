@@ -790,6 +790,52 @@ After install + one app open + one boot attempt + **reboot to Orbis**:
 **Upstream source:** [feeRnt/ps4-linux-12xx](https://github.com/feeRnt/ps4-linux-12xx) `v5.4.247__neocine-1.1` (CUH-7216B tested). This repo has **no** in-tree feeRnt build pipeline yet.
 
 
+## ROOT-CAUSE DISCOVERY (2026-12-30) — why linux-pro boots dirty and we don't: the *reservation size*, not the quiesce
+
+**Status: strong hypothesis, source- + header-grounded, NOT yet hardware-confirmed.** It is derived by reading the proven upstream handoff and the shipping bzImage header; the confirming test is the port in "The fix" below. Treat as the leading theory, not a settled fact, until a dirty-boot A/B passes.
+
+### The discovery
+
+The stock ps4-linux-loader (which boots dirty **every** time) reserves from Orbis only the **~9 MB compressed kernel image**, jumps to it, and lets the **relocatable** kernel allocate its big `init_size` decompression workspace **itself**, from e820-usable RAM, **after the kexec jump** — when Orbis is dead and all low RAM is one contiguous free region. It never asks a live, fragmented Orbis for a big contiguous block.
+
+Our fork instead **pins** the kernel at a fixed base (`ATV_KERNEL_DEST = 0x06000000`) and reserves the full **38.46 MB `init_size`** there for **in-place** decompression — *while Orbis is still alive and fragmented*. That 38.46 MB reservation is what fails on a dirty console (code 12), which forced `ATV_LAND_WITHOUT_RESERVE` (gather into an **unreserved** fixed window), which lands on possibly-live/DMA'd pages → the **non-deterministic pre-/init freeze**.
+
+**Fragmentation is an Orbis-live-time concept only.** After the jump, the kernel owns raw RAM per the e820 map; there is no allocator, no fragmentation — a 38.46 MB run inside the hard-coded `0x700000..~2 GB` usable region is trivially found. Upstream exploits this; our fork does the big placement at the one moment it is hardest (Orbis alive + fragmented).
+
+### Evidence
+
+**Upstream handoff** (`fail0verflow/ps4-kexec`, common ancestor of the v25.1 Baikal loader; ps4-linux-pro ships the prebuilt v25.1 blob, `kexec-build.json` → `ps4-linux/ps4-linux-loader@f70f43a6`, 32,292 B/fw; our fork 34,984 B):
+- `sys_kexec`: `image = kernel_alloc_contig(uap->image_size)` — reserves only the **compressed** image; `initramfs = kernel_alloc_contig(initramfs_size + FW)`. No `init_size` reservation anywhere.
+- `linux_boot.c` jump: `((jmp_to_linux_t)thunk_copy)(DM_TO_ID(nix_info.linux_image), …)` — runs the kernel **in place** at its reserved buffer's physical address; `shdr->ramdisk_image = DM_TO_ID(nix_info.initramfs)` leaves the initrd in its reserved buffer. **No fixed window, no scatter-gather, no `init_size` reservation.**
+- CPU rendezvous (`smp_rendezvous(barrier, cpu_quiesce_gate, barrier)`) parks every AP before the jump — present in BOTH upstream and our fork, so *not* the differentiator.
+
+**Shipping `bzImage-baikal` setup_header** (`build/android-tv-assets-repacked/bzImage-baikal`, 9,606,656 B):
+
+| field | value | meaning |
+|---|---|---|
+| file / `image_size` | 9,606,656 B (**9.16 MB**) | compressed — this is all upstream reserves |
+| `init_size` @0x260 | 40,333,312 B (**38.46 MB**) | decompression workspace — kernel self-allocates post-jump |
+| `relocatable_kernel` @0x234 | **1** | may run at any ≥2 MB-aligned base |
+| `pref_address` @0x258 | 0x1000000 (16 MB) | decompressor's preferred output |
+| `min_alignment` @0x235 | 21 → **2 MB** | legal start granularity |
+| `kernel_alignment` @0x230 | 16 MB | *preferred* (not required) |
+| `initrd_addr_max` @0x22c | 0x7fffffff (2 GB) | initrd must stay < 2 GB |
+
+**Our fork's divergence** (`boot-validation.h` `atv_boot_layout`): `initrd_dst = ATV_KERNEL_DEST + init_size (align 2 MB)`, `dest_end = initrd_dst + initrd_bytes` → the gather/reserve window spans the full 38.46 MB `init_size` + initrd at a fixed 0x06000000 base, for in-place decompression. `kexec.c` reserves `dest_span` (= that 38.46 MB+), which is the code-12 driver.
+
+### Why earlier directions missed this
+The investigation had been framed as "we need a 38.46 MB contiguous hole on a dirty console" and chased ways to *get* one (high-RAM load, vm_page_reclaim_contig, init_size shrink, GPU/VRAM reclaim, land-without-reserve). The real answer is that **we should not be asking Orbis for that hole at all** — the relocatable kernel makes it for itself after the jump, exactly as the stock loader relies on. Our quiesce already matches stock (rendezvous + IOMMU off + MSI off funcs 0-7 + GPU/VRAM reset); the gap is purely the **placement/reservation model**, not the device cleanup. (`wlanbt(2)` is still gated off under `ATV_MINIMAL_BOOT`; stock calls it — a separate, smaller divergence.)
+
+### The fix (to be built + A/B tested)
+Port the upstream model: reserve **only** the compressed image (~9.16 MB) + the initramfs (~13.5 MB) as their own blocks (both reservable on a dirty console, where 38.46 MB is not), hand the kernel a correct e820 (low RAM usable) and `ramdisk_image`/`ramdisk_size`, and jump letting the **relocatable** kernel decompress its `init_size` workspace into the now-free e820 RAM — **no fixed 0x06000000 window, no `init_size` reservation, no `ATV_LAND_WITHOUT_RESERVE`.** Expected to clear code-12 *and* the non-determinism together, because the only block reserved while Orbis is alive is small, and it is Orbis-reserved (DMA-free) rather than an unreserved fixed window.
+
+**Ruled out this session (all froze, pure/blue-white light, pre-/init — symptom-level patches on the unreserved landing, now explained by the above):**
+- **DMA-off** (clear PCI Bus-Master-Enable on Baikal funcs 0-7) — the GPU/APU is not a Baikal func, so its DMA was never stopped; froze.
+- **CMOS checkpoint** (RTC ports 0x70/0x71) — PS4 Baikal APU has no battery-backed cell there (magic never read back, twice); froze/garbage.
+- **e820-reserve** of the gathered kernel/initrd ranges (SMAP_TYPE_RESERVED) — marking them reserved to the kernel does not stop pre-jump live/DMA occupancy; froze.
+
+---
+
 ## How to update this file
 
 1. Bump `ATV_BUILD_ID` and ship PKG → add a **table row** with kernel CRC from `boot-inputs.h`.
