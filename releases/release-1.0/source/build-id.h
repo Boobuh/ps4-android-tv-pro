@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b330-memmap"
+#define ATV_BUILD_ID "1.1-b331-lwrmsi"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.25"
+#define ATV_APP_VER "02.26"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,25 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b330 (restamped at the user's request, "1.1-b330-memmap", SFO 02.25): FULL LOW-RAM FREE MAP
+/* b331 (restamped at the user's request, "1.1-b331-lwrmsi", SFO 02.26): REVERT TO LAND-WITHOUT-RESERVE
+ * + MSI — the ONLY config that has ever booted Android on a DIRTY console. b330's field free-map
+ * proved reserve-image-only is 0% on dirty: there is NO 2 MiB-aligned block anywhere in [0,2GiB]
+ * (FreeMap all dots), so it can never reserve its ~9 MiB image block and no image shrink helps.
+ * reserve-image-only was chosen because it boots CLEAN 100% and avoids the fixed-window freeze, but
+ * the goal is DIRTY boot and it is 0% there. land-without-reserve stages the kernel in <=2 MiB crumbs
+ * (alloc_piece halves down to 64 KiB, so it fits the sub-2 MiB-fragmented dirty pool) and lands at the
+ * fixed 0x6000000 window after Orbis is dead — reaching the jump on essentially every dirty open. It
+ * booted Android once dirty at b320 (dmesg /init at 14.6s) and froze the next two (non-deterministic
+ * ~1/3): the fixed window can collide with a live page/DMA target. DMA-off is kept OFF — it was field-
+ * tested on this path (b320 follow-up) and made it WORSE (froze, never booted). So b331 = the exact
+ * b320 config (ATV_LAND_WITHOUT_RESERVE 1 + ATV_STOCK_BAIKAL_MSI 1, DMA-off 0), the best available
+ * dirty-boot probability, re-shipped after the reserve-image-only detour (b320r..b330) was proven a
+ * dead end by its own free-map. NON-DETERMINISTIC: expect ~1-in-3; re-open from the current state
+ * (no power-cycle) a few times. NOT a guaranteed fix — the deterministic fix needs UART observability
+ * of the post-jump freeze (boot-control.h: no software checkpoint survives the cold recovery on this
+ * Baikal), which this console lacks. LOADER (kexec.bin) only; kernel + initramfs frozen.
+ *
+ * b330 (restamped at the user's request, "1.1-b330-memmap", SFO 02.25): FULL LOW-RAM FREE MAP
  * diagnostic. Root cause is now proven to be block SIZE, not the loader/quiesce: the Baikal
  * quiesce (disableMSI/GPU/IOMMU) runs in linux_boot.c at JUMP time, AFTER the kmem_alloc_contig
  * reserve, so code-12 (a prepare-phase reserve failure) cannot be helped by replicating the
@@ -422,7 +440,7 @@
  * SUPERSEDED by ATV_RESERVE_IMAGE_ONLY (below): land-without-reserve booted dirty ONCE then froze
  * repeatedly (non-deterministic) — the kernel ran in the FIXED 0x6000000 window, which on a dirty
  * console can collide with a live page/DMA target. OFF now. */
-#define ATV_LAND_WITHOUT_RESERVE 0  /* loader-cflag */
+#define ATV_LAND_WITHOUT_RESERVE 1  /* loader-cflag */  /* b331: ON — the ONLY config that ever booted dirty */
 /* b320r (ACTIVE): the FAITHFUL port of the stock ps4-linux-loader's dirty-boot model
  * (root cause 2026-12-30, docs/BAIKAL-BOOT-EXPERIMENT-LOG.md "ROOT-CAUSE DISCOVERY").
  * The stock loader boots dirty EVERY time because it reserves only the ~9 MiB COMPRESSED
@@ -440,4 +458,4 @@
  * Orbis-placed block instead of the fixed 0x6000000 window (attacks the non-determinism).
  * ONE change vs the b320 land-without-reserve build. Stamp stays "stockl" (restamp only when
  * told). 0 => fall back to the b313+ reserve/relocate/decouple/land-without-reserve cascade. */
-#define ATV_RESERVE_IMAGE_ONLY 1  /* loader-cflag */
+#define ATV_RESERVE_IMAGE_ONLY 0  /* loader-cflag */  /* b331: OFF — proven 0% on dirty (b330 FreeMap: no >=2 MiB hole anywhere) */
