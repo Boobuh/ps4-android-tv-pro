@@ -318,20 +318,24 @@ static int fail_hold_detail(const char *message,const char *explanation,int code
 static void log_memory(void){
  struct atv_boot_report r;char line[512];
  if(pread(resultfd,&r,sizeof(r),sizeof(struct atv_launch_status))!=(ssize_t)sizeof(r)||!r.old_method)return;
- /* b326: old_method encodes two probes — low window (1=free,2=none) + 2 when a
-  * page-aligned image-sized block is free in the 5-10 GiB high RAM. So:
-  * 1 low-only, 2 none, 3 low+high, 4 high-only. The HIGH bit answers whether
-  * kmem_alloc_contig can grab the high RAM the b324 e820 showed (klog could not tell). */
- int lo_free=(r.old_method==1||r.old_method==3);
- int hi_free=(r.old_method>=3);
+ /* b330: old_method carries the low-window probe only (1 = a block fitting the image is
+  * free, 2 = none). The b326 high-RAM bit was RETIRED — the 5-10 GiB RAM is field-confirmed
+  * not pool-allocatable (project_high_ram_not_pool_allocatable); the FreeMap below now shows
+  * the whole low picture, far more than the single high bit ever did. */
+ int lo_free=(r.old_method==1);
  /* b329: smallest_piece now carries the swept LARGEST free contiguous low block (bytes),
   * 4..13 MiB in 1 MiB steps — the ceiling Android's ~9.16 MiB image must shrink under
   * (ps4-linux-pro's 7.45 MiB image boots dirty). 0 = nothing >=4 MiB free. */
- snprintf(line,sizeof(line),"Memory: kernel in %u pieces, initramfs in %u pieces. LARGEST free low block: %u KB (Android image=9381 KB must fit under this; ps4-linux-pro image=7633 KB boots dirty). Low image block: %s. High 5-10GiB block: %s\n",
+ snprintf(line,sizeof(line),"Memory: kernel in %u pieces, initramfs in %u pieces. LARGEST free low block: %u KB (Android image=9381 KB must fit under this; ps4-linux-pro image=7633 KB boots dirty). Low image block: %s\n",
   r.kernel_pieces,r.initrd_pieces,r.smallest_piece/1024,
-  lo_free?"fits":"no free block (code 12 if staging also fails)",
-  hi_free?"FREE (high placement viable)":"none (high RAM not pool-allocatable)");
+  lo_free?"fits":"no free block (code 12 if staging also fails)");
  marker(line);
+ /* b330: render the full low-RAM free map carried in image_crc32 — 32 bands x 64 MiB
+  * over [0,2GiB]; '#' = a >=2 MiB block is allocatable in that band, '.' = wired/none.
+  * Band 0 covers 0-64 MiB (probed from 16 MiB up). This shows WHERE the holes are. */
+ {char mapstr[33];unsigned bm=r.image_crc32;for(int b=0;b<32;b++)mapstr[b]=(bm&(1u<<b))?'#':'.';mapstr[32]=0;
+  snprintf(line,sizeof(line),"FreeMap [0..2GiB], 64MiB bands, #=has>=2MiB free (band0 from 16MiB): %s\n",mapstr);
+  marker(line);}
 }
 static void log_kexec_prepared(void){
  struct atv_boot_report r;char line[512];

@@ -1,7 +1,7 @@
 /* Written to logs/launcher.log and passed to Linux as androidtv.boot_id. */
-#define ATV_BUILD_ID "1.1-b320-stockl"
+#define ATV_BUILD_ID "1.1-b330-memmap"
 /* Orbis Library tile version (param.sfo APP_VER/VERSION, max 8). Not ATV_BUILD_ID. */
-#define ATV_APP_VER "02.24"
+#define ATV_APP_VER "02.25"
 /* The system the launcher starts, as every launcher screen and launcher log line names
  * it (user 2026-12-27: "Android TV 13" or "Android TV", never "Linux"). The one source
  * of the name. Kept as they are: the legacy marker the launcher searches for in old logs
@@ -9,7 +9,19 @@
  * payload's own text (a boot file). */
 #define ATV_OS_NAME "Android TV"
 #define ATV_OS_FULL "Android TV 13"
-/* b320 (ACTIVE experiment, ATV_LAND_WITHOUT_RESERVE 1 + ATV_STOCK_BAIKAL_MSI 1): land-without-reserve
+/* b330 (restamped at the user's request, "1.1-b330-memmap", SFO 02.25): FULL LOW-RAM FREE MAP
+ * diagnostic. Root cause is now proven to be block SIZE, not the loader/quiesce: the Baikal
+ * quiesce (disableMSI/GPU/IOMMU) runs in linux_boot.c at JUMP time, AFTER the kmem_alloc_contig
+ * reserve, so code-12 (a prepare-phase reserve failure) cannot be helped by replicating the
+ * stock loader's device cleanup. ps4-linux-pro boots dirty with a 7.45 MiB image + 6.6 MiB initrd;
+ * our Android is 9.16 MiB + 9.72 MiB (both bigger), so its blocks do not fit the holes a dirty pool
+ * leaves (b328: no 9.6 MiB block). b329 swept the WRONG window (from ~134 MiB) and misread 0 KB;
+ * b330 fixes the floor to ATV_STAGE_FLOOR (16 MiB, the real ro_k floor) AND builds a full free map:
+ * 32 bands x 64 MiB across [0,2GiB] (carried in the report's image_crc32) plus the largest free
+ * contiguous block (smallest_piece), both rendered to launcher.log. One boot test then shows WHERE
+ * the free holes are and how far the Android image must shrink to fit — so we never probe the wrong
+ * window again. LOADER (kexec.c) + launcher (boot-stage.c) only; reserve-image-only path unchanged.
+ * b320 (ACTIVE experiment, ATV_LAND_WITHOUT_RESERVE 1 + ATV_STOCK_BAIKAL_MSI 1): land-without-reserve
  * removed the code-12 refuse (field 2026-12-30: dirty handoff now JUMPS, reaches stage 9, releases
  * display, dies before /init); MSI-off on Baikal funcs 0-7 is now stacked on it to quiesce SATA/xHCI
  * DMA that can corrupt the gathered kernel on dirty (the stock loader's cleanup we were missing).

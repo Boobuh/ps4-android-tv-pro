@@ -449,7 +449,11 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     // Diagnostic only: would the pre-1.1 loader's single kernel block have
     // been available? Taken from the same window it used, then released
     // straight away so staging sees the same memory.
-    u64 lo_win = (ATV_KERNEL_DEST + header.init_size + 0x3fff) & ~0x3fffULL;
+    /* b330: measure the ACTUAL ro_k reserve window [ATV_STAGE_FLOOR, allocation_high]
+     * (16 MiB .. ~2 GiB). b329 mistakenly swept from ATV_KERNEL_DEST+init_size (~134 MiB)
+     * and read 0 KB — it missed the 16..134 MiB band where the ps4-linux-pro 7.45 MiB
+     * block lives. ATV_STAGE_FLOOR is exactly the floor ro_k uses at line ~580. */
+    u64 lo_win = ATV_STAGE_FLOOR;
     /* b329: sweep the low window for the LARGEST free contiguous block (1 MiB steps,
      * 4..13 MiB), recorded in smallest_piece (bytes) on the HDD report. This quantifies
      * how far Android's ~9.16 MiB image must shrink toward the ps4-linux-pro 7.45 MiB
@@ -459,28 +463,33 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         if (kernel_probe_contig(sz, lo_win, allocation_high)) sweep_best = sz; else break;
     }
     prepared.smallest_piece = (unsigned)sweep_best;
+    /* b330: FULL low-RAM free map — 32 bands of 64 MiB each across [0, 2 GiB]; bit b set
+     * if a >=2 MiB block is allocatable in band b (floored at ATV_STAGE_FLOOR). Carried in
+     * image_crc32 (unused on a failed reserve); the app renders it as a visual map so we
+     * see WHERE the free holes are and never again probe the wrong window. */
+    unsigned bandmap = 0;
+    for (int b = 0; b < 32; b++) {
+        u64 blo = b ? ((u64)b << 26) : ATV_STAGE_FLOOR;   /* band0 floored to 16 MiB */
+        if (kernel_probe_contig(0x200000ULL, blo, (u64)(b + 1) << 26)) bandmap |= (1u << b);
+    }
+    prepared.image_crc32 = bandmap;
     int probe = (sweep_best >= uap->image_size);
-    /* b326 HIGH-RAM PROBE routed to the HDD (readable, unlike klog). b325 placed the
-     * kernel high-first and REGRESSED the clean boot (cold-state code 12 where b316 booted
-     * low), and the ro_k/ro_i failure bits only go to klog, so we could not tell whether
-     * the 5-10 GiB RAM the b324 e820 showed is even pool-allocatable. Probe it READ-ONLY
-     * (page-aligned, freed at once) and fold the result into old_method — the one memory
-     * diagnostic the app writes to launcher.log even on code 12 (log_memory in
-     * boot-stage.c). old_method = (low hole ? 1 : 2) + (high hole ? 2 : 0): 1 low-only,
-     * 2 none, 3 low+high, 4 high-only. Placement stays the PROVEN low path (the b325
-     * high-first placement is reverted below) so the clean boot is restored; this build
-     * only MEASURES whether chasing high RAM is viable. */
-#ifndef ATV_KERNEL_HI_CAP
-#define ATV_KERNEL_HI_CAP 0x260000000ULL   /* ~9.5 GiB: inside the b324 e820's 5-10 GiB RAM block */
-#endif
-    int hiprobe = kernel_probe_contig(uap->image_size, allocation_high, ATV_KERNEL_HI_CAP);
-    prepared.old_method = (probe ? 1 : 2) + (hiprobe ? 2 : 0);
+    /* b330: the b326 HIGH-RAM probe is RETIRED. It field-confirmed (2026-12-31) that the
+     * 5-10 GiB RAM the b324 e820 shows is NOT pool-allocatable by kmem_alloc_contig (Orbis
+     * keeps it for GPU/direct-memory), so high kernel placement is a dead end — see
+     * project_high_ram_not_pool_allocatable and BAIKAL-PRO-KERNEL-BLOCKER. Its probe call +
+     * 64-bit cap constant (x20 blobs) is reclaimed for the payload ceiling, which the b330
+     * 32-band free map above needed; that map carries far more than its single high bit.
+     * old_method now = low window only (1 = a block fitting the image is free, 2 = none). */
+    prepared.old_method = probe ? 1 : 2;
     /* b321b hole-probe retired at b322: it field-measured the largest 2 MiB-aligned
      * kernel-pool hole as 0 MiB on a dirty console, which is what sent us to the
      * DMEM-destination path — which never reserves from the kernel pool, so the
      * probe no longer informs anything and its code/string (x20 blobs) is reclaimed
      * for the ceiling. See docs/BAIKAL-BOOT-EXPERIMENT-LOG.md b321b/b322. */
-    kern.printf("lay\n");  /* layout in the report struct (ATV_BOOT_QUERY) */
+    /* b330: the "lay\n" klog marker is dropped — the layout it announced is already in the
+     * report struct the app reads from the HDD (ATV_BOOT_QUERY); its string+call (x20 blobs)
+     * is reclaimed for the payload ceiling the 32-band free map needed. */
 
     /* b310/b312: reserve the gather destination [ATV_KERNEL_DEST, dest_end) up front.
      * The transition stub copies the kernel there after Orbis is gone; if Orbis still
@@ -618,7 +627,8 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         stage_low[1]  = ATV_STAGE_FLOOR;
         stage_high[1] = kernel_dest;
     }
-    kern.printf("rok\n");  /* reserve detail in the report struct */
+    /* b330: "rok\n" klog marker dropped — reserve detail is in the HDD report struct;
+     * string+call (x20) reclaimed for the payload ceiling (b330 free map). */
     }
 #else
     u64 dest_span = dest_end - ATV_KERNEL_DEST;
@@ -969,7 +979,8 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
                  copies, copy_count, kernel_dest, dest_end);
 
     prepare_boot_params(bp, image);
-    kern.printf("v\n");  /* vram/e820/initrd_addr_max in the report struct */
+    /* b330: "v\n" klog marker dropped — vram/e820/initrd_addr_max are in the HDD report
+     * struct; string+call (x20) reclaimed for the payload ceiling (b330 free map). */
     if (kern.gpu_devid_is_9924 && kern.gpu_devid_is_9924())
         kern.printf("gpu9924\n");
     else

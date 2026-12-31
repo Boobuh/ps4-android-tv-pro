@@ -792,6 +792,25 @@
    "follows": [
     "b321b-kernel-pool-hole-is-zero"
    ]
+  },
+  {
+   "id": "b327-b330-image-size-is-the-wall",
+   "label": "b327-b330: the app is NOT the fragmenter; dirty code 12 is an IMAGE-SIZE wall (Android 9.16+9.72 MiB vs ps4-linux-pro 7.45+6.6 MiB); b330 ships a corrected full free-map",
+   "date": "2026-12-31",
+   "status": "field-confirmed-app-exonerated; b330-memmap-built-pending-field",
+   "summary": "Four builds chased dirty-console code 12 (prepare-phase kmem_alloc_contig reserve refuse, BEFORE any quiesce) from the app side, then pivoted the diagnosis to image size. All four field-returned code 12; what each PROVED matters. FRAMING: the Baikal quiesce (disableMSI funcs 0-7, GPU reset, IOMMU, VRAM) lives in linux_boot.c and runs at JUMP time, AFTER the reserve; code 12 happens BEFORE any quiesce, so porting the stock loader's quiesce/code cannot change whether the reserve finds a hole. b327: enabled the b321 cut-footprint pre-reserve for Baikal (reserve image-only ro_k before mapping the 20 MiB source, gated !is_baikal||!ATV_BOOT_DMEM). FIELD code 12 (#38), no regression, no win. b328 (DECISIVE - app exonerated): the launcher releases its display + 8 MiB framebuffer at stage 2 (lightest resident footprint) and acks via atv_launch_control.reserved; the payload waits for the ack then runs a pre-map kexec_load probe BEFORE mapping the 20 MiB source. FIELD code 12 (#39, premap_reserve_fail rc=2) - with display gone, framebuffer freed, source not yet mapped, STILL no 9.6 MiB low hole. The 8 MiB framebuffer is Orbis DMEM (high GPU pool), NOT the low FreeBSD kernel pool kmem_alloc_contig draws from; low-pool fragmentation is owned by GoldHEN + the BinLoader host + Orbis, never our app. Making the launcher behave like ps4-linux-pro's loader cannot free a block the app never held. b329: largest-free-block sweep in kexec.c. FIELD code 12 (#40) but read 0 KB - MEASUREMENT BUG: swept from floor ATV_KERNEL_DEST+init_size ~134 MiB instead of the real reserve floor ATV_STAGE_FLOOR=16 MiB (ro_k search is [ATV_STAGE_FLOOR, ro_kcap], kexec.c:580), missing the 16-134 MiB band. b330 (corrected full free-map): u64 lo_win=ATV_STAGE_FLOOR fixes the window, sweeps 4->13 MiB for the largest block in the RIGHT window, AND builds a full 32-band free bitmap across [0,2 GiB] (64 MiB bands, '#'=has>=2 MiB free, reported via repurposed image_crc32 and rendered as a FreeMap[...] string in boot-stage.c log_memory) - measures WHERE the holes are and HOW FAR the image must shrink so the b329 mistake cannot recur. Restamped 1.1-b330-memmap (15 chars) / ATV_APP_VER 02.25. ROOT CAUSE stated plainly: the lever is SIZE, not the loader. ps4-linux-pro -cec boots dirty 100% with bzImage 7,816,704 B (7.45 MiB) + initramfs 6.6 MiB; our Android bzImage-baikal 9,606,656 B (9.16 MiB) + initramfs.cpio.xz 10,191,400 B (9.72 MiB) - both bigger, don't fit the dirty pool holes. Both use XZ at offset 18153 (compression is not the difference); Android's kernel is genuinely ~1.8 MB bigger (binder, netfilter, USB-ethernet, 48 config =y additions). NEXT LEVER after the b330 map: shrink the Android kernel's built-ins toward linux's 7.45 MiB (drop non-essential =y to =n, NOT modularize - that inflates the frozen initrd T23), then slim the frozen initrd. Guardrails: test_b327_baikal_pre_reserves_before_mapping_when_dmem_off, test_b328_launcher_teardown_before_reserve_and_premap_probe, test_b329_largest_free_block_sweep (extended with b330 asserts). CORRECTS project_kernel_shrink_not_the_lever (size IS the lever for the dirty reserve).",
+   "files": [
+    "releases/release-1.0/source/boot-payload.c",
+    "releases/release-1.0/source/boot-stage.c",
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/source/build-id.h",
+    "tests/unit/test_baikal_rules.py",
+    "docs/BAIKAL-PRO-KERNEL-BLOCKER.md",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "b322-dmem-destination-fix"
+   ]
   }
  ]
 }

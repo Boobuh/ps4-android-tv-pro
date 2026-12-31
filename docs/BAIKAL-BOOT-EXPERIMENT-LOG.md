@@ -955,6 +955,74 @@ Net: the DMEM path now produces the **same low layout, boot_params and e820 as t
 
 ---
 
+## b327–b330 (2026-12-31) — the app is NOT the fragmenter; the wall is IMAGE SIZE
+
+Four builds chased the dirty-console **code 12** (prepare-phase reserve refuse, *before* any
+quiesce) from the app side, then pivoted the diagnosis to image size. All four field-tested on a
+dirty console; all four returned code 12. What each one *proved* matters more than the failure.
+
+**Framing (why loader-porting can't help the reserve).** The Baikal quiesce (disableMSI funcs
+0-7, GPU reset, IOMMU, VRAM) lives in `linux_boot.c` and runs at **jump time, AFTER**
+`kmem_alloc_contig`. code 12 is a **prepare-phase** failure that happens **before** any quiesce
+runs — so replicating the stock loader's quiesce/code sequence cannot change whether the reserve
+finds a hole. The reserve is a pure "is there a contiguous 2 MiB-aligned block this big" question.
+
+- **b327 — enable the b321 cut-footprint pre-reserve for Baikal** (`boot-payload.c`): reserve the
+  image-only `ro_k` block *before* mapping the 20 MiB source, gated on `!is_baikal || !ATV_BOOT_DMEM`.
+  **Field: code 12** (#38). Same failure mode as b321 — no regression, but no win: the hole isn't
+  there even with the reserve pulled earlier.
+- **b328 — launcher teardown before reserve + pre-map probe** (`boot-stage.c` + `boot-payload.c`):
+  the launcher releases its display + 8 MiB framebuffer at stage 2 (lightest possible resident
+  footprint) and acks via `atv_launch_control.reserved`; the payload waits for the ack, then runs
+  a pre-map `kexec_load` probe *before* mapping the 20 MiB source. **Field: code 12** (#39,
+  `premap_reserve_fail rc=2`). **DECISIVE: the app is exonerated.** With the display gone, the
+  framebuffer freed, AND the 20 MiB source not yet mapped, there is still **no 9.6 MiB low hole**.
+  The 8 MiB framebuffer is Orbis **DMEM** (high GPU pool), not the low FreeBSD kernel pool
+  `kmem_alloc_contig` draws from. Low-pool fragmentation is owned by GoldHEN + the BinLoader host
+  + Orbis — **not our app**. Making the launcher behave like ps4-linux-pro's loader cannot free a
+  block the app never held.
+- **b329 — largest-free-block sweep** (`kexec.c`): measure the biggest 2 MiB-aligned block the
+  reserve window actually offers. **Field: code 12** (#40), but the probe read **0 KB** — a
+  **measurement bug**: it swept from floor `ATV_KERNEL_DEST + init_size ≈ 134 MiB` instead of the
+  real reserve floor `ATV_STAGE_FLOOR = 16 MiB` (the ro_k search is `[ATV_STAGE_FLOOR, ro_kcap]`,
+  `kexec.c:580`), so it missed the entire 16–134 MiB band and told us nothing.
+- **b330 — corrected full free-map** (`kexec.c` + `boot-stage.c`): fix the window
+  (`u64 lo_win = ATV_STAGE_FLOOR;`), sweep 4→13 MiB in the *right* window for the largest block,
+  AND build a **full 32-band free bitmap** across [0, 2 GiB] (64 MiB bands, `#`=has ≥2 MiB free,
+  reported via the repurposed `image_crc32` report field and rendered as a `FreeMap […]` string in
+  the launcher log). This measures **WHERE** the holes are and **how far** the image must shrink,
+  so the b329 window mistake cannot recur. Restamped to **`1.1-b330-memmap`** (15 chars, user-
+  authorized) / `ATV_APP_VER 02.25`. Diagnostic build — no boot-mechanism change.
+  **Ceiling note:** the 32-band loop pushed the payload 960 B over (1,025,201 B vs the frozen
+  1,024,241 B). Reclaimed by **retiring the b326 high-RAM probe** (its `kernel_probe_contig`
+  call + the `ATV_KERNEL_HI_CAP` 64-bit constant, counted ×20 blobs) — the 5-10 GiB RAM is
+  field-confirmed not pool-allocatable ([[project_high_ram_not_pool_allocatable]]), so the
+  probe informed nothing and the 32-band map replaces its single high bit. `old_method` is now
+  the low-window probe only (1=fits, 2=none). `ATV_ALLOW_OVERSIZE_PAYLOAD` was **not** set —
+  the ceiling stays frozen.
+
+**Root cause now stated plainly (the lever is SIZE, not the loader).**
+
+| | kernel (bzImage) | initramfs | boots dirty? |
+|---|---|---|---|
+| **ps4-linux-pro** (`-cec`) | 7,816,704 B (7.45 MiB) | 6.6 MiB | **100%** |
+| **our Android** | 9,606,656 B (9.16 MiB) | 10,191,400 B (9.72 MiB) | code 12 |
+
+Both bigger → don't fit the dirty pool's holes. ps4-linux-pro boots because its *unmodified*
+`-cec` payload is small enough that a hole always exists, not because of any quiesce magic. Both
+use XZ at the same offset (18153) — compression is not the difference; Android's kernel is
+genuinely ~1.8 MB bigger (binder, netfilter, USB-ethernet, Android subsystems: 48 config `=y`
+additions). **Next lever after the b330 map: shrink the Android kernel's built-ins toward the
+free-block ceiling / linux's 7.45 MiB** — drop non-essential `=y` to `=n` (NOT modularize, which
+inflates the frozen initrd), then slim the frozen initrd (T23). See
+[[project_kernel_shrink_not_the_lever]] (now CORRECTED: size *is* the lever for the dirty reserve)
+and [[project_loader_reclaim_dormant_nosymtab]].
+
+**Still a reliability problem, not a hard wall** — b316/b320-Boot-A booted when a hole happened to
+exist. The map (b330) + a smaller image aim to make the hole *always* exist.
+
+---
+
 ## How to update this file
 
 1. Bump `ATV_BUILD_ID` and ship PKG → add a **table row** with kernel CRC from `boot-inputs.h`.

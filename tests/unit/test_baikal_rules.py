@@ -1947,35 +1947,32 @@ def test_b323_dmem_path_gated_off_by_default():
         "the gated DMEM code must be retained for A/B"
 
 
-def test_b326_high_ram_probe_to_hdd_low_placement_restored():
-    """b326 (2026-12-31): b325 placed the kernel high-first and REGRESSED the clean boot
-    (cold-state code 12 where b316 booted low), and the reservation failure bits only go
-    to klog (unreadable remotely). b326 RESTORES the proven low placement and adds a
-    READ-ONLY high-RAM probe whose result is folded into old_method — the one memory
-    diagnostic the app writes to the HDD launcher.log even on code 12 — so one open shows
-    whether kmem_alloc_contig can grab the 5-10 GiB RAM the b324 e820 showed.
-    old_method = (low hole ? 1 : 2) + (high hole ? 2 : 0): 1 low-only, 2 none, 3 low+high,
-    4 high-only. Guardrails: the high-first placement is gone (no regression); the probe
-    is read-only (kernel_probe_contig frees at once) over [allocation_high, HI_CAP]; the
-    encoding is present; and the app renders the high-RAM verdict to launcher.log."""
+def test_b326_low_placement_restored_and_b330_high_probe_retired():
+    """b326 (2026-12-31) restored the proven low kernel placement (b325's high-first
+    placement regressed the clean boot) and added a read-only high-RAM probe. b330
+    RETIRES that high-RAM probe: the field confirmed the 5-10 GiB RAM is NOT pool-
+    allocatable by kmem_alloc_contig (project_high_ram_not_pool_allocatable), so its
+    probe call + 64-bit cap constant (x20 blobs) is reclaimed for the payload ceiling the
+    b330 32-band free map needs. The low placement guardrails stay; old_method is now the
+    low-window probe only (1 = a fitting block is free, 2 = none)."""
     c = (_KEXEC_DIR / "kexec.c").read_text()
     stage = (REL / "source" / "boot-stage.c").read_text()
-    # the b325 high-first placement must be reverted (no regression of the clean boot)
+    # the b325 high-first placement must stay reverted (no regression of the clean boot)
     assert "ATV_KERNEL_HIGH_FIRST" not in c, \
         "b325 high-first placement must be removed — it regressed the clean boot"
     assert "ro_k_hi" not in c, "the high-placement allocation must be reverted"
     # the proven low initrd fallback is restored (uses kernel_dest, always low here)
     assert "kernel_alloc_contig_in(initrd_span, ATV_STAGE_FLOOR,\n                                          kernel_dest, 3, 1, 0x1000ULL)" in c, \
         "the initrd fallback must be the proven low path (bounded by kernel_dest)"
-    # the read-only high-RAM probe and its old_method encoding
-    assert "int hiprobe = kernel_probe_contig(uap->image_size, allocation_high, ATV_KERNEL_HI_CAP);" in c, \
-        "b326 must probe the high RAM read-only, from allocation_high up to ATV_KERNEL_HI_CAP"
-    assert "prepared.old_method = (probe ? 1 : 2) + (hiprobe ? 2 : 0);" in c, \
-        "old_method must encode both the low (1/2) and high (+2) probes"
+    # b330: the high-RAM probe and its cap constant are RETIRED (reclaim the ceiling)
+    assert "hiprobe" not in c, "b330 must retire the high-RAM probe (confirmed dead end)"
+    assert "ATV_KERNEL_HI_CAP" not in c, "the high-RAM cap constant must be reclaimed"
+    assert "prepared.old_method = probe ? 1 : 2;" in c, \
+        "old_method must now encode the low-window probe only"
     assert "ATVw" not in c, "the dead b324 klog probe must stay removed"
-    # the app surfaces the high-RAM verdict to the HDD launcher.log
-    assert "High 5-10GiB block" in stage and "high RAM not pool-allocatable" in stage, \
-        "log_memory must render the high-RAM probe result to launcher.log"
+    # the app no longer renders a high-RAM verdict (the bit is gone; the FreeMap replaces it)
+    assert "High 5-10GiB block" not in stage, \
+        "log_memory must drop the retired high-RAM clause"
 
 
 def test_b327_baikal_pre_reserves_before_mapping_when_dmem_off():
@@ -2060,6 +2057,16 @@ def test_b329_largest_free_block_sweep():
         "old_method's low bit must derive from whether the largest free block fits the image"
     assert "LARGEST free low block" in stage, \
         "the launcher must render the largest-free-block ceiling to launcher.log"
+    # b330: the sweep must use the REAL ro_k floor (ATV_STAGE_FLOOR=16 MiB), not the wrong
+    # ~134 MiB window b329 used; and a full 32-band free map must be built + rendered.
+    assert "u64 lo_win = ATV_STAGE_FLOOR;" in c, \
+        "b330 must sweep from ATV_STAGE_FLOOR (the real ro_k floor), not ATV_KERNEL_DEST+init_size"
+    assert "u64 lo_win = (ATV_KERNEL_DEST + header.init_size + 0x3fff) & ~0x3fffULL;" not in c, \
+        "the old (too-high ~134 MiB) sweep floor must be removed"
+    assert "for (int b = 0; b < 32; b++)" in c and "prepared.image_crc32 = bandmap;" in c, \
+        "b330 must build a 32-band free map and carry it in image_crc32"
+    assert "FreeMap" in stage, \
+        "the launcher must render the full 32-band free map to launcher.log"
 
 
 def test_b322_dmem_closes_all_known_gaps():

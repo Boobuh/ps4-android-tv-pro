@@ -9,6 +9,34 @@
 
 ---
 
+## CURRENT BLOCKER (b330, 2026-12-31): the Android image is too big for the dirty pool
+
+**code 12 on a dirty console is a SIZE problem, not a loader problem.** b327–b329 (full detail in
+[BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md) "b327–b330") chased it from the app
+side and **exonerated the app**: b328 released the launcher's display + 8 MiB framebuffer AND
+deferred the 20 MiB source map, and *still* found no 9.6 MiB low hole. The 8 MiB framebuffer is
+Orbis DMEM (high GPU pool), not the low FreeBSD kernel pool `kmem_alloc_contig` draws from — the
+low-pool fragmentation is owned by GoldHEN + the BinLoader host + Orbis, never our app.
+
+Porting ps4-linux-pro's loader behaviour cannot help the reserve either: the Baikal quiesce
+(`linux_boot.c`) runs at **jump time, after** the reserve, while code 12 is a **prepare-phase**
+refuse **before** any quiesce. The reserve is a pure "is there a contiguous 2 MiB-aligned block
+this big" test, and ps4-linux-pro passes it only because its image is small:
+
+| | kernel | initramfs |
+|---|---|---|
+| ps4-linux-pro `-cec` (boots dirty 100%) | 7.45 MiB | 6.6 MiB |
+| our Android (code 12) | 9.16 MiB | 9.72 MiB |
+
+**b330** ships a corrected full free-map (32×64 MiB bands across [0,2 GiB] + a largest-block sweep
+in the *right* window `[ATV_STAGE_FLOOR, ro_kcap]` — fixing the b329 bug that swept from ~134 MiB
+and read 0 KB) to measure **where** the holes are and **how far** the image must shrink. Next
+lever: **shrink the Android kernel's built-ins** toward linux's 7.45 MiB (drop non-essential `=y`
+to `=n`, NOT modularize — that inflates the frozen initrd), then slim the frozen initrd (T23).
+The b320 land-without-reserve path below still applies once the image fits.
+
+---
+
 ## PARTLY SOLVED (b320, 2026-12-30): dirty boot WORKS but is NON-DETERMINISTIC (~1/3)
 
 **`code 12` is beaten; the pre-`/init` dirty death is not yet.** Android booted on a dirty
