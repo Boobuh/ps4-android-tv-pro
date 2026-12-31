@@ -9,31 +9,40 @@
 
 ---
 
-## CURRENT BLOCKER (b330, 2026-12-31): the Android image is too big for the dirty pool
+## CURRENT BLOCKER (b330, 2026-12-31): there is NO ≥2 MiB hole on a dirty console — bypass the reserve, don't shrink the image
 
-**code 12 on a dirty console is a SIZE problem, not a loader problem.** b327–b329 (full detail in
-[BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md) "b327–b330") chased it from the app
-side and **exonerated the app**: b328 released the launcher's display + 8 MiB framebuffer AND
-deferred the 20 MiB source map, and *still* found no 9.6 MiB low hole. The 8 MiB framebuffer is
-Orbis DMEM (high GPU pool), not the low FreeBSD kernel pool `kmem_alloc_contig` draws from — the
-low-pool fragmentation is owned by GoldHEN + the BinLoader host + Orbis, never our app.
+**code 12 on a dirty console is a FRAGMENTATION wall, not a size problem and not a loader-quiesce
+problem.** b330's full free-map (field, startup #41) settled it:
+```
+LARGEST free low block: 0 KB
+FreeMap [0..2GiB], 64MiB bands, #=has>=2MiB free: ................................   (all 32 empty)
+```
+Not one 2 MiB-aligned 2 MiB block exists anywhere in [16 MiB, 2 GiB]. The kernel pool
+(`kmem_alloc_contig` on `*kern.kernel_map`) is fragmented **below 2 MiB granularity everywhere** —
+free RAM aplenty, but only in sub-2 MiB crumbs. b321b measured the same 0 MiB independently.
 
-Porting ps4-linux-pro's loader behaviour cannot help the reserve either: the Baikal quiesce
-(`linux_boot.c`) runs at **jump time, after** the reserve, while code 12 is a **prepare-phase**
-refuse **before** any quiesce. The reserve is a pure "is there a contiguous 2 MiB-aligned block
-this big" test, and ps4-linux-pro passes it only because its image is small:
+**This REFUTES "shrink the image to fit a hole."** Shrinking the Android kernel from 9.16 MiB
+toward ps4-linux-pro's 7.45 MiB cannot help a path that needs one ≥2 MiB contiguous block when
+**zero** exist. (b327–b329 chased the size/app-footprint theory and b328 also exonerated the app —
+display+framebuffer released, source unmapped, still no hole — but the map shows the real reason:
+no hole at any size.) The reserve is a pure "is there a 2 MiB-aligned block this big" test, which
+the current build (`ATV_RESERVE_IMAGE_ONLY=1`) always fails on dirty → `0 pieces` → code 12. Why
+the stock loader boots dirty: it does **not** reserve a big contiguous block — it gathers from the
+fragmented pool and lands at a fixed low window after Orbis is dead.
 
-| | kernel | initramfs |
-|---|---|---|
-| ps4-linux-pro `-cec` (boots dirty 100%) | 7.45 MiB | 6.6 MiB |
-| our Android (code 12) | 9.16 MiB | 9.72 MiB |
+**The lever is to BYPASS the kernel-pool reservation.** Two no-reserve paths exist; b327–b330 were
+a detour on the (dead) reserve path:
+1. **land-without-reserve (b320):** reached stage 9 and jumped on a dirty console (small-piece
+   staging worked where the big reserve cannot), but froze pre-`/init` (live DMA into the
+   unreserved window). Mitigation `ATV_STOCK_BAIKAL_DMA_OFF` built, pending.
+2. **DMEM copy-to-low (b322 field #4):** OWNED Orbis direct memory (a different pool, not `kmem`),
+   copied to the low window at jump — owned pages can't be DMA-reissued, the fix for #1's flaw.
+   **Built but never field-tested** (the b327–b330 detour intervened). b321b already concluded
+   DMEM-destination is the only live path; the b330 map re-confirms why.
 
-**b330** ships a corrected full free-map (32×64 MiB bands across [0,2 GiB] + a largest-block sweep
-in the *right* window `[ATV_STAGE_FLOOR, ro_kcap]` — fixing the b329 bug that swept from ~134 MiB
-and read 0 KB) to measure **where** the holes are and **how far** the image must shrink. Next
-lever: **shrink the Android kernel's built-ins** toward linux's 7.45 MiB (drop non-essential `=y`
-to `=n`, NOT modularize — that inflates the frozen initrd), then slim the frozen initrd (T23).
-The b320 land-without-reserve path below still applies once the image fits.
+Next: field-test DMEM copy-to-low, or re-enable land-without-reserve + DMA-off; a cheaper probe is
+to shrink the *staging piece size* below 2 MiB so the gather can draw from the fragmented pool.
+Full detail: [BAIKAL-BOOT-EXPERIMENT-LOG.md](BAIKAL-BOOT-EXPERIMENT-LOG.md) "b330 FIELD RESULT".
 
 ---
 

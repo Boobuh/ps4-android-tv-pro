@@ -811,6 +811,22 @@
    "follows": [
     "b322-dmem-destination-fix"
    ]
+  },
+  {
+   "id": "b330-field-no-hole-anywhere",
+   "label": "b330 FIELD (#41, dirty): FreeMap is ALL DOTS — no 2 MiB-aligned hole anywhere in [0,2GiB]; refutes 'shrink to fit a hole'; the lever is to BYPASS the kernel-pool reserve",
+   "date": "2026-12-31",
+   "status": "field-confirmed",
+   "summary": "b330's corrected 32-band free map, field dirty open (no power-cycle, startup #41). launcher.log: 'LARGEST free low block: 0 KB' and 'FreeMap [0..2GiB], 64MiB bands, #=has>=2MiB free: ................................' (all 32 bands empty), 'kernel in 0 pieces'. There is NOT ONE 2 MiB-aligned 2 MiB free block anywhere in [16 MiB, 2 GiB]; the kernel pool (kmem_alloc_contig on *kern.kernel_map) is fragmented below 2 MiB everywhere (free RAM aplenty, only sub-2 MiB crumbs). b321b measured the same 0 MiB independently. THIS REFUTES the b327-b329 'shrink the image to fit a hole' theory: shrinking Android's kernel from 9.16 MiB toward ps4-linux-pro's 7.45 MiB cannot help a path needing one >=2 MiB contiguous block when ZERO exist. The current build (ATV_RESERVE_IMAGE_ONLY=1, ATV_LAND_WITHOUT_RESERVE=0, ATV_BOOT_DMEM=0) reserves the whole image as one block -> always fails dirty -> 0 pieces -> code 12. Why the stock loader boots dirty: it does NOT reserve a big contiguous block; it gathers from the fragmented pool and lands at a fixed low window after Orbis is dead. The lever is to BYPASS the kernel-pool reservation, not to shrink the image. Two viable no-reserve paths, with b327-b330 now seen as a detour on the dead reserve path: (1) land-without-reserve (b320: reached stage 9 + jumped dirty, froze pre-/init on live DMA; ATV_STOCK_BAIKAL_DMA_OFF mitigation built+pending); (2) DMEM copy-to-low (b322 field #4: OWNED Orbis direct memory, a different pool, copied to the low window at jump — owned pages cannot be DMA-reissued, the fix for #1's flaw; BUILT BUT NEVER FIELD-TESTED). b321b already concluded DMEM-destination is the only live path; the b330 map re-confirms why. Cheaper probe worth trying: shrink the staging PIECE SIZE below 2 MiB so the gather draws from the fragmented pool. Corrects project_kernel_shrink_not_the_lever (size is NOT the lever for the reserve path).",
+   "files": [
+    "releases/release-1.0/loader-source/linux/ps4-kexec-common/kexec.c",
+    "releases/release-1.0/source/boot-stage.c",
+    "docs/BAIKAL-PRO-KERNEL-BLOCKER.md",
+    "docs/BAIKAL-BOOT-EXPERIMENT-LOG.md"
+   ],
+   "follows": [
+    "b327-b330-image-size-is-the-wall"
+   ]
   }
  ]
 }

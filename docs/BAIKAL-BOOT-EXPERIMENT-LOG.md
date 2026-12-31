@@ -1001,7 +1001,45 @@ finds a hole. The reserve is a pure "is there a contiguous 2 MiB-aligned block t
   the low-window probe only (1=fits, 2=none). `ATV_ALLOW_OVERSIZE_PAYLOAD` was **not** set —
   the ceiling stays frozen.
 
-**Root cause now stated plainly (the lever is SIZE, not the loader).**
+### b330 FIELD RESULT (2026-12-31, dirty open, startup #41): the FreeMap is ALL DOTS — no ≥2 MiB hole anywhere, which REFUTES the "shrink to fit a hole" lever
+
+`launcher.log` from the dirty open (no power-cycle, per the project's test rule):
+```
+Memory: kernel in 0 pieces, initramfs in 0 pieces. LARGEST free low block: 0 KB ...
+FreeMap [0..2GiB], 64MiB bands, #=has>=2MiB free (band0 from 16MiB): ................................
+```
+**All 32 bands empty.** Not one 2 MiB-aligned 2 MiB block exists anywhere in [16 MiB, 2 GiB];
+the sweep agrees (0 KB ≥4 MiB); b321b independently measured the same 0 MiB. The kernel pool
+(`kmem_alloc_contig` on `*kern.kernel_map`) is fragmented **below 2 MiB granularity everywhere** —
+there is plenty of free RAM, but all in sub-2 MiB crumbs.
+
+**This REFUTES the size framing below for the reserve path.** Shrinking the Android kernel from
+9.16 MiB toward ps4-linux-pro's 7.45 MiB cannot help a path that needs *one ≥2 MiB contiguous
+block* when **zero** exist. The current shipping config (`ATV_RESERVE_IMAGE_ONLY=1`,
+`ATV_LAND_WITHOUT_RESERVE=0`, `ATV_BOOT_DMEM=0`) reserves the whole image as one block → fails →
+`0 pieces` → code 12. **The lever is to BYPASS the kernel-pool reservation, not to shrink the
+image.** Why the stock loader boots dirty is now explained: it does *not* need a big contiguous
+reservation — it gathers the kernel from the fragmented pool and lands it at a fixed low window
+after Orbis is dead (exactly what `ATV_LAND_WITHOUT_RESERVE` / the DMEM copy-to-low path do).
+
+**The two no-reserve paths, and the detour we just closed:**
+- **land-without-reserve (b320):** reached stage 9 and jumped on a dirty console (its small-piece
+  staging worked where the big reserve cannot), but froze pre-`/init` non-deterministically (live
+  device DMA into the unreserved low window). Mitigation `ATV_STOCK_BAIKAL_DMA_OFF` built, pending.
+- **DMEM copy-to-low (b322 field #4):** allocate OWNED Orbis direct memory (a *different* pool, not
+  `kmem`), copy it to the low window at jump — owned pages can't be DMA-reissued by Orbis, the fix
+  for land-without-reserve's flaw. **Built but, per this log, never field-tested** — b327–b330
+  detoured into the (now-refuted) app-footprint/size theory on the reserve path. b321b already
+  concluded DMEM-destination is the only live path; the FreeMap re-confirms why.
+
+**Next:** stop iterating the reserve path. Field-test the DMEM copy-to-low build (b322 #4), or
+re-enable land-without-reserve + DMA-off. A possible cheaper probe: shrink the *staging piece size*
+below 2 MiB so the gather can draw from the sub-2 MiB-fragmented pool (what the stock loader does).
+
+---
+
+**Historical framing below (b327–b329), now superseded by the b330 field map above:** the lever
+was thought to be SIZE, not the loader.
 
 | | kernel (bzImage) | initramfs | boots dirty? |
 |---|---|---|---|
