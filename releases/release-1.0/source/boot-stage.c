@@ -318,8 +318,16 @@ static int fail_hold_detail(const char *message,const char *explanation,int code
 static void log_memory(void){
  struct atv_boot_report r;char line[512];
  if(pread(resultfd,&r,sizeof(r),sizeof(struct atv_launch_status))!=(ssize_t)sizeof(r)||!r.old_method)return;
- snprintf(line,sizeof(line),"Memory: kernel in %u pieces, initramfs in %u pieces, smallest %u KB. Old single-block method: %s\n",
-  r.kernel_pieces,r.initrd_pieces,r.smallest_piece/1024,r.old_method==1?"block free, would have worked":"no free block, would have waited and likely failed (code 12)");
+ /* b326: old_method encodes two probes — low window (1=free,2=none) + 2 when a
+  * page-aligned image-sized block is free in the 5-10 GiB high RAM. So:
+  * 1 low-only, 2 none, 3 low+high, 4 high-only. The HIGH bit answers whether
+  * kmem_alloc_contig can grab the high RAM the b324 e820 showed (klog could not tell). */
+ int lo_free=(r.old_method==1||r.old_method==3);
+ int hi_free=(r.old_method>=3);
+ snprintf(line,sizeof(line),"Memory: kernel in %u pieces, initramfs in %u pieces, smallest %u KB. Low single-block: %s. High 5-10GiB block: %s\n",
+  r.kernel_pieces,r.initrd_pieces,r.smallest_piece/1024,
+  lo_free?"block free":"no free block (code 12 if staging also fails)",
+  hi_free?"FREE (high placement viable)":"none (high RAM not pool-allocatable)");
  marker(line);
 }
 static void log_kexec_prepared(void){

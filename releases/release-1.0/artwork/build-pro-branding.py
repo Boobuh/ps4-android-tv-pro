@@ -536,7 +536,10 @@ def main() -> None:
     existing.setdefault("launch_pic0", {})
     existing["launch_pic0"].update(pic0_info)
     SOURCES.write_text(json.dumps(existing, indent=2) + "\n")
-    print(json.dumps(meta, indent=2))
+    # One concise build-log line (matches build-slides.py), not a raw multi-line JSON
+    # dump: the full meta is persisted to the manifest file above, which consumers read.
+    print(f"Pro branding applied: mark + icon0 + launch backdrop + pic0 + "
+          f"{len(slide_infos)} slides; manifest -> {SOURCES.name}")
 
 
 if __name__ == "__main__":

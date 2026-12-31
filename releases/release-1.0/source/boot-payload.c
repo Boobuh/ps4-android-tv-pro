@@ -198,6 +198,18 @@ static void append_tag(char *args,size_t cap,const char *tag){
  * allocated through the jump (they hold the live kernel/initrd); on an abort that
  * returns to Orbis, dmem_release() unmaps and frees them so a failed attempt never
  * leaks into the long-lived host process. */
+/* b323: DMEM-destination is a CONFIRMED DEAD END (field 2026-12-31): the owned Orbis
+ * direct memory sits at a high physical (~8.4 GiB) that is NOT usable as flat CPU RAM
+ * for the kernel — dmem4 (run in place high) and dmem5 (copy high->low at jump) both
+ * FROZE deterministically pre-/init, 2-for-2 from a CLEAN cold boot, and dmem5 could
+ * not even boot clean (the proven reserve-image-only path boots clean 100%). Default
+ * OFF; kept behind this flag for A/B (functions stay referenced below). The active
+ * Baikal path is now reserve-image-only matched byte-for-byte to the ps4-linux-pro
+ * stock loader (page-granular align + M_WAITOK reclaim), which boots a same-size
+ * neocine kernel 100% first-try even on a dirty console. */
+#ifndef ATV_BOOT_DMEM
+#define ATV_BOOT_DMEM 0
+#endif
 static unsigned long long g_dmem_k, g_dmem_i, g_dmem_ispan;
 static int g_dmem_ok;
 /* b322: the mapped VAs + kernel-block size, kept so a return to Orbis can unmap and
@@ -350,15 +362,25 @@ int _main(void){
  /* Capture prior hang locus before this launch overwrites the scratch PA. */
  write_early_scratch_log(memory);
  int vrams[4],nv=atv_boot_profile_vram_list(profile,atv_vram_mb_from_file(),vrams,4);
- /* b321 cut-footprint (non-Baikal only): reserve ro_k/ro_i from the header ALONE
-  * (cmd_line sentinel ATV_BOOT_RESERVE) BEFORE mapping the 20 MiB source, so the
-  * contiguous hole is sought with nothing of ours resident. Baikal uses the b322
-  * DMEM-destination path instead (kmem_alloc_contig can't reserve on a dirty
-  * console — b321b proved a 0 MiB hole), so it skips the reservation entirely. */
+ /* b321 cut-footprint: reserve ro_k/ro_i from the header ALONE (cmd_line sentinel
+  * ATV_BOOT_RESERVE) BEFORE mapping the 20 MiB source, so the contiguous hole is
+  * sought with nothing of ours resident — then the staging call reuses the held
+  * blocks (loader atv_ro_held path).
+  * b327 (2026-12-31): ENABLE this for Baikal too. It was gated off for Baikal because
+  * Baikal used the b322 DMEM path — now a confirmed dead end and default OFF — so
+  * Baikal fell through to map-then-reserve: it mapped our own ~20 MiB kernel+initrd
+  * source into low RAM FIRST, which ate the ~9 MiB hole, then code-12'd at staging
+  * (field b326). Reserving BEFORE the source is mapped seeks the hole when low RAM is
+  * least fragmented. The old "b321b proved a 0 MiB hole" reason no longer applies: that
+  * was 2 MiB alignment measured AFTER the source map; we are page-aligned now and
+  * reserve pre-map. For Baikal a failed pre-reserve is NON-fatal — fall through to the
+  * old map+stage path (zero regression): the loader's staging call reserves itself when
+  * nothing was pre-held. Non-Baikal keeps its fatal-on-failure behaviour. When DMEM is
+  * re-enabled for an A/B, Baikal skips the pre-reserve (the DMEM path arms instead). */
  int reserve_packed=FN(pack_kexec_args,int(*)(int,unsigned short,int))(nv>0?vrams[0]:1024,fwver,sb);
- if(!is_baikal){
-  out.rc=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(hdrbuf,kernel_bytes,hdrbuf,ATV_INITRD_BYTES,(void*)ATV_BOOT_RESERVE,reserve_packed);
-  if(out.rc){(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);out.stage=5;save();goto done;}
+ if(!is_baikal || !ATV_BOOT_DMEM){
+  int rr=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(hdrbuf,kernel_bytes,hdrbuf,ATV_INITRD_BYTES,(void*)ATV_BOOT_RESERVE,reserve_packed);
+  if(rr && !is_baikal){out.rc=rr;(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);out.stage=5;save();goto done;}
  }
  out.rc=image(kernel_path,&kernel,kernel_bytes);
  if(out.rc==ATV_RC_KERNEL_MISSING||out.rc==ATV_RC_BOOT_SIZE_MISMATCH)goto done;
@@ -366,13 +388,13 @@ int _main(void){
  out.rc=image(ATV_BOOT_DIR "/initramfs.cpio.xz",&initrd,ATV_INITRD_BYTES);
  if(out.rc==ATV_RC_KERNEL_MISSING){out.rc=ATV_RC_INITRD_MISSING;write_boot_path_note(ATV_BOOT_DIR "/initramfs.cpio.xz","open_failed",ATV_RC_INITRD_MISSING,ATV_INITRD_BYTES);}
  if(out.rc)goto done;
- /* b322 DMEM-destination (Baikal): copy the protected-mode kernel and the initramfs
-  * into two owned Orbis direct-memory blocks and register their physical offsets.
-  * dmem_place reads setup_sects + init_size from the kernel header itself and sizes
-  * the kernel block to the full decompression workspace. The blocks stay owned+mapped
-  * through the jump, and are freed by dmem_release() on any path that returns to Orbis.
-  * A DMEM failure is a boot failure here. */
- if(is_baikal){
+ /* b322 DMEM-destination (Baikal) — DEAD END, default OFF (see ATV_BOOT_DMEM note above).
+  * When enabled it copies the protected-mode kernel + initramfs into two owned Orbis
+  * direct-memory blocks and registers their physical offsets; dmem_place sizes the
+  * kernel block to the full decompression workspace. Left here, gated, for A/B. With
+  * ATV_BOOT_DMEM 0 the loader never sees ATV_BOOT_DMEM_SET, so it uses the stock-matched
+  * reserve-image-only path instead. */
+ if(is_baikal && ATV_BOOT_DMEM){
   out.rc=dmem_place(memory,kernel,kernel_bytes,initrd,ATV_INITRD_BYTES);
   if(out.rc){(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);out.stage=5;save();goto done;}
  }
@@ -382,8 +404,9 @@ int _main(void){
  for(int vi=0;vi<nv;vi++){
   if(vi)(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_CANCEL,0,0,0,0);
   int packed=FN(pack_kexec_args,int(*)(int,unsigned short,int))(vrams[vi],fwver,sb);
-  /* b322: ATV_BOOT_CANCEL clears the loader's DMEM statics — re-arm before each try. */
-  if(is_baikal)(void)dmem_register(memory);
+  /* b322: ATV_BOOT_CANCEL clears the loader's DMEM statics — re-arm before each try.
+   * Gated with ATV_BOOT_DMEM (dead path, default off); reserve-image-only needs no re-arm. */
+  if(is_baikal && ATV_BOOT_DMEM)(void)dmem_register(memory);
   out.rc=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(kernel,kernel_bytes,initrd,ATV_INITRD_BYTES,args,packed);
   if(!out.rc){packed_vram_used=packed;break;}
   (void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);

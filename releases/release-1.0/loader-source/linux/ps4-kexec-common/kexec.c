@@ -452,7 +452,21 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     int probe = kernel_probe_contig(uap->image_size,
             (ATV_KERNEL_DEST + header.init_size + 0x3fff) & ~0x3fffULL,
             allocation_high);
-    prepared.old_method = probe ? 1 : 2;
+    /* b326 HIGH-RAM PROBE routed to the HDD (readable, unlike klog). b325 placed the
+     * kernel high-first and REGRESSED the clean boot (cold-state code 12 where b316 booted
+     * low), and the ro_k/ro_i failure bits only go to klog, so we could not tell whether
+     * the 5-10 GiB RAM the b324 e820 showed is even pool-allocatable. Probe it READ-ONLY
+     * (page-aligned, freed at once) and fold the result into old_method — the one memory
+     * diagnostic the app writes to launcher.log even on code 12 (log_memory in
+     * boot-stage.c). old_method = (low hole ? 1 : 2) + (high hole ? 2 : 0): 1 low-only,
+     * 2 none, 3 low+high, 4 high-only. Placement stays the PROVEN low path (the b325
+     * high-first placement is reverted below) so the clean boot is restored; this build
+     * only MEASURES whether chasing high RAM is viable. */
+#ifndef ATV_KERNEL_HI_CAP
+#define ATV_KERNEL_HI_CAP 0x260000000ULL   /* ~9.5 GiB: inside the b324 e820's 5-10 GiB RAM block */
+#endif
+    int hiprobe = kernel_probe_contig(uap->image_size, allocation_high, ATV_KERNEL_HI_CAP);
+    prepared.old_method = (probe ? 1 : 2) + (hiprobe ? 2 : 0);
     /* b321b hole-probe retired at b322: it field-measured the largest 2 MiB-aligned
      * kernel-pool hole as 0 MiB on a dirty console, which is what sent us to the
      * DMEM-destination path — which never reserves from the kernel pool, so the
@@ -496,21 +510,26 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     u64 ro_kimg  = uap->image_size - ro_setup;                 /* compressed image gathered to kernel_dest */
     u64 initrd_span = uap->initramfs_size + fw_budget;          /* FW cpio + launcher initramfs */
     u64 ro_wsfoot = (header.init_size + 0x1fffffULL) & ~0x1fffffULL; /* decompression footprint */
-    /* 2 MiB (= kernel min_alignment 2^21; relocatable=1 runs at any 2 MiB
-     * boundary) — NOT kernel_alignment (16 MiB), which gives ~8x too few legal
-     * start positions on a dirty console. */
-    u64 ro_kalign = 0x200000ULL;
+    /* b323 STOCK-MATCH: page-granular alignment (0x1000), exactly like the
+     * fail0verflow / ps4-linux-pro loader's kernel_alloc_contig (verified by
+     * disassembly of linux-1024mb.elf: kmem_alloc_contig align=1). The 2 MiB load
+     * alignment b320r used was over-conservative — a relocatable bzImage
+     * (relocatable_kernel=1) self-aligns its decompression output, so the COMPRESSED
+     * image only needs page alignment to LOAD. 2 MiB gave ~8x fewer legal positions
+     * and was a primary cause of the dirty-console code 12 (b321b: 0 holes at 2 MiB,
+     * but ps4-linux-pro boots a same-size neocine kernel 100% at page granularity). */
+    u64 ro_kalign = 0x1000ULL;
     /* keep the kernel low enough that workspace + initramfs still fit under allocation_high */
     u64 ro_kcap = allocation_high > ro_wsfoot + initrd_span + 0x400000ULL
                       ? allocation_high - ro_wsfoot - initrd_span - 0x400000ULL
                       : allocation_high;
-    /* b320r5: M_NOWAIT (nowait=1), never M_WAITOK. M_WAITOK "reclaim like the
-     * stock loader" was tried in b320r3/r4 and FIELD-STALLED ~200 s at <1 fps on
-     * stage 4: the low gather window is held WIRED by Orbis and reclaim can never
-     * free it (contiguous-allocation.h; KB loader-reclaim-dormant-nosymtab). A
-     * miss now returns at once -> fast, honest code 12 (cold power-off clears the
-     * fragmentation), never a stall. The two initramfs windows below give two
-     * INSTANT chances, not two blocking ones. */
+    /* b323: page-granular align KEPT (matches stock; harmless). M_WAITOK REVERTED to
+     * M_NOWAIT (nowait=1): field 2026-12-31 b323 used M_WAITOK to copy ps4-linux-pro and
+     * it STALLED at stage 4 ("loops at stage 4") then STILL returned code 12 — reclaim
+     * could not assemble the block on THIS console even location-flexibly, and the stall
+     * is the banned code-60 behaviour. So M_WAITOK is not the dirty-boot fix (the stock
+     * loader's success is NOT its alloc flags — same ask, page align, still code 12 here);
+     * M_NOWAIT returns instantly (no stall, honest code 12). Real difference still open. */
     /* b321 CUT-FOOTPRINT: a prior RESERVE call (cmd_line == ATV_BOOT_RESERVE,
      * carrying only the kernel's setup header) secures ro_k/ro_i BEFORE the
      * launcher maps its ~20 MiB kernel+initrd source, so the contiguous hole is
@@ -546,22 +565,25 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
         kernel_dest = DM_TO_ID(ro_k);
         ro_wsend = (kernel_dest + ro_wsfoot + 0x1fffffULL) & ~0x1fffffULL;
     } else {
-        /* b320r5: M_NOWAIT (nowait=1) only, 2 MiB align; a miss returns at once
-         * (fast, honest code 12 — a cold power-off clears the fragmentation). */
+        /* b323: M_NOWAIT (nowait=1) + page align (M_WAITOK reverted — it stalled + still code 12).
+         * b326: the PROVEN low placement is restored here (b325's high-first placement
+         * regressed the clean boot). Whether high RAM is worth chasing is answered by the
+         * read-only old_method probe above, not by changing the boot path yet. */
         ro_k = kernel_alloc_contig_in(ro_kimg, ATV_STAGE_FLOOR, ro_kcap, 3, 1, ro_kalign);
         kernel_dest = ro_k ? DM_TO_ID(ro_k) : ATV_KERNEL_DEST;
         ro_wsend = (kernel_dest + ro_wsfoot + 0x1fffffULL) & ~0x1fffffULL;
-        /* b320r4 two-window initramfs: above the kernel workspace, else below. */
+        /* b320r4 two-window initramfs: above the kernel workspace, else below.
+         * b323: M_NOWAIT (nowait=1) + page align (M_WAITOK reverted — see note above). */
         ro_i = ro_k ? kernel_alloc_contig_in(initrd_span, ro_wsend,
-                                             allocation_high, 3, 1, 0x200000ULL) : NULL;
+                                             allocation_high, 3, 1, 0x1000ULL) : NULL;
         if (ro_k && !ro_i) {
             ro_i = kernel_alloc_contig_in(initrd_span, ATV_STAGE_FLOOR,
-                                          kernel_dest, 3, 1, 0x200000ULL);
+                                          kernel_dest, 3, 1, 0x1000ULL);
             ro_i_low = !!ro_i;
         }
         if (!ro_k || !ro_i) {
             if (ro_k) kernel_free_contig(ro_k, ro_kimg);
-            kern.printf("ATV ro nofit %d %d\n", !!ro_k, !!ro_i);
+            kern.printf("ronf%d%d\n", !!ro_k, !!ro_i);  /* ro-nofit: kernel? initrd? */
             err = ENOMEM;                 /* too fragmented: a cold power-off clears it */
             goto cleanup;
         }

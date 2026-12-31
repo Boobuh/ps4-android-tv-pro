@@ -1907,6 +1907,106 @@ def test_b322_app_places_dmem_and_registers_for_baikal():
     assert "dmem_register(memory)" in src, "each staging retry must re-arm the DMEM offsets"
 
 
+def test_b323_reserve_image_only_page_align_nowait():
+    """b323 (field 2026-12-31): the reserve-image-only kernel + initrd reservations keep
+    PAGE-granular alignment (0x1000) — the stock ps4-linux-pro loader uses align=1, and
+    2 MiB gave ~8x fewer legal positions (b321b: 0 holes at 2 MiB). BUT M_WAITOK — copied
+    from the stock loader's kmem_alloc_contig(M_ZERO|M_WAITOK) to allow reclaim — was
+    REVERTED to M_NOWAIT: on THIS console it STALLED at stage 4 ("loops at stage 4") and
+    STILL returned code 12, so reclaim does not assemble the block here and the stall is
+    the banned code-60 behaviour. Conclusion: the stock loader's 100% dirty boot is NOT
+    its alloc flags (same ask + page align still code-12s here) — the real difference is
+    elsewhere. Guardrail: never regress alignment to 2 MiB, never reintroduce M_WAITOK
+    (nowait=0) on these reservations."""
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    assert "u64 ro_kalign = 0x1000ULL" in c, \
+        "ro_kalign must stay page-granular (0x1000), not 2 MiB"
+    assert "ro_kcap, 3, 1, ro_kalign)" in c, \
+        "ro_k must use M_NOWAIT (nowait=1) — M_WAITOK stalls and still fails on this console"
+    assert c.count("3, 1, 0x1000ULL)") >= 2, \
+        "both initramfs windows must be M_NOWAIT (nowait=1) + page align"
+    # never regress ro_kalign to 2 MiB, and never reintroduce M_WAITOK (nowait=0)
+    assert "ro_kalign = 0x200000" not in c, "ro_kalign must not regress to 2 MiB"
+    assert "ro_kcap, 3, 0, " not in c, "ro_k must not use M_WAITOK (nowait=0)"
+    assert "3, 0, 0x1000ULL)" not in c, "initramfs windows must not use M_WAITOK (nowait=0)"
+
+
+def test_b323_dmem_path_gated_off_by_default():
+    """b323: DMEM-destination is a CONFIRMED DEAD END (field 2026-12-31: the ~8.4 GiB
+    owned direct memory is not usable as flat CPU RAM; dmem4 and dmem5 both froze
+    deterministically pre-/init, 2-for-2 from a clean cold boot, and dmem5 could not
+    even boot clean). The code stays for A/B but must default OFF, so Baikal uses the
+    stock-matched reserve-image-only path, never DMEM."""
+    src = (REL / "source" / "boot-payload.c").read_text()
+    assert re.search(r"#define\s+ATV_BOOT_DMEM\s+0\b", src), \
+        "ATV_BOOT_DMEM must be #defined to 0 (DMEM dead path off by default)"
+    assert "if(is_baikal && ATV_BOOT_DMEM)" in src, \
+        "the DMEM place + register calls must both be gated on ATV_BOOT_DMEM"
+    # the dead path is KEPT for A/B, not deleted
+    assert "dmem_place(" in src and "dmem_register(" in src, \
+        "the gated DMEM code must be retained for A/B"
+
+
+def test_b326_high_ram_probe_to_hdd_low_placement_restored():
+    """b326 (2026-12-31): b325 placed the kernel high-first and REGRESSED the clean boot
+    (cold-state code 12 where b316 booted low), and the reservation failure bits only go
+    to klog (unreadable remotely). b326 RESTORES the proven low placement and adds a
+    READ-ONLY high-RAM probe whose result is folded into old_method — the one memory
+    diagnostic the app writes to the HDD launcher.log even on code 12 — so one open shows
+    whether kmem_alloc_contig can grab the 5-10 GiB RAM the b324 e820 showed.
+    old_method = (low hole ? 1 : 2) + (high hole ? 2 : 0): 1 low-only, 2 none, 3 low+high,
+    4 high-only. Guardrails: the high-first placement is gone (no regression); the probe
+    is read-only (kernel_probe_contig frees at once) over [allocation_high, HI_CAP]; the
+    encoding is present; and the app renders the high-RAM verdict to launcher.log."""
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    stage = (REL / "source" / "boot-stage.c").read_text()
+    # the b325 high-first placement must be reverted (no regression of the clean boot)
+    assert "ATV_KERNEL_HIGH_FIRST" not in c, \
+        "b325 high-first placement must be removed — it regressed the clean boot"
+    assert "ro_k_hi" not in c, "the high-placement allocation must be reverted"
+    # the proven low initrd fallback is restored (uses kernel_dest, always low here)
+    assert "kernel_alloc_contig_in(initrd_span, ATV_STAGE_FLOOR,\n                                          kernel_dest, 3, 1, 0x1000ULL)" in c, \
+        "the initrd fallback must be the proven low path (bounded by kernel_dest)"
+    # the read-only high-RAM probe and its old_method encoding
+    assert "int hiprobe = kernel_probe_contig(uap->image_size, allocation_high, ATV_KERNEL_HI_CAP);" in c, \
+        "b326 must probe the high RAM read-only, from allocation_high up to ATV_KERNEL_HI_CAP"
+    assert "prepared.old_method = (probe ? 1 : 2) + (hiprobe ? 2 : 0);" in c, \
+        "old_method must encode both the low (1/2) and high (+2) probes"
+    assert "ATVw" not in c, "the dead b324 klog probe must stay removed"
+    # the app surfaces the high-RAM verdict to the HDD launcher.log
+    assert "High 5-10GiB block" in stage and "high RAM not pool-allocatable" in stage, \
+        "log_memory must render the high-RAM probe result to launcher.log"
+
+
+def test_b327_baikal_pre_reserves_before_mapping_when_dmem_off():
+    """b327 (2026-12-31): the b321 cut-footprint pre-reserve (ATV_BOOT_RESERVE from the
+    header ALONE, BEFORE mapping the ~20 MiB kernel+initrd source) was gated !is_baikal —
+    so Baikal fell through to map-then-reserve: it mapped its own source into low RAM
+    first, which ate the ~9 MiB contiguous hole, then code-12'd at staging (field b326).
+    With the DMEM path a confirmed dead end and default OFF, Baikal must ALSO pre-reserve,
+    so the hole is sought when low RAM is least fragmented (nothing of ours resident).
+    Guardrails: the gate admits Baikal when DMEM is off; a failed pre-reserve is NON-fatal
+    for Baikal (fall through to the old map+stage path — zero regression) while non-Baikal
+    keeps its fatal-on-failure behaviour; and the DMEM A/B still excludes Baikal from the
+    pre-reserve when re-enabled."""
+    src = (REL / "source" / "boot-payload.c").read_text()
+    # The old Baikal-excluding gate must be gone; the new gate admits Baikal when DMEM off.
+    assert "if(!is_baikal){\n  out.rc=FN(kexec_load" not in src, \
+        "the old !is_baikal-only pre-reserve gate must be replaced"
+    assert "if(!is_baikal || !ATV_BOOT_DMEM){" in src, \
+        "Baikal must pre-reserve when the DMEM path is off"
+    # The pre-reserve is only fatal for non-Baikal; Baikal falls through on failure.
+    assert "if(rr && !is_baikal){" in src, \
+        "a failed pre-reserve must be fatal for non-Baikal only (Baikal falls through)"
+    # Still before the full-source maps (the whole point of the cut-footprint reserve).
+    reserve_pos = src.find("if(!is_baikal || !ATV_BOOT_DMEM){")
+    kernel_map_pos = src.find("image(kernel_path")
+    initrd_map_pos = src.find('image(ATV_BOOT_DIR "/initramfs')
+    assert reserve_pos != -1 and kernel_map_pos != -1 and initrd_map_pos != -1
+    assert reserve_pos < kernel_map_pos and reserve_pos < initrd_map_pos, \
+        "the pre-reserve must still precede mapping the full kernel+initrd source"
+
+
 def test_b322_dmem_closes_all_known_gaps():
     """No-gaps guardrail: the three things that would stop or corrupt the DMEM boot
     must each be handled, and the gate-skips must be DMEM-only so the known-good

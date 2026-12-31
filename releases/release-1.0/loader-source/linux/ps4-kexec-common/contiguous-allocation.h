@@ -82,7 +82,7 @@ void kernel_free_contig(void *alias, size_t size)
         boot_allocations[slot].bytes = 0;
         return;
     }
-    kern.printf("ATV refused to free an unowned boot buffer\n");
+    kern.printf("freebad\n");  /* refused to free an unowned boot buffer */
 }
 
 void kernel_free_all_contig(void)
@@ -94,11 +94,13 @@ void kernel_free_all_contig(void)
 
 /* Whether one block of `size` is free in [low, high) right now, without
  * waiting for Orbis to reclaim memory (a miss with M_WAITOK stalls for about
- * 15 seconds); the block is released immediately. */
+ * 15 seconds); the block is released immediately. b324: page-granular (0x1000),
+ * matching the stock fail0verflow / ps4-linux-pro loader's kernel_alloc_contig
+ * align=1 — a hardcoded constant (no align arg) to stay under the payload ceiling. */
 int kernel_probe_contig(size_t size, vm_paddr_t low, vm_paddr_t high)
 {
     vm_offset_t raw = kern.kmem_alloc_contig(*kern.kernel_map, size, M_NOWAIT,
-            low, high, 0x4000, 0, VM_MEMATTR_DEFAULT);
+            low, high, 0x1000, 0, VM_MEMATTR_DEFAULT);
     if (!raw) return 0;
     kern.kmem_free(*kern.kernel_map, raw, size);
     return 1;
