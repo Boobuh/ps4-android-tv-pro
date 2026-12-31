@@ -324,9 +324,12 @@ static void log_memory(void){
   * kmem_alloc_contig can grab the high RAM the b324 e820 showed (klog could not tell). */
  int lo_free=(r.old_method==1||r.old_method==3);
  int hi_free=(r.old_method>=3);
- snprintf(line,sizeof(line),"Memory: kernel in %u pieces, initramfs in %u pieces, smallest %u KB. Low single-block: %s. High 5-10GiB block: %s\n",
+ /* b329: smallest_piece now carries the swept LARGEST free contiguous low block (bytes),
+  * 4..13 MiB in 1 MiB steps — the ceiling Android's ~9.16 MiB image must shrink under
+  * (ps4-linux-pro's 7.45 MiB image boots dirty). 0 = nothing >=4 MiB free. */
+ snprintf(line,sizeof(line),"Memory: kernel in %u pieces, initramfs in %u pieces. LARGEST free low block: %u KB (Android image=9381 KB must fit under this; ps4-linux-pro image=7633 KB boots dirty). Low image block: %s. High 5-10GiB block: %s\n",
   r.kernel_pieces,r.initrd_pieces,r.smallest_piece/1024,
-  lo_free?"block free":"no free block (code 12 if staging also fails)",
+  lo_free?"fits":"no free block (code 12 if staging also fails)",
   hi_free?"FREE (high placement viable)":"none (high RAM not pool-allocatable)");
  marker(line);
 }

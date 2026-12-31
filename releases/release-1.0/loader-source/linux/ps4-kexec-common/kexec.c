@@ -449,9 +449,17 @@ int sys_kexec(void *td, struct sys_kexec_args *uap)
     // Diagnostic only: would the pre-1.1 loader's single kernel block have
     // been available? Taken from the same window it used, then released
     // straight away so staging sees the same memory.
-    int probe = kernel_probe_contig(uap->image_size,
-            (ATV_KERNEL_DEST + header.init_size + 0x3fff) & ~0x3fffULL,
-            allocation_high);
+    u64 lo_win = (ATV_KERNEL_DEST + header.init_size + 0x3fff) & ~0x3fffULL;
+    /* b329: sweep the low window for the LARGEST free contiguous block (1 MiB steps,
+     * 4..13 MiB), recorded in smallest_piece (bytes) on the HDD report. This quantifies
+     * how far Android's ~9.16 MiB image must shrink toward the ps4-linux-pro 7.45 MiB
+     * image that boots dirty — the real lever, since the quiesce runs AFTER the reserve. */
+    unsigned long long sweep_best = 0;
+    for (unsigned long long sz = 0x400000ULL; sz <= 0xd00000ULL; sz += 0x100000ULL) {
+        if (kernel_probe_contig(sz, lo_win, allocation_high)) sweep_best = sz; else break;
+    }
+    prepared.smallest_piece = (unsigned)sweep_best;
+    int probe = (sweep_best >= uap->image_size);
     /* b326 HIGH-RAM PROBE routed to the HDD (readable, unlike klog). b325 placed the
      * kernel high-first and REGRESSED the clean boot (cold-state code 12 where b316 booted
      * low), and the ro_k/ro_i failure bits only go to klog, so we could not tell whether

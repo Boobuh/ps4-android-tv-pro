@@ -2039,6 +2039,29 @@ def test_b328_launcher_teardown_before_reserve_and_premap_probe():
         "the teardown-ack wait must be bounded (~1.2 s), not unbounded"
 
 
+def test_b329_largest_free_block_sweep():
+    """b329 (2026-12-31): the dirty-boot wall is SIZE, not the loader. Proof: the Baikal
+    quiesce (disableMSI/GPU/IOMMU) runs in linux_boot.c at JUMP time, AFTER the reserve;
+    code 12 is a prepare-phase reserve failure. ps4-linux-pro boots dirty with a 7.45 MiB
+    image + 6.6 MiB initrd; our Android is 9.16 MiB + 9.72 MiB (both bigger) → no hole.
+    b329 sweeps the low window for the LARGEST free contiguous block (1 MiB steps, 4..13
+    MiB), records it in smallest_piece on the HDD report, and the launcher logs it — so one
+    boot test tells us exactly how far the Android image must shrink to fit a dirty pool.
+    Guardrails: the sweep exists and bounds 4..13 MiB; smallest_piece carries the result;
+    old_method's low bit is derived from whether the swept best fits the image; the launcher
+    renders the largest-free-block ceiling."""
+    c = (_KEXEC_DIR / "kexec.c").read_text()
+    stage = (REL / "source" / "boot-stage.c").read_text()
+    assert "for (unsigned long long sz = 0x400000ULL; sz <= 0xd00000ULL; sz += 0x100000ULL)" in c, \
+        "b329 must sweep 4..13 MiB in 1 MiB steps for the largest free low block"
+    assert "prepared.smallest_piece = (unsigned)sweep_best;" in c, \
+        "the swept largest-free-block must be recorded in smallest_piece (HDD report)"
+    assert "int probe = (sweep_best >= uap->image_size);" in c, \
+        "old_method's low bit must derive from whether the largest free block fits the image"
+    assert "LARGEST free low block" in stage, \
+        "the launcher must render the largest-free-block ceiling to launcher.log"
+
+
 def test_b322_dmem_closes_all_known_gaps():
     """No-gaps guardrail: the three things that would stop or corrupt the DMEM boot
     must each be handled, and the gate-skips must be DMEM-only so the known-good
