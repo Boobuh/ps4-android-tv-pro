@@ -2007,6 +2007,38 @@ def test_b327_baikal_pre_reserves_before_mapping_when_dmem_off():
         "the pre-reserve must still precede mapping the full kernel+initrd source"
 
 
+def test_b328_launcher_teardown_before_reserve_and_premap_probe():
+    """b328 (2026-12-31, user "fix the app itself then properly"): test whether our app's
+    resident footprint is what shuts the ~9.6 MiB low hole. The launcher tears its display
+    + 8 MiB framebuffer down at stage 2 (BEFORE the payload reserves) and acks via
+    control.reserved; the payload waits (bounded) for that ack, then runs the pre-reserve
+    at our lightest footprint and records the PRE-MAP free-block verdict to
+    boot-path-check.log (old_method 1/3 = a low block is free -> teardown opened the hole;
+    2 = none even torn down -> the app is NOT the wall, pivot to the stock loader).
+    Guardrails: the launcher releases the display at stage 2 gated on !display_closed; the
+    payload waits on control.reserved before the pre-reserve; the pre-map verdict is
+    written. A pre-ARM failure must still re-init the display (fail_with_detail) to paint
+    the reason, so "HDMI shows why" is preserved."""
+    payload = (REL / "source" / "boot-payload.c").read_text()
+    stage = (REL / "source" / "boot-stage.c").read_text()
+    # Launcher tears down at stage 2, before the reserve, and acks via control.reserved.
+    assert "if(status.stage>=2&&!display_closed){" in stage, \
+        "launcher must release the display at stage 2 (before the payload reserves)"
+    assert "flag_at(offsetof(struct atv_launch_control,reserved))" in stage, \
+        "launcher must ack the teardown via control.reserved"
+    # The failure path must still re-init the display to paint the reason (HDMI-shows-why).
+    assert "(void)installer_ui_init();installer_ui_boot_error(" in stage, \
+        "a pre-ARM failure must re-init the display to paint the reason"
+    # Payload waits for the ack, then records the pre-map verdict.
+    assert "!read_control(&c)&&c.reserved" in payload, \
+        "payload must wait (bounded) for the launcher teardown ack before the pre-reserve"
+    assert 'write_boot_path_note("premap",rr?"premap_reserve_fail":"premap_reserve_ok",(int)out.report.old_method' in payload, \
+        "payload must record the pre-map free-block verdict (old_method) to the HDD"
+    # The wait must be BOUNDED (never blocks the boot path indefinitely).
+    assert "for(int w=0;w<24;w++){struct atv_launch_control c;" in payload, \
+        "the teardown-ack wait must be bounded (~1.2 s), not unbounded"
+
+
 def test_b322_dmem_closes_all_known_gaps():
     """No-gaps guardrail: the three things that would stop or corrupt the DMEM boot
     must each be handled, and the gate-skips must be DMEM-only so the known-good

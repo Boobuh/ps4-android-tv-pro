@@ -517,6 +517,19 @@ int atv_launch_with_progress(void){
     snprintf(line,sizeof(line),"Console firmware=%u base=%u southbridge=%s (0x%x)\n",status.firmware,status.firmware_base,southbridge_name(status.southbridge),(unsigned)status.southbridge);marker(line);
     console_logged=1;
    }
+   /* b328 (user "fix the app itself"): tear the launcher's display + 8 MiB framebuffer
+    * down NOW — at stage 2, BEFORE the payload reserves — so the low pool is at our
+    * lightest resident footprint when the pre-reserve probes it, and ack via
+    * control.reserved so the payload proceeds. Setting display_closed makes the stage-9
+    * display block below a no-op (the release is already done); a pre-ARM failure
+    * re-inits the display in fail_with_detail to paint the reason, so "HDMI shows why"
+    * is preserved. The handoff authorization (released=1) is independent of this. */
+   if(status.stage>=2&&!display_closed){
+    marker("b328: releasing display at stage 2 to minimise resident footprint before reserve\n");
+    release_display_best_effort();
+    display_closed=1;
+    (void)flag_at(offsetof(struct atv_launch_control,reserved));
+   }
    if(status.stage>last_stage){
     snprintf(line,sizeof(line),"Startup stage=%d elapsed_us=%llu prepare_us=%llu\n",status.stage,now-started,status.elapsed);marker(line);
     last_stage=status.stage;

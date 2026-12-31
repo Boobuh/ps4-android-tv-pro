@@ -378,9 +378,23 @@ int _main(void){
   * nothing was pre-held. Non-Baikal keeps its fatal-on-failure behaviour. When DMEM is
   * re-enabled for an A/B, Baikal skips the pre-reserve (the DMEM path arms instead). */
  int reserve_packed=FN(pack_kexec_args,int(*)(int,unsigned short,int))(nv>0?vrams[0]:1024,fwver,sb);
+ /* b328 (user "fix the app itself"): wait (bounded ~1.2 s) for the launcher to tear its
+  * display + 8 MiB framebuffer down and ack via control.reserved, so the PRE-RESERVE
+  * below probes the low pool with our app at its LIGHTEST resident footprint. This is the
+  * test of whether our app's footprint is what shuts the ~9.6 MiB hole. Best-effort:
+  * proceed after the timeout regardless (teardown is not required for correctness). */
+ for(int w=0;w<24;w++){struct atv_launch_control c;
+  if(!read_control(&c)&&c.reserved)break;
+  sceKernelUsleep(50000);}
  if(!is_baikal || !ATV_BOOT_DMEM){
   int rr=FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(hdrbuf,kernel_bytes,hdrbuf,ATV_INITRD_BYTES,(void*)ATV_BOOT_RESERVE,reserve_packed);
-  if(rr && !is_baikal){out.rc=rr;(void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);out.stage=5;save();goto done;}
+  /* b328 measurement: record the PRE-MAP free-block verdict (post-teardown, before the
+   * ~20 MiB source is mapped) to boot-path-check.log. old_method 1/3 = a low ~9.6 MiB
+   * block is free (teardown opened the hole) → should boot; 2 = none even at our lightest
+   * footprint → the app is NOT the wall, pivot to the stock loader. rc stored as want. */
+  (void)FN(kexec_load,int(*)(void*,unsigned long long,void*,unsigned long long,void*,int))(0,ATV_BOOT_QUERY,&out.report,sizeof(out.report),0,0);
+  write_boot_path_note("premap",rr?"premap_reserve_fail":"premap_reserve_ok",(int)out.report.old_method,(size_t)rr);
+  if(rr && !is_baikal){out.rc=rr;out.stage=5;save();goto done;}
  }
  out.rc=image(kernel_path,&kernel,kernel_bytes);
  if(out.rc==ATV_RC_KERNEL_MISSING||out.rc==ATV_RC_BOOT_SIZE_MISMATCH)goto done;
